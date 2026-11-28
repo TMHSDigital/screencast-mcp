@@ -359,6 +359,101 @@
   img.addEventListener("load", renderBoxes);
   new ResizeObserver(renderBoxes).observe(stage);
 
+  // --- player-wide shortcuts (#380) ---------------------------------------
+  /** The player action a key triggers. A pure map, null for other keys; the
+   * slider keys (arrows, Page Up/Down, Home/End) stay on the sliders, whose
+   * focus keeps its own meaning. */
+  function shortcutForKey(key) {
+    switch (key) {
+      case " ": case "k": case "K": return "play-pause";
+      case "j": case "J": case ",": return "step-back";
+      case "l": case "L": case ".": return "step-forward";
+      case "i": case "I": return "set-in";
+      case "o": case "O": return "set-out";
+      case "d": case "D": return "toggle-draw";
+      case "Delete": case "Backspace": return "delete-box";
+      case "Escape": return "cancel";
+      case "?": return "help";
+      default: return null;
+    }
+  }
+  /** Typing in a field keeps its keys; shortcuts fire anywhere else. */
+  const isEditableTarget = (t) => t instanceof Element && t.closest("input, textarea, select, [contenteditable]") !== null;
+
+  let helpReturnFocus = null;
+  const shortcutsPanel = () => $("shortcuts");
+  function openHelp() {
+    helpReturnFocus = document.activeElement;
+    shortcutsPanel().hidden = false;
+    $("shortcutsClose").focus();
+  }
+  function closeHelp() {
+    shortcutsPanel().hidden = true;
+    (helpReturnFocus || $("play")).focus();
+    helpReturnFocus = null;
+  }
+  $("shortcutsClose").addEventListener("click", closeHelp);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || isEditableTarget(e.target)) return;
+    const action = shortcutForKey(e.key);
+    if (!action) return;
+    // While the shortcut list is open it keeps the keys; Esc closes it.
+    if (!shortcutsPanel().hidden) {
+      if (action === "cancel" || action === "help") {
+        e.preventDefault();
+        closeHelp();
+      }
+      return;
+    }
+    switch (action) {
+      case "help":
+        e.preventDefault();
+        openHelp();
+        return;
+      case "play-pause":
+        e.preventDefault();
+        $("play").click();
+        return;
+      case "step-back":
+      case "step-forward":
+        if (!S.frames.length) return;
+        e.preventDefault();
+        show(S.i + (action === "step-back" ? -1 : 1));
+        return;
+      case "set-in":
+        if (!S.frames.length) return;
+        e.preventDefault();
+        S.inI = Math.min(S.i, S.outI);
+        render();
+        return;
+      case "set-out":
+        if (!S.frames.length) return;
+        e.preventDefault();
+        S.outI = Math.max(S.i, S.inI);
+        render();
+        return;
+      case "toggle-draw":
+        e.preventDefault();
+        $("draw").click();
+        return;
+      case "delete-box": {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLButtonElement && focused.closest("#boxList")) {
+          e.preventDefault();
+          focused.click();
+        }
+        return;
+      }
+      case "cancel":
+        if (draft) {
+          e.preventDefault();
+          dropDraft();
+        }
+        return;
+    }
+  });
+
   // --- export: one pipeline call -----------------------------------------
   $("apply").addEventListener("click", async () => {
     stop();
