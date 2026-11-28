@@ -98,6 +98,9 @@
   #status { font: 12px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
   #status.ok { color: var(--ok); }
   #status.err { color: var(--rec); }
+  #shortcuts { position: fixed; right: 12px; bottom: 12px; z-index: 10; padding: 10px 14px; border: 1px solid var(--rec); border-radius: 8px; background: Canvas; color: CanvasText; font: 13px/1.5 sans-serif; }
+  #shortcuts ul { margin: 0 0 8px; padding-left: 18px; }
+  #shortcuts kbd { font: 11px var(--mono); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; }
   @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 </style>
 </head>
@@ -115,7 +118,7 @@
   <div class="controls">
     <button class="btn" id="play" type="button" disabled>Play</button>
     <button class="btn" id="draw" type="button" aria-pressed="false" disabled>Draw redaction box</button>
-    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Draw or type boxes over anything secret.</span>
+    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Draw or type boxes over anything secret. Press ? for keyboard shortcuts.</span>
   </div>
   <div class="timeline" id="timeline" role="group" aria-label="Timeline">
     <div id="strip"></div>
@@ -148,6 +151,17 @@
     <button class="btn primary" id="apply" type="button" disabled>Export trimmed + redacted copy</button>
     <button class="btn" id="openResult" type="button" hidden>Review the result</button>
     <span id="status" role="status"></span>
+  </div>
+  <div id="shortcuts" role="dialog" aria-modal="false" aria-label="Keyboard shortcuts" hidden>
+    <ul>
+      <li><kbd>Space</kbd> or <kbd>K</kbd>: play / pause</li>
+      <li><kbd>J</kbd> / <kbd>L</kbd> or <kbd>,</kbd> / <kbd>.</kbd>: step one frame back / forward</li>
+      <li><kbd>I</kbd> / <kbd>O</kbd>: set IN / OUT at the playhead</li>
+      <li><kbd>D</kbd>: toggle draw mode</li>
+      <li><kbd>Delete</kbd>: remove the focused box</li>
+      <li><kbd>Esc</kbd>: cancel a draft box or close this list</li>
+    </ul>
+    <button class="btn" id="shortcutsClose" type="button">Close</button>
   </div>
 </main>
 <script src="player.js"></script>
