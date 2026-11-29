@@ -221,6 +221,52 @@ describe("runSetup", () => {
     expect(f.text()).toMatch(/different "screencast" entry; kept it/);
   });
 
+  it("leaves a config it cannot parse (JSONC) alone: no write, no backup (#407)", async () => {
+    const commented = ["{", "  // my servers", '  "servers": {}', "}", ""].join("\n");
+    const f = fakeDeps({ files: { [VSCODE]: commented } });
+    await runSetup(opts(["--yes", "--clients", "vscode"]), f.deps);
+    expect(f.files.get(VSCODE)).toBe(commented);
+    expect([...f.files.keys()].some((k) => k.includes(".bak-"))).toBe(false);
+    expect(f.text()).toMatch(/VS Code: left .* alone/);
+  });
+
+  it("does not rewrite a config that already has the same entry (#407)", async () => {
+    const f = fakeDeps({ dirs: [join(HOME, ".cursor")] });
+    await runSetup(opts(["--yes", "--clients", "cursor"]), f.deps);
+    const written = f.files.get(CURSOR);
+    expect(written).toBeDefined();
+    const g = fakeDeps({ files: { [CURSOR]: written! } });
+    let writes = 0;
+    const write = g.deps.fs.writeFile;
+    g.deps.fs.writeFile = (p, t) => {
+      writes++;
+      write(p, t);
+    };
+    await runSetup(opts(["--yes", "--clients", "cursor"]), g.deps);
+    expect(writes).toBe(0);
+    expect(g.text()).toMatch(/Cursor: already configured/);
+  });
+
+  it("reports a config it cannot read, and writes nothing (#407)", async () => {
+    const f = fakeDeps({ files: { [CURSOR]: "{}" } });
+    f.deps.fs.readFile = () => {
+      throw new Error("EACCES");
+    };
+    await runSetup(opts(["--yes", "--clients", "cursor"]), f.deps);
+    expect(f.files.get(CURSOR)).toBe("{}");
+    expect(f.text()).toMatch(/Cursor: could not read .*EACCES/);
+  });
+
+  it("reports a config it cannot write (#407)", async () => {
+    const f = fakeDeps({ dirs: [join(HOME, ".cursor")] });
+    f.deps.fs.writeFile = () => {
+      throw new Error("EPERM");
+    };
+    await runSetup(opts(["--yes", "--clients", "cursor"]), f.deps);
+    expect(f.files.has(CURSOR)).toBe(false);
+    expect(f.text()).toMatch(/Cursor: could not write .*EPERM/);
+  });
+
   it("--test records a clip and opens the GIF", async () => {
     const f = fakeDeps({});
     expect(await runSetup(opts(["--test", "--clients", "none"]), f.deps)).toBe(0);
