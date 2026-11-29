@@ -172,9 +172,9 @@ jobs:
     # passed on 71ba9cd and 06c7340 (the 2026-09-30 ffmpeg build crashed on
     # start there, 0xC0000005).
     env:
-      FFMPEG_ARM64_RELEASE: autobuild-2026-11-14-12-37
-      FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-35-gf1acb0a266-winarm64-gpl-8.1
-      FFMPEG_ARM64_SHA256: 800562484f4f227805842c8756f8b7f572c4e07330b62938cc03691d5d7c638e
+      FFMPEG_ARM64_RELEASE: autobuild-2026-11-29-12-41
+      FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1004-g8524289d26-winarm64-gpl-8.1
+      FFMPEG_ARM64_SHA256: a0bb20064ad3f38908c135137b903e8881da155145b8c163ac049fea7ebe7eba
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Use Node.js 22
@@ -194,7 +194,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $zip = Join-Path $env:RUNNER_TEMP "$env:FFMPEG_ARM64_ASSET.zip"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_ARM64_RELEASE/$env:FFMPEG_ARM64_ASSET.zip" -OutFile $zip
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_ARM64_RELEASE/$env:FFMPEG_ARM64_ASSET.zip"
+          try { Invoke-WebRequest -Uri $url -OutFile $zip }
+          catch {
+            # BtbN deletes autobuild releases after about two weeks, so a pin
+            # goes stale once the cache (keyed on the hash) expires too.
+            throw "Could not download $url ($($_.Exception.Message)). If BtbN pruned the release, re-pin FFMPEG_ARM64_RELEASE/ASSET/SHA256 to a current autobuild (the asset's sha256 is its 'digest' in the GitHub releases API)."
+          }
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           if ($hash -ne $env:FFMPEG_ARM64_SHA256) { throw "FFmpeg checksum mismatch: $hash" }
           Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP
