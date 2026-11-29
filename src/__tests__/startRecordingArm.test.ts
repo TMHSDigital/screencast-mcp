@@ -21,7 +21,10 @@ import type { ReadFrame } from "../utils/ocrScan.js";
 const MONITORS: Monitor[] = [{ index: 0, x: 0, y: 0, width: 1920, height: 1080, primary: true }];
 const DESKTOP: WindowQuery = {
   virtual: { x: 0, y: 0, w: 1920, h: 1080 },
-  windows: [{ title: "Build - Done", left: 100, top: 100, right: 900, bottom: 700, minimized: false, hwnd: 101, exe: "build.exe" }],
+  windows: [
+    { title: "Build - Done", left: 100, top: 100, right: 900, bottom: 700, minimized: false, hwnd: 101, exe: "build.exe" },
+    { title: "Notes", left: -32000, top: -32000, right: -31840, bottom: -31972, minimized: true, hwnd: 202, exe: "notes.exe" },
+  ],
 };
 
 /** OCR'd text on the target, for stopWhen. */
@@ -179,6 +182,16 @@ describe("start_recording startWhen (#349)", () => {
     await until(() => getArm(armId)?.status === "failed");
     expect(getArm(armId)).toMatchObject({ status: "failed" });
     expect(getArm(armId)!.error).toContain("records one window");
+  });
+});
+
+describe("start_recording startWhen on a minimized window (#404)", () => {
+  it("arms, like an immediate start that restores the window", async () => {
+    const r = await call("start_recording", { target: "window:Notes", startWhen: { window: "window:Never There", timeoutSec: 30 } });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data).toMatchObject({ status: "armed" });
+    const stopped = await call("stop_recording", { sessionId: r.data!.sessionId as string });
+    expect(stopped.isError, stopped.text).toBe(false);
   });
 });
 

@@ -4,7 +4,7 @@ import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, type CaptureBackend } from "../utils/startPlan.js";
-import type { WindowBounds } from "../utils/windows.js";
+import { MinimizedWindowError, type WindowBounds } from "../utils/windows.js";
 import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { probeDuration, requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
@@ -557,7 +557,11 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
     if (!when.window && !when.text) throw new ScreencastError("startWhen needs window and/or text.");
     const timeoutSec = when.timeoutSec ?? DEFAULT_ARM_TIMEOUT_SEC;
     const conditions = { ...(when.window ? { window: when.window } : {}), ...(when.text ? { text: when.text } : {}) };
-    await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend });
+    // A minimized window is fine here: the start restores it, as it does
+    // without startWhen (#404).
+    await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend }).catch((err: unknown) => {
+      if (!(err instanceof MinimizedWindowError)) throw err;
+    });
     await confirmCapture(
       server,
       `When ${describeConditions(conditions)} (within ${timeoutSec} s), start recording ${describeTarget(args.target)}` +

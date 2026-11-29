@@ -116,9 +116,16 @@ export async function prepareCapture(spec: string, opts: PrepareOptions): Promis
       throw err;
     }
     query = await getRawWindows();
-    window = selectWindow(query, parsed.title, select);
-    // Restored behind everything, it may no longer be the topmost match.
-    if (window.hwnd !== err.hwnd) window = selectWindow(query, `hwnd=${err.hwnd}`, select);
+    // Restored behind everything, it may no longer be the topmost match, and
+    // another minimized match may now be above it (#404): fall back to the
+    // window just restored.
+    let again: WindowBounds | null = null;
+    try {
+      again = selectWindow(query, parsed.title, select);
+    } catch (e) {
+      if (!(e instanceof MinimizedWindowError)) throw e;
+    }
+    window = again?.hwnd === err.hwnd ? again : selectWindow(query, `hwnd=${err.hwnd}`, select);
   }
   const choice = chooseBackend({
     requested: opts.backend,
