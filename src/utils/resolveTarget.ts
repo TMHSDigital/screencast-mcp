@@ -108,7 +108,13 @@ export async function prepareCapture(spec: string, opts: PrepareOptions): Promis
     window = selectWindow(query, parsed.title, select);
   } catch (err) {
     if (!(err instanceof MinimizedWindowError) || err.hwnd === undefined) throw err;
-    restored = await restoreWindow(err.hwnd, opts.signal);
+    try {
+      restored = await restoreWindow(err.hwnd, opts.signal);
+    } catch {
+      // No way to restore it here (no PowerShell, or the window refused):
+      // report the window as minimized, as before.
+      throw err;
+    }
     query = await getRawWindows();
     window = selectWindow(query, parsed.title, select);
     // Restored behind everything, it may no longer be the topmost match.
