@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.55.0] - 2026-11-29
+
 ### Added
 
 - Window targets choose their capture backend when `backend` is unset. `start_recording` records a window through Windows Graphics Capture (WGC), so you can keep working over it and the video stays clean. `screenshot`, `find_text` and `wait_for_change` keep the fast screen grab unless something covers the window, then use WGC. Where WGC can't be used (no `gfxcapture` in ffmpeg, a replay buffer or a webcam), the screen is captured and the window is kept on top (`HWND_TOPMOST`) until the capture ends, then released. Windows a crashed server left pinned are released at the next start. Results report `alwaysOnTop`, `restoredWindow` and a `captureNote`.
