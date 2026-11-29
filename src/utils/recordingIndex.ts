@@ -370,27 +370,43 @@ export function readIndex(path: string): RecordingIndex | null {
 
 /** Parsed indexes for search, keyed by path and checked by size and mtime, so
  * repeated (library) searches do not re-read and re-parse every file (#346).
- * Callers must not mutate what it returns. */
+ * Least recently used first, and bounded by the files' total size rather than
+ * a count (#392): a library scan of many small indexes stays cached, while a
+ * few huge ones cannot hold hundreds of MB. Callers must not mutate what it
+ * returns. */
 const indexCache = new Map<string, { size: number; mtimeMs: number; index: RecordingIndex }>();
-const INDEX_CACHE_MAX = 64;
+export const INDEX_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+let indexCacheBytes = 0;
+
+function dropCached(path: string): void {
+  const old = indexCache.get(path);
+  if (!old) return;
+  indexCacheBytes -= old.size;
+  indexCache.delete(path);
+}
 
 export function readIndexCached(path: string): RecordingIndex | null {
   let st: { size: number; mtimeMs: number };
   try {
     st = statSync(path);
   } catch {
-    indexCache.delete(path);
+    dropCached(path);
     return null;
   }
   const hit = indexCache.get(path);
-  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.index;
-  const index = readIndex(path);
-  if (!index) {
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) {
+    // Move it to the back: the front is evicted first.
     indexCache.delete(path);
-    return null;
+    indexCache.set(path, hit);
+    return hit.index;
   }
-  if (indexCache.size >= INDEX_CACHE_MAX) indexCache.delete(indexCache.keys().next().value!);
+  dropCached(path);
+  const index = readIndex(path);
+  if (!index) return null;
+  if (st.size > INDEX_CACHE_MAX_BYTES) return index;
+  while (indexCacheBytes + st.size > INDEX_CACHE_MAX_BYTES && indexCache.size > 0) dropCached(indexCache.keys().next().value!);
   indexCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, index });
+  indexCacheBytes += st.size;
   return index;
 }
 

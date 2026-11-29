@@ -428,4 +428,18 @@ describe("search cost (#346)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("a repeated scan of more than 64 indexes is served from the cache (#392)", async () => {
+    const { readIndexCached } = await import("../utils/recordingIndex.js");
+    const dir = mkdtempSync(join(tmpdir(), "sc-idxlru-"));
+    try {
+      const paths = Array.from({ length: 80 }, (_, i) => join(dir, `r${i}.mp4.index.json`));
+      paths.forEach((p, i) => writeIndex(p, makeIndex([{ start: 0, end: 1, ocr: [`clip ${i}`] }])));
+      const first = paths.map((p) => readIndexCached(p));
+      const second = paths.map((p) => readIndexCached(p));
+      second.forEach((idx, i) => expect(idx).toBe(first[i]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
