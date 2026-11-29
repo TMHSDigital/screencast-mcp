@@ -299,6 +299,100 @@ describe("the player page's script in jsdom (#243)", () => {
     expect($("boxList").children).toHaveLength(1);
   });
 
+  it("runs the player-wide shortcuts wherever focus is (#380)", () => {
+    const doc = dom.window.document;
+    const keyBody = (k: string) =>
+      doc.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+    // Frame steps: J/L and ,/. move the playhead one frame at a time. The
+    // playhead starts on the last trimmed frame (index 9, showing 8.0s).
+    expect(value("seek")).toBe("00:08.0 of 00:10.0");
+    keyBody("j");
+    expect(value("seek")).toBe("00:07.0 of 00:10.0");
+    keyBody("l");
+    expect(value("seek")).toBe("00:08.0 of 00:10.0");
+    keyBody(",");
+    expect(value("seek")).toBe("00:07.0 of 00:10.0");
+    keyBody(".");
+    expect(value("seek")).toBe("00:08.0 of 00:10.0");
+
+    // I/O set IN and OUT at the playhead; leave the trim at 2-9s as found.
+    key("seek", "Home");
+    keyBody("l");
+    keyBody("i"); // playhead 1 -> IN 1.0s
+    expect($("inT").textContent).toBe("1.0s");
+    keyBody("l");
+    keyBody("i"); // playhead 2 -> IN 2.0s
+    expect($("inT").textContent).toBe("2.0s");
+    key("seek", "End");
+    keyBody("o"); // playhead 10 -> OUT 10.0s
+    expect($("outT").textContent).toBe("10.0s");
+    keyBody("j");
+    keyBody("o"); // playhead 9 -> OUT 9.0s
+    expect($("outT").textContent).toBe("9.0s");
+    expect($("lenT").textContent).toBe("7.0s kept");
+
+    // D toggles draw mode (an earlier test may have left it on).
+    if ($("draw").getAttribute("aria-pressed") === "true") $("draw").click();
+    keyBody("d");
+    expect($("draw").getAttribute("aria-pressed")).toBe("true");
+    keyBody("d");
+    expect($("draw").getAttribute("aria-pressed")).toBe("false");
+
+    // Delete removes the focused box; re-add it so later tests find it.
+    const rm = defined($("boxList").querySelector("button"));
+    rm.focus();
+    keyBody("Delete");
+    expect($("boxList").children).toHaveLength(0);
+    for (const [id, v] of [["bx", "10"], ["by", "20"], ["bw", "50"], ["bh", "30"]] as const) ($(id) as HTMLInputElement).value = v;
+    ($("boxForm") as HTMLFormElement).requestSubmit();
+    expect($("boxList").children).toHaveLength(1);
+
+    // Esc cancels a draft box.
+    const stage = $("stage");
+    $("draw").click();
+    stage.dispatchEvent(new dom.window.MouseEvent("pointerdown", { clientX: 5, clientY: 5, bubbles: true }));
+    expect(stage.querySelector(".box.draft")).not.toBeNull();
+    keyBody("Escape");
+    expect(stage.querySelector(".box.draft")).toBeNull();
+    $("draw").click();
+
+    // Space/K play and pause.
+    keyBody("k");
+    expect($("play").textContent).toBe("Pause");
+    keyBody(" ");
+    expect($("play").textContent).toBe("Play");
+  });
+
+  it("shows the shortcut list on ? and ignores keys typed into inputs (#380)", () => {
+    const doc = dom.window.document;
+    const keyBody = (k: string) =>
+      doc.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+    keyBody("?");
+    expect($("shortcuts").hidden).toBe(false);
+    expect(doc.activeElement).toBe($("shortcutsClose"));
+    // While the list is open it keeps the keys: K does not start playback.
+    keyBody("k");
+    expect($("play").textContent).toBe("Play");
+    keyBody("Escape");
+    expect($("shortcuts").hidden).toBe(true);
+    expect($("hint").textContent).toContain("Press ? for keyboard shortcuts");
+
+    // Inside a number input the same keys keep their typing meaning.
+    if ($("draw").getAttribute("aria-pressed") === "true") $("draw").click();
+    const bx = $("bx") as HTMLInputElement;
+    bx.focus();
+    const before = value("seek");
+    for (const k of ["l", "i", "o", "?", "d"]) {
+      bx.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    }
+    expect(value("seek")).toBe(before);
+    expect($("shortcuts").hidden).toBe(true);
+    expect($("draw").getAttribute("aria-pressed")).toBe("false");
+    expect($("play").textContent).toBe("Play");
+  });
+
   it("exports the boxes and the trim as one pipeline call", async () => {
     $("apply").click();
     await vi.waitFor(() => expect($("status").textContent).toBe("Saved C:/out/clip-reviewed.mp4"));

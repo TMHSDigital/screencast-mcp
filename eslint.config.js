@@ -82,6 +82,7 @@ export default tseslint.config(
       sourceType: "script",
       globals: {
         window: "readonly", document: "readonly", ResizeObserver: "readonly",
+        Element: "readonly", HTMLButtonElement: "readonly",
         setTimeout: "readonly", clearTimeout: "readonly",
       },
     },
