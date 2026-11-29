@@ -239,13 +239,16 @@ const inputSchema = {
     .describe(`Replay buffer: save_replay when text shows (OCR), postRollSec (${DEFAULT_POST_ROLL_SEC}) later; re-arms once it goes (maxSaves ${DEFAULT_AUTO_SAVES}).`),
 };
 
-/** True when `text` is on the target now (one OCR read). */
-async function textOnTarget(target: string, exactTitle: boolean | undefined, text: string): Promise<boolean> {
-  const resolved = await resolveCaptureTarget(target, { exactTitle });
+/** True when `text` is on the target now (one OCR read). A watcher on a WGC
+ * recording reads through WGC too (#388), so it sees what the video shows even
+ * when the window is covered or on another desktop, not what covers it. */
+export async function textOnTarget(target: string, exactTitle: boolean | undefined, text: string, backend?: CaptureBackend): Promise<boolean> {
+  const wgc = backend === "wgc";
+  const resolved = await resolveCaptureTarget(target, { exactTitle, ...(wgc && { backend: "wgc" as const }) });
   const work = mkdtempSync(join(tmpdir(), "screencast-trigger-"));
   try {
     const shot = join(work, "t.png");
-    await captureStill(resolved, shot);
+    await captureStill(resolved, shot, wgc ? "wgc" : "gdigrab");
     const [frame] = await readFrames([shot], work);
     return !!frame && findMatches(frame.lines, text).length > 0;
   } finally {
@@ -497,11 +500,11 @@ function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyAction) 
 }
 
 /** stopWhen (#336): stop once the text is on target; ends with the session. */
-function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string }): void {
+function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string; backend: CaptureBackend }): void {
   const done = new AbortController();
   void sessionEnded(id).then(() => done.abort());
   void waitForConditions({
-    checks: [() => textOnTarget(o.target, o.exactTitle, o.text)],
+    checks: [() => textOnTarget(o.target, o.exactTitle, o.text, o.backend)],
     timeoutMs: Number.POSITIVE_INFINITY,
     intervalMs: ARM_POLL_MS,
     signal: done.signal,
@@ -829,7 +832,7 @@ export function register(server: McpServer): void {
         if (args.perf) trackPerf(store, id, { output, startMs, window });
         if (tailer && args.logs) trackLogs(store, id, { tailer, logs: args.logs, output, startMs });
         if (args.hotkeys) onHotkey = hotkeyHandler(store, id);
-        if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text });
+        if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text, backend });
         if (args.saveWhen) watchSaveWhen(store, id, { target: args.target, exactTitle: args.exactTitle, when: args.saveWhen });
 
         return okResponse({

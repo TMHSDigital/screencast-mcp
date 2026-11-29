@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - Review player: the **Playhead** button beside a box's **TO** field takes the end of the current frame, not its start, so the frame on screen stays redacted and clicking both buttons on one frame gives a valid one-frame window (#386).
 - Edit jobs write to a partial file with a random name (`<name>.partial.<8 hex>.<ext>`), created exclusively, instead of the fixed `<name>.partial.<ext>`. An existing file at the old name is no longer overwritten and then deleted or renamed without `overwrite`, a leftover partial can be edited to its final name without being deleted, and two jobs writing the same output no longer share a partial (#389).
 - `speed` `segments` (and the pipeline `speed` step) clamp a range that runs past the end of the video, so `savedSec`, the pipeline's running length, and the steps that depend on it (a later `music` bed or `trim`, chapters, re-timed sidecars) count only the part that exists (#408).
+- `start_recording` `stopWhen` on a window recorded through WGC (the default for window targets) reads its text through WGC too, so it sees the window the video shows even when it is covered, restored behind other windows, or on another virtual desktop. Before, it OCR'd the screen rectangle, so it never fired or fired on a covering window's text (#388).
 
 ## [0.55.0] - 2026-11-29
 

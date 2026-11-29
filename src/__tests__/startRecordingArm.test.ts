@@ -63,9 +63,13 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
   probeDuration: async () => 1,
   wgcAvailable: () => true,
 }));
+/** The backend of each still the watchers took. */
+const stillBackends: string[] = [];
 vi.mock("../utils/still.js", async (orig) => ({
   ...(await orig<typeof import("../utils/still.js")>()),
-  captureStill: async () => {},
+  captureStill: async (_r: unknown, _o: string, backend = "gdigrab") => {
+    stillBackends.push(backend);
+  },
 }));
 vi.mock("../utils/ocrScan.js", async (orig) => ({
   ...(await orig<typeof import("../utils/ocrScan.js")>()),
@@ -96,6 +100,7 @@ afterEach(() => {
   answer = { action: "accept", content: {} };
   asked.length = 0;
   screenText = "";
+  stillBackends.length = 0;
 });
 afterAll(async () => {
   await client?.close();
@@ -186,5 +191,15 @@ describe("start_recording stopWhen (#349)", () => {
     const id = r.data!.sessionId as string;
     await until(() => getStore().get(id)?.status === "stopped");
     expect(getStore().get(id)?.status).toBe("stopped");
+    expect(stillBackends).toContain("gdigrab");
+  });
+
+  it("watchers read the target with the recording's backend (#388)", async () => {
+    const { textOnTarget } = await import("../tools/startRecording.js");
+    screenText = "All tests passed";
+    expect(await textOnTarget("window:Build", undefined, "tests passed", "wgc")).toBe(true);
+    expect(await textOnTarget("window:Build", undefined, "tests passed", "gdigrab")).toBe(true);
+    expect(await textOnTarget("full", undefined, "nope")).toBe(false);
+    expect(stillBackends).toEqual(["wgc", "gdigrab", "gdigrab"]);
   });
 });
