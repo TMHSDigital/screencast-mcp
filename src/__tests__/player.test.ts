@@ -447,9 +447,20 @@ describe("the player page's script in jsdom (#243)", () => {
     it("fills the window fields from the playhead", () => {
       seekToFrame(4);
       $("bsNow").click();
-      seekToFrame(10);
+      seekToFrame(9); // frame 9 shows 8-9 s: TO takes its end (#386)
       $("beNow").click();
       expect([($("bs") as HTMLInputElement).value, ($("be") as HTMLInputElement).value]).toEqual(["4", "9"]);
+    });
+
+    it("both Playhead buttons on one frame give a window covering that frame (#386)", () => {
+      seekToFrame(5); // frame 5 shows 4.5-5 s
+      $("bsNow").click();
+      $("beNow").click();
+      expect([($("bs") as HTMLInputElement).value, ($("be") as HTMLInputElement).value]).toEqual(["4.5", "5"]);
+      seekToFrame(4); // back to the 4-9 s window the next tests use
+      $("bsNow").click();
+      seekToFrame(9);
+      $("beNow").click();
     });
 
     it("adds a windowed box, shows its window in the list, and refuses a window that ends before it starts", () => {

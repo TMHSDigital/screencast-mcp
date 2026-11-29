@@ -340,9 +340,11 @@
     }
     return { ...(start !== undefined && { start }), ...(end !== undefined && { end }) };
   }
-  for (const [btn, field] of [["bsNow", "bs"], ["beNow", "be"]]) {
+  // Frame i shows [times[i], end(i)) (#386): FROM takes its start, TO its end,
+  // so a window set on one frame covers that whole frame.
+  for (const [btn, field, at] of [["bsNow", "bs", (i) => S.times[i]], ["beNow", "be", end]]) {
     $(btn).addEventListener("click", () => {
-      $(field).value = String(Math.round((S.times[S.i] || 0) * 1000) / 1000);
+      $(field).value = String(Math.round((at(S.i) || 0) * 1000) / 1000);
     });
   }
 
