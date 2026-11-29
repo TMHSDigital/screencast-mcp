@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   jobTimeoutMs,
   partialPath,
+  partialsOf,
   retargetOutput,
   createProgressParser,
   progressReporter,
@@ -11,6 +12,8 @@ import {
   type ToolExtra,
 } from "../utils/jobs.js";
 import { join } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 describe("jobTimeoutMs (#81)", () => {
   it("never drops below the base for short media", () => {
@@ -32,8 +35,24 @@ describe("jobTimeoutMs (#81)", () => {
 
 describe("partialPath / retargetOutput", () => {
   it("keeps the extension so ffmpeg picks the same muxer", () => {
-    expect(partialPath(join("out", "clip.mp4"))).toBe(join("out", "clip.partial.mp4"));
-    expect(partialPath(join("out", "anim.gif"))).toBe(join("out", "anim.partial.gif"));
+    expect(partialPath(join("out", "clip.mp4"), "0a1b2c3d")).toBe(join("out", "clip.partial.0a1b2c3d.mp4"));
+    expect(partialPath(join("out", "anim.gif"), "0a1b2c3d")).toBe(join("out", "anim.partial.0a1b2c3d.gif"));
+  });
+  it("gives each job its own partial name (#389)", () => {
+    const out = join("out", "clip.mp4");
+    expect(partialPath(out)).toMatch(/clip\.partial\.[0-9a-f]{8}\.mp4$/);
+    expect(partialPath(out)).not.toBe(partialPath(out));
+  });
+  it("partialsOf lists only this output's job partials, not a user's file at the old fixed name (#389)", () => {
+    const d = mkdtempSync(join(tmpdir(), "sc-partials-"));
+    try {
+      const out = join(d, "clip.mp4");
+      for (const f of ["clip.partial.mp4", "clip.partial.0a1b2c3d.mp4", "clip.partial.0a1b2c3d.gif", "other.partial.0a1b2c3d.mp4"]) writeFileSync(join(d, f), "");
+      expect(partialsOf(out)).toEqual([join(d, "clip.partial.0a1b2c3d.mp4")]);
+      expect(partialsOf(join(d, "missing", "x.mp4"))).toEqual([]);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
   it("replaces only the last occurrence of the output path", () => {
     expect(retargetOutput(["-i", "a.mp4", "-c", "copy", "a.mp4"], "a.mp4", "p.mp4")).toEqual([

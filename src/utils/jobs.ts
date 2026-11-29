@@ -17,7 +17,8 @@
  * their partials before exiting (#237).
  */
 import { basename, dirname, extname, join } from "node:path";
-import { renameSync, rmSync } from "node:fs";
+import { closeSync, openSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { ScreencastError } from "./errors.js";
@@ -51,10 +52,39 @@ export function jobTimeoutMs(
   return Math.max(BASE_TIMEOUT_MS, Math.ceil(durationSec * SECONDS_PER_MEDIA_SECOND * 1000));
 }
 
-/** `dir/name.partial.ext`: keeps the extension so ffmpeg picks the same muxer. */
-export function partialPath(output: string): string {
+/** `dir/name.partial.<tag>.ext`: keeps the extension so ffmpeg picks the same
+ * muxer. The tag is random per job (#389), so a job never writes over a file
+ * that happens to sit at a fixed sibling name, or over another job's partial. */
+export function partialPath(output: string, tag: string = randomBytes(4).toString("hex")): string {
   const ext = extname(output);
-  return join(dirname(output), `${basename(output, ext)}.partial${ext}`);
+  return join(dirname(output), `${basename(output, ext)}.partial.${tag}${ext}`);
+}
+
+/** The partial files of jobs writing `output` that are on disk now. */
+export function partialsOf(output: string): string[] {
+  const ext = extname(output);
+  const prefix = `${basename(output, ext)}.partial.`;
+  try {
+    return readdirSync(dirname(output))
+      .filter((f) => f.startsWith(prefix) && f.endsWith(ext) && /^[0-9a-f]{8}$/.test(f.slice(prefix.length, f.length - ext.length)))
+      .map((f) => join(dirname(output), f));
+  } catch {
+    return [];
+  }
+}
+
+/** Create a new, empty partial for `output` (exclusively: never an existing
+ * file), so ffmpeg's -y and the failure cleanup only touch this job's file. */
+function createPartial(output: string): string {
+  for (let attempt = 0; ; attempt++) {
+    const partial = partialPath(output);
+    try {
+      closeSync(openSync(partial, "wx"));
+      return partial;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 4) throw error;
+    }
+  }
 }
 
 /** Point a builder's args at `partial` instead of `output`. Builders put the
@@ -139,7 +169,9 @@ let jobsClosed = false;
  * the output on success, and delete it on any failure. */
 export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   if (jobsClosed) throw new ScreencastError("The server is shutting down; the edit was not started.");
-  const partial = partialPath(job.output);
+  // Check the args point at the output before creating anything on disk.
+  retargetOutput(args, job.output, job.output);
+  const partial = createPartial(job.output);
   const report = progressReporter(job.extra);
   const parse = createProgressParser();
   const duration = job.durationSec != null && job.durationSec > 0 ? job.durationSec : null;

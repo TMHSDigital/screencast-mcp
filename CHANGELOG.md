@@ -11,6 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - `pipeline` `redact { secrets: true }` after a `crop` or `scale` now blurs where the text is in the output: the boxes the scan finds in source pixels are mapped through the earlier crops and scales, clipped to the frame, and dropped when cropped away. After a `reframe`, `zoom` or `backdrop` the call is refused with a clear error instead of blurring the wrong place. A dry run keeps a secrets-only redact in the plan (with a placeholder region), so its steps and quality match the render and `[redact {secrets: true}]` alone no longer fails in a dry run (#384).
 - Review player: the **Playhead** button beside a box's **TO** field takes the end of the current frame, not its start, so the frame on screen stays redacted and clicking both buttons on one frame gives a valid one-frame window (#386).
+- Edit jobs write to a partial file with a random name (`<name>.partial.<8 hex>.<ext>`), created exclusively, instead of the fixed `<name>.partial.<ext>`. An existing file at the old name is no longer overwritten and then deleted or renamed without `overwrite`, a leftover partial can be edited to its final name without being deleted, and two jobs writing the same output no longer share a partial (#389).
 
 ## [0.55.0] - 2026-11-29
 

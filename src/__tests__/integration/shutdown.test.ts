@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { binaryWorks, runFfmpegBuffer, runFfmpegFrames } from "../../utils/ffmpeg.js";
-import { abortEditJobs, activeEditJobs, partialPath, runEditJob } from "../../utils/jobs.js";
+import { abortEditJobs, activeEditJobs, partialsOf, runEditJob } from "../../utils/jobs.js";
 
 const AVAILABLE = binaryWorks(process.env.FFMPEG_PATH || "ffmpeg") && binaryWorks(process.env.FFPROBE_PATH || "ffprobe");
 
@@ -55,11 +55,11 @@ describe.skipIf(!AVAILABLE)("edit-job lifecycle (#237)", { timeout: 60_000 }, ()
     const job = runEditJob(slowEncode(out), { output: out, durationSec: 600 });
     const settled = job.catch((e: unknown) => e);
     // Wait until ffmpeg has actually started writing the partial.
-    await waitFor(() => existsSync(partialPath(out)));
+    await waitFor(() => partialsOf(out).length > 0);
     expect(activeEditJobs()).toBe(1);
 
     expect(await abortEditJobs()).toBe(1);
-    expect(existsSync(partialPath(out))).toBe(false);
+    expect(partialsOf(out)).toEqual([]);
     expect(existsSync(out)).toBe(false);
     expect(String(await settled)).toMatch(/cancelled/);
     expect(activeEditJobs()).toBe(0);
@@ -67,6 +67,6 @@ describe.skipIf(!AVAILABLE)("edit-job lifecycle (#237)", { timeout: 60_000 }, ()
     // No new edit starts once shutdown has begun.
     const late = join(dir, "late.mp4");
     await expect(runEditJob(slowEncode(late), { output: late, durationSec: 600 })).rejects.toThrow(/shutting down/);
-    expect(existsSync(partialPath(late))).toBe(false);
+    expect(partialsOf(late)).toEqual([]);
   });
 });

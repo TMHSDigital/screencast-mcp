@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { defined } from "../testUtils.js";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer, probeMedia } from "../../utils/ffmpeg.js";
@@ -60,7 +60,7 @@ import { keyframesToViews, buildZoomArgs, planClickZoom } from "../../utils/zoom
 import { loudnessTarget, buildLoudnessMeasureArgs, buildLoudnessApplyArgs, parseLoudnorm, buildDenoiseArgs, buildNoiseFloorArgs, parseNoiseFloor } from "../../utils/audio.js";
 import { analysisSize, diffFrames, buildRawFrameArgs, buildSsimArgs, parseSsim } from "../../utils/diff.js";
 import { evenTimes, formatTimecode, sheetGrid, buildTileArgs, buildSheetArgs, buildPosterArgs } from "../../utils/sheet.js";
-import { runEditJob, partialPath, type ToolExtra } from "../../utils/jobs.js";
+import { runEditJob, partialsOf, type ToolExtra } from "../../utils/jobs.js";
 import { planPipeline, type PipelineStep } from "../../utils/pipeline.js";
 import { exportAnimation } from "../../utils/animExport.js";
 
@@ -999,7 +999,7 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const extra = { _meta: { progressToken: "t" }, sendNotification, signal: new AbortController().signal } as unknown as ToolExtra;
     await runEditJob(buildScaleArgs(av, out, { width: 160 }), { output: out, durationSec: 10, extra });
     expect(existsSync(out)).toBe(true);
-    expect(existsSync(partialPath(out))).toBe(false);
+    expect(partialsOf(out)).toEqual([]);
     const percents = sendNotification.mock.calls.map((c) => c[0].params.progress);
     expect(percents.at(-1)).toBe(100);
     expect(percents.length).toBeGreaterThan(1);
@@ -1011,7 +1011,7 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const bad = ["-y", "-i", av, "-vf", "nosuchfilter", out];
     await expect(runEditJob(bad, { output: out, durationSec: 10 })).rejects.toThrow(/ffmpeg failed/);
     expect(existsSync(out)).toBe(false);
-    expect(existsSync(partialPath(out))).toBe(false);
+    expect(partialsOf(out)).toEqual([]);
   });
 
   it("a cancelled runEditJob kills ffmpeg and leaves no partial file (#81)", async () => {
@@ -1024,7 +1024,22 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     setTimeout(() => ac.abort(), 500);
     await expect(job).rejects.toThrow(/cancelled/);
     expect(existsSync(out)).toBe(false);
-    expect(existsSync(partialPath(out))).toBe(false);
+    expect(partialsOf(out)).toEqual([]);
+  });
+
+  it("an edit leaves a file at the old fixed .partial name alone, and can salvage it (#389)", async () => {
+    const out = p("salvage.mp4");
+    const leftover = p("salvage.partial.mp4");
+    copyFileSync(av, leftover);
+    const size = statSync(leftover).size;
+    // A failed edit to salvage.mp4 must not delete or truncate it.
+    await expect(runEditJob(["-y", "-i", av, "-vf", "nosuchfilter", out], { output: out, durationSec: 10 })).rejects.toThrow(/ffmpeg failed/);
+    expect(statSync(leftover).size).toBe(size);
+    // Editing the leftover itself to the final name works and keeps it.
+    await runEditJob(buildScaleArgs(leftover, out, { width: 160 }), { output: out, durationSec: 10 });
+    expect(existsSync(out)).toBe(true);
+    expect(statSync(leftover).size).toBe(size);
+    expect(partialsOf(out)).toEqual([]);
   });
 
   it("inline images are downscaled JPEGs and capped by count (#79)", async () => {
