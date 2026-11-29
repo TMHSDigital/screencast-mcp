@@ -20,9 +20,15 @@ jobs:
     name: Tag and release
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
     runs-on: ubuntu-latest
+    # This job holds a token that can push tags and dispatch publish.yml, so
+    # it installs no dependencies and runs no project code (#390); the
+    # bundle is built in a read-only job below.
     permissions:
       contents: write
       actions: write
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       # The default GITHUB_TOKEN (contents: write) pushes tags and creates the
       # release. CI never writes to main; bump the version in the commit
@@ -92,24 +98,55 @@ jobs:
           # (skips an already-published version), so a duplicate is harmless.
           gh workflow run publish.yml --ref "v$v"
 
-      # Attach a one-click Claude Desktop bundle (.mcpb) to the release (#127),
-      # plus an unversioned screencast-mcp.mcpb copy so
-      # releases/latest/download/screencast-mcp.mcpb is a stable link (#216).
-      # It does not depend on npm, so it ships even if the npm publish fails.
-      - name: Set up Node for the bundle
-        if: steps.check.outputs.skip == 'false'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+  # Build a one-click Claude Desktop bundle (.mcpb) for the release (#127),
+  # plus an unversioned screencast-mcp.mcpb copy so
+  # releases/latest/download/screencast-mcp.mcpb is a stable link (#216).
+  # It does not depend on npm, so it ships even if the npm publish fails.
+  # npm ci runs dependency install scripts, so this job gets a read-only
+  # token and no persisted credential (#390).
+  bundle:
+    name: Build the .mcpb bundle
+    needs: tag-and-release
+    if: needs.tag-and-release.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.tag-and-release.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
-
-      - name: Build and attach the .mcpb bundle
-        if: steps.check.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the bundle
         run: |
           set -euo pipefail
           npm ci
           npm run build
           node scripts/build-mcpb.mjs mcpb-out
-          gh release upload "v${{ steps.ver.outputs.version }}" mcpb-out/*.mcpb --clobber
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: mcpb-out/*.mcpb
+          if-no-files-found: error
+          retention-days: 7
+
+  # Attach the bundle with a write token, without installing or running
+  # anything from the repo (#390).
+  attach-bundle:
+    name: Attach the .mcpb bundle
+    needs: [tag-and-release, bundle]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: mcpb-out
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "v${{ needs.tag-and-release.outputs.version }}" mcpb-out/*.mcpb --clobber --repo "${{ github.repository }}"

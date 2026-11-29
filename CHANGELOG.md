@@ -16,6 +16,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `start_recording` `stopWhen` on a window recorded through WGC (the default for window targets) reads its text through WGC too, so it sees the window the video shows even when it is covered, restored behind other windows, or on another virtual desktop. Before, it OCR'd the screen rectangle, so it never fired or fired on a covering window's text (#388).
 - `start_recording` `startWhen` accepts a minimized window target, as an immediate start does (the start restores it). Restoring one of two minimized matches no longer fails because the other minimized match is now above it: the restored window is selected (#404).
 
+### Changed
+
+- Release workflow: the `.mcpb` bundle is built (`npm ci`, build, `build-mcpb.mjs`) in a job with a read-only token and no persisted credential, and a separate job with `contents: write` only downloads it and uploads it to the release. The job that pushes tags and dispatches `publish.yml` no longer installs dependencies (#390).
+
 ## [0.55.0] - 2026-11-29
 
 ### Added
