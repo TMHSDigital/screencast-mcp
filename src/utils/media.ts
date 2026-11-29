@@ -206,12 +206,18 @@ export const DEFAULT_SCENE_THRESHOLD = 0.1;
 /** Scan a video for scene changes: a cheap pass on a 320 px-wide copy that
  * prints each frame whose scene score exceeds `threshold` (pts_time + score)
  * to stdout. Frames are then grabbed at full size at those timestamps. */
-export function buildSceneScanArgs(input: string, threshold: number = DEFAULT_SCENE_THRESHOLD): string[] {
+export function buildSceneScanArgs(
+  input: string,
+  threshold: number = DEFAULT_SCENE_THRESHOLD,
+  range?: { start: number; duration: number },
+): string[] {
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold >= 1) {
     throw new ScreencastError("sceneThreshold must be between 0 and 1 (exclusive).");
   }
+  // range (#399): an input seek, so scene times are relative to range.start.
+  const seek = range ? ["-ss", String(range.start), "-t", String(range.duration)] : [];
   return [
-    "-v", "error", "-i", input, "-an",
+    "-v", "error", ...seek, "-i", input, "-an",
     "-vf", `scale=320:-2,select='gt(scene\\,${threshold})',metadata=print:file=-`,
     "-f", "null", "-",
   ];
@@ -305,6 +311,24 @@ export function assertEditContainer(output: string | undefined): void {
  * video's length is known, a start inside it (the end is clamped to it).
  * Returns the span in seconds. Pure.
  */
+/** A look window (#399): `start`/`end` seconds checked against the video's
+ * length like a trim (end clamped to it), or null when neither is given. */
+export function lookWindow(
+  start: number | undefined,
+  end: number | undefined,
+  lengthSec: number,
+): { start: number; end: number; duration: number } | null {
+  if (start === undefined && end === undefined) return null;
+  if ((start ?? 0) >= lengthSec) throw new ScreencastError(`window starts at ${start}s, but the video is ${Math.round(lengthSec * 1000) / 1000}s long.`);
+  try {
+    const span = trimSpan({ start: start ?? 0, end: end ?? lengthSec }, lengthSec);
+    return { ...span, duration: Math.round((span.end - span.start) * 1000) / 1000 };
+  } catch (err) {
+    if (err instanceof ScreencastError) throw new ScreencastError(err.message.replace(/^trim /, "window "));
+    throw err;
+  }
+}
+
 export function trimSpan(
   opts: { start: number; end?: number; duration?: number },
   lengthSec: number | null = null,

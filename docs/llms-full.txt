@@ -375,6 +375,8 @@ Parameters:
 - `fps` (number; > 0): Frames per second (mode fps).
 - `timestamps` (number[]): Seconds to grab a frame at (mode timestamps).
 - `sceneThreshold` (number; > 0, < 1): Mode scenes: change needed to count, 0-1 (default 0.1).
+- `start` (number; ≥ 0): fps/scenes: from this second.
+- `end` (number; > 0): fps/scenes: up to this second.
 - `dedupe` (boolean): Mode fps: drop near-duplicate frames (default false).
 - `outputDir` (string): Optional folder for the frames (a relative path resolves under SCREENCAST_HOME/frames). Defaults to SCREENCAST_HOME/frames/<id>.
 - `maxFrames` (integer; ≥ 1, ≤ 1000): Frame cap (default 100); fps is lowered to fit while still spanning the video.
@@ -400,6 +402,8 @@ Parameters:
 - `count` (integer; ≥ 1, ≤ 48): Frames to tile (default 12).
 - `mode` ("even" | "scenes"): even (default) or scenes (strongest changes; static stretches take no tiles).
 - `sceneThreshold` (number; > 0, < 1): Mode scenes: change needed, 0-1 (default 0.1).
+- `start` (number; ≥ 0): From this second (e.g. a search_recording hit).
+- `end` (number; > 0): Up to this second.
 - `columns` (integer; ≥ 1, ≤ 12): Tiles per row (default: roughly square).
 - `tileWidth` (integer; ≥ 64, ≤ 1920): Tile width in px (default 320).
 - `poster` (boolean): Write one representative poster frame instead of a sheet.

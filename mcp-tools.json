@@ -768,6 +768,16 @@
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1
         },
+        "start": {
+          "description": "fps/scenes: from this second.",
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "description": "fps/scenes: up to this second.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "dedupe": {
           "description": "Mode fps: drop near-duplicate frames (default false).",
           "type": "boolean"
@@ -842,6 +852,16 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1
+        },
+        "start": {
+          "description": "From this second (e.g. a search_recording hit).",
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "description": "Up to this second.",
+          "type": "number",
+          "exclusiveMinimum": 0
         },
         "columns": {
           "description": "Tiles per row (default: roughly square).",

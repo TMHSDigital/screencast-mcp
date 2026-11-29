@@ -7,6 +7,7 @@ import { requireFfmpeg, runFfmpeg, runCapture, probeMedia } from "../utils/ffmpe
 import { jobTimeoutMs } from "../utils/jobs.js";
 import {
   buildSceneScanArgs,
+  lookWindow,
   parseSceneScan,
   pickSceneFrames,
   DEFAULT_SCENE_THRESHOLD,
@@ -41,6 +42,8 @@ const inputSchema = {
     .lt(1)
     .optional()
     .describe(`Mode scenes: change needed, 0-1 (default ${DEFAULT_SCENE_THRESHOLD}).`),
+  start: z.number().nonnegative().optional().describe("From this second (e.g. a search_recording hit)."),
+  end: z.number().positive().optional().describe("Up to this second."),
   columns: z.number().int().min(1).max(12).optional().describe("Tiles per row (default: roughly square)."),
   tileWidth: z
     .number()
@@ -102,26 +105,31 @@ export function register(server: McpServer): void {
           result = { outputPath: output, poster: true };
         } else {
           const count = args.count ?? DEFAULT_SHEET_COUNT;
+          // A window (#399) keeps the tiles inside start-end, on the source clock.
+          const win = lookWindow(args.start, args.end, durationSec);
+          const offset = win?.start ?? 0;
+          const at = (t: number) => Math.round((t + offset) * 1000) / 1000;
           let times: number[];
           if (args.mode === "scenes") {
             const scan = await runCapture(
               ffmpeg,
-              buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD),
+              buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD, win ?? undefined),
               jobTimeoutMs(durationSec),
               { signal: extra.signal },
             );
             if (scan.code !== 0) {
               throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
             }
-            times = pickSceneFrames(parseSceneScan(scan.stdout), count);
+            times = pickSceneFrames(parseSceneScan(scan.stdout), count).map(at);
           } else {
-            times = evenTimes(durationSec, count);
+            times = evenTimes(win?.duration ?? durationSec, count).map(at);
           }
           const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns }, extra.signal);
           result = {
             outputPath: output,
             mode: args.mode ?? "even",
             frameTimes: times,
+            ...(win ? { window: { start: win.start, end: win.end } } : {}),
             columns: grid.columns,
             rows: grid.rows,
           };

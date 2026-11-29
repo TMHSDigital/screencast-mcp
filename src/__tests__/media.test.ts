@@ -9,6 +9,7 @@ import {
   stillEdit,
   planFpsSampling,
   buildSceneScanArgs,
+  lookWindow,
   parseSceneScan,
   pickSceneFrames,
   DEFAULT_MAX_FRAMES,
@@ -381,6 +382,19 @@ describe("scene sampling (#114)", () => {
     expect(a[a.indexOf("-vf") + 1]).toBe(String.raw`scale=320:-2,select='gt(scene\,0.2)',metadata=print:file=-`);
     expect(() => buildSceneScanArgs("in.mp4", 0)).toThrow(/between 0 and 1/);
     expect(() => buildSceneScanArgs("in.mp4", 1)).toThrow(/between 0 and 1/);
+  });
+  it("scans only a window with an input seek (#399)", () => {
+    const a = buildSceneScanArgs("in.mp4", 0.2, { start: 2400, duration: 180 });
+    expect(a.slice(0, a.indexOf("-i"))).toEqual(["-v", "error", "-ss", "2400", "-t", "180"]);
+  });
+  it("lookWindow checks start/end like trim and clamps the end (#399)", () => {
+    expect(lookWindow(undefined, undefined, 3600)).toBeNull();
+    expect(lookWindow(2400, 2580, 3600)).toEqual({ start: 2400, end: 2580, duration: 180 });
+    expect(lookWindow(3500, undefined, 3600)).toEqual({ start: 3500, end: 3600, duration: 100 });
+    expect(lookWindow(undefined, 60, 3600)).toEqual({ start: 0, end: 60, duration: 60 });
+    expect(lookWindow(10, 9999, 30)).toEqual({ start: 10, end: 30, duration: 20 });
+    expect(() => lookWindow(40, undefined, 30)).toThrow(/window starts at 40s/);
+    expect(() => lookWindow(20, 10, 30)).toThrow(/window end must be after start/);
   });
   it("parses metadata=print output into time/score pairs", () => {
     const out = "frame:0    pts:30720   pts_time:2\nlavfi.scene_score=0.400000\r\nframe:1    pts:61440   pts_time:4.5\nlavfi.scene_score=0.906905\n";

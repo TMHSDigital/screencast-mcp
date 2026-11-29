@@ -420,4 +420,20 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     // The first run's frames are still there, unchanged.
     first.frames.forEach((f, i) => expect(readFileSync(f).equals(firstBytes[i]!)).toBe(true));
   });
+
+  it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {
+    const sheet = await client.callTool({ name: "contact_sheet", arguments: { input: fx.av, count: 4, start: 1, end: 2, returnImage: false } }, undefined, CALL_OPTS);
+    expect(sheet.isError ?? false).toBe(false);
+    const s = sheet.structuredContent as { frameTimes: number[]; window: { start: number; end: number } };
+    expect(s.window).toEqual({ start: 1, end: 2 });
+    expect(s.frameTimes).toEqual([1.125, 1.375, 1.625, 1.875]);
+    const frames = await client.callTool({ name: "sample_frames", arguments: { input: fx.av, fps: 4, start: 1, end: 2, returnImages: false } }, undefined, CALL_OPTS);
+    expect(frames.isError ?? false).toBe(false);
+    const f = frames.structuredContent as { frameCount: number; window: { start: number; end: number } };
+    expect(f.window).toEqual({ start: 1, end: 2 });
+    expect(f.frameCount).toBeGreaterThanOrEqual(3);
+    expect(f.frameCount).toBeLessThanOrEqual(5);
+    const bad = await client.callTool({ name: "contact_sheet", arguments: { input: fx.av, start: 9 } }, undefined, CALL_OPTS);
+    expect(bad.isError).toBe(true);
+  });
 });

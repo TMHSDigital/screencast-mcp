@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `contact_sheet` and `sample_frames` (modes `fps` and `scenes`) take `start` and `end` (seconds) to look at one window of a long recording, such as the minutes around a `search_recording` hit. The window is checked like a trim (end clamped to the video), tiles and scene frames keep source-clock times, and the result reports `window` (#399).
+
 ### Fixed
 
 - `pipeline` `redact { secrets: true }` after a `crop` or `scale` now blurs where the text is in the output: the boxes the scan finds in source pixels are mapped through the earlier crops and scales, clipped to the frame, and dropped when cropped away. After a `reframe`, `zoom` or `backdrop` the call is refused with a clear error instead of blurring the wrong place. A dry run keeps a secrets-only redact in the plan (with a placeholder region), so its steps and quality match the render and `[redact {secrets: true}]` alone no longer fails in a dry run (#384).

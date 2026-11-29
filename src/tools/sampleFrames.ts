@@ -13,6 +13,7 @@ import {
   buildSampleAtTimestampArgs,
   planFpsSampling,
   buildSceneScanArgs,
+  lookWindow,
   parseSceneScan,
   pickSceneFrames,
   DEFAULT_SCENE_THRESHOLD,
@@ -56,6 +57,8 @@ const inputSchema = {
     .describe(
       `Mode scenes: change needed to count, 0-1 (default ${DEFAULT_SCENE_THRESHOLD}).`,
     ),
+  start: z.number().nonnegative().optional().describe("fps/scenes: from this second."),
+  end: z.number().positive().optional().describe("fps/scenes: up to this second."),
   dedupe: z
     .boolean()
     .optional()
@@ -141,7 +144,15 @@ export function register(server: McpServer): void {
         // Size an fps request against the video's length before writing
         // anything, so a high rate on a long recording cannot fill the disk (#80).
         const durationSec = mode === "timestamps" ? null : (await probeMedia(args.input)).durationSec;
-        const plan = mode === "fps" ? planFpsSampling(durationSec, args.fps!, maxFrames) : null;
+        // A window (#399): fps and scenes look only inside start-end.
+        if (mode === "timestamps" && (args.start !== undefined || args.end !== undefined)) {
+          throw new ScreencastError("start/end apply to modes fps and scenes; timestamps already say where to look.");
+        }
+        if ((args.start !== undefined || args.end !== undefined) && durationSec === null) {
+          throw new ScreencastError(`Could not read the duration of ${args.input} to check start/end.`);
+        }
+        const win = durationSec === null ? null : lookWindow(args.start, args.end, durationSec);
+        const plan = mode === "fps" ? planFpsSampling(win?.duration ?? durationSec, args.fps!, maxFrames) : null;
 
         // Scenes (#114): a cheap low-res pass finds where the screen changed;
         // the chosen moments are then grabbed at full size like timestamps.
@@ -151,7 +162,7 @@ export function register(server: McpServer): void {
           const { ffmpeg } = requireFfmpeg();
           const scan = await runCapture(
             ffmpeg,
-            buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD),
+            buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD, win ?? undefined),
             jobTimeoutMs(durationSec),
             { signal: extra.signal },
           );
@@ -159,7 +170,7 @@ export function register(server: McpServer): void {
             throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
           }
           scenes = parseSceneScan(scan.stdout);
-          sceneTimes = pickSceneFrames(scenes, maxFrames);
+          sceneTimes = pickSceneFrames(scenes, maxFrames).map((t) => Math.round((t + (win?.start ?? 0)) * 1000) / 1000);
         }
 
         const dir = resolveOutputDir(args.outputDir, subdir("frames")) ?? join(subdir("frames"), `sample-${stamp()}-${rand()}`);
@@ -177,7 +188,7 @@ export function register(server: McpServer): void {
           const prefix = pickFramePrefix(before, `${stamp()}-${rand()}`);
           const pattern = sequencePattern(dir, `${prefix}%05d.png`);
           await runFfmpeg(
-            buildSampleByFpsArgs(args.input, plan.fps, pattern, maxFrames, args.dedupe === true),
+            buildSampleByFpsArgs(args.input, plan.fps, pattern, maxFrames, args.dedupe === true, win ?? undefined),
             jobTimeoutMs(durationSec),
             { signal: extra.signal },
           );
@@ -218,6 +229,7 @@ export function register(server: McpServer): void {
             frameDir: dir,
             frameCount: frames.length,
             frames,
+            ...(win ? { window: { start: win.start, end: win.end } } : {}),
             mode: plan
               ? `fps=${plan.fps}${args.dedupe ? " (deduped)" : ""}`
               : scenes
