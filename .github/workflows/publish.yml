@@ -77,7 +77,9 @@ jobs:
           set -euo pipefail
           files=(pkg/*.tgz)
           [ "${#files[@]}" -eq 1 ] || { echo "::error::expected one tarball, found ${#files[@]}"; exit 1; }
-          echo "path=${files[0]}" >> "$GITHUB_OUTPUT"
+          # ./ matters: npm reads a bare "pkg/<name>.tgz" as a GitHub owner/repo
+          # shorthand and tries to clone github.com/pkg/... (0.55.0's first try).
+          echo "path=./${files[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Check if this version is already published
         id: pub
