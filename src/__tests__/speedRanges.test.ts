@@ -19,6 +19,13 @@ describe("speed ranges (#320)", () => {
     expect(() => checkSpeedRanges([{ start: 1, end: 3, factor: 2 }, { start: 2, end: 4, factor: 2 }], 10)).toThrow(/overlap/);
   });
 
+  it("clamps a range that runs past the end, so the saving counts only what exists (#408)", () => {
+    const ranges = checkSpeedRanges([{ start: 8, end: 60, factor: 4 }], 10);
+    expect(ranges).toEqual([{ start: 8, end: 10, factor: 4 }]);
+    expect(rangesSavedSec(ranges)).toBeCloseTo(1.5);
+    expect(checkSpeedRanges([{ start: 8, end: 60, factor: 4 }], null)).toEqual([{ start: 8, end: 60, factor: 4 }]);
+  });
+
   it("builds one linear video and audio filter, thinned back to the source rate", () => {
     const f = speedRangeFilters([{ start: 2, end: 6, factor: 4 }], 30);
     expect(f.video).toBe("setpts='(T-(clip(T-2,0,4)*0.75))/TB',fps=30");

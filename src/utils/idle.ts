@@ -175,8 +175,9 @@ export const speedRangeSchema = z.object({ start: z.number().min(0), end: z.numb
 /** cut_idle's fast-forward default. */
 export const DEFAULT_IDLE_FACTOR = 8;
 
-/** Check ranged speed changes: sorted, not overlapping, inside the video, and
- * faster than real time. Returns them rounded. Pure. */
+/** Check ranged speed changes: sorted, not overlapping, starting inside the
+ * video, and faster than real time. Returns them rounded, with ends clamped to
+ * a known duration. Pure. */
 export function checkSpeedRanges(ranges: SpeedRange[], durationSec: number | null): SpeedRange[] {
   if (ranges.length === 0) throw new ScreencastError("segments needs at least one range.");
   if (ranges.length > MAX_CUTS) throw new ScreencastError(`Too many ranges (${ranges.length}); at most ${MAX_CUTS}.`);
@@ -189,6 +190,8 @@ export function checkSpeedRanges(ranges: SpeedRange[], durationSec: number | nul
       throw new ScreencastError(`Range ${r.start}-${r.end}s: factor must be above 1 and at most ${MAX_RANGE_FACTOR} (for slow motion, use factor on the whole clip).`);
     }
     if (durationSec !== null && r.start >= durationSec) throw new ScreencastError(`Range ${r.start}-${r.end}s starts after the video ends (${durationSec}s).`);
+    // A range running past the end only speeds up the part that exists (#408).
+    if (durationSec !== null && r.end > durationSec) r.end = durationSec;
     const prev = out[i - 1];
     if (prev && r.start < prev.end) throw new ScreencastError(`Ranges ${prev.start}-${prev.end}s and ${r.start}-${r.end}s overlap.`);
   });
