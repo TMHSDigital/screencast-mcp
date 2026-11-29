@@ -5,7 +5,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addChapters, checkSteps, resolveSecrets, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
+import { addChapters, checkSteps, mapBox, resolveSecrets, secretsFrame, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
 import type { PipelinePlan } from "../utils/pipeline.js";
 import type { PipelineStepInput } from "../utils/pipelineStep.js";
 
@@ -50,15 +50,25 @@ describe("resolveSecrets", () => {
     await expect(resolveSecrets(req, true)).rejects.toThrow("step 2: put a redact with secrets before speed and cut_idle");
   });
 
-  it("a dry run skips the scan, warns, and drops a redact that has no regions yet", async () => {
+  it("a dry run skips the scan, warns, and keeps the redact with a placeholder region (#384)", async () => {
     const req = request([{ op: "redact", secrets: true }, { op: "scale", width: 160 }]);
     const steps = await resolveSecrets(req, true);
-    expect(steps).toEqual([{ op: "scale", width: 160 }]);
+    expect(steps).toEqual([{ op: "redact", secrets: true, regions: [{ x: 0, y: 0, width: 2, height: 2 }] }, { op: "scale", width: 160 }]);
     expect(req.warnings).toEqual(["Step 1: the secret scan runs when rendering, not in a dry run."]);
   });
 
-  it("nothing is left to render when the only step was such a redact", async () => {
-    await expect(resolveSecrets(request([{ op: "redact", secrets: true }]), true)).rejects.toThrow("Nothing to render");
+  it("a dry run of a secrets-only redact still plans it (#384)", async () => {
+    const steps = await resolveSecrets(request([{ op: "redact", secrets: true }]), true);
+    expect(steps).toHaveLength(1);
+  });
+
+  it("refuses a secret scan after reframe or backdrop (#384)", async () => {
+    await expect(resolveSecrets(request([{ op: "reframe", aspect: "9:16" }, { op: "redact", secrets: true }]), true)).rejects.toThrow(
+      "step 2: put a redact with secrets before reframe",
+    );
+    await expect(resolveSecrets(request([{ op: "backdrop" }, { op: "redact", secrets: true }]), true)).rejects.toThrow(
+      "step 2: put a redact with secrets before backdrop",
+    );
   });
 
   it("keeps the request's steps as asked (for the edit spec)", async () => {
@@ -67,6 +77,37 @@ describe("resolveSecrets", () => {
     await resolveSecrets(req, true);
     expect(req.steps).toBe(asked);
     expect(asked[0]).toEqual({ op: "redact", secrets: true, regions: [box] });
+  });
+});
+
+describe("secretsFrame and mapBox (#384)", () => {
+  const src = { width: 1920, height: 1080 };
+  const token = { x: 1500, y: 900, width: 100, height: 20 };
+
+  it("maps a source box through an earlier crop", () => {
+    const frame = secretsFrame([{ op: "crop", x: 960, y: 540, width: 960, height: 540 }], 2, src);
+    expect(frame.width).toBe(960);
+    expect(mapBox(token, frame)).toEqual({ x: 540, y: 360, width: 100, height: 20 });
+  });
+
+  it("maps a source box through an earlier scale", () => {
+    const frame = secretsFrame([{ op: "scale", width: 960 }], 2, src);
+    expect(frame.height).toBe(540);
+    expect(mapBox(token, frame)).toEqual({ x: 750, y: 450, width: 50, height: 10 });
+  });
+
+  it("maps through a crop then a scale, and clips at the frame edge", () => {
+    const frame = secretsFrame([{ op: "crop", x: 0, y: 0, width: 1560, height: 1080 }, { op: "scale", width: 780 }], 3, src);
+    expect(mapBox(token, frame)).toEqual({ x: 750, y: 450, width: 30, height: 10 });
+  });
+
+  it("drops a box the crop cut away", () => {
+    const frame = secretsFrame([{ op: "crop", x: 0, y: 0, width: 960, height: 540 }], 2, src);
+    expect(mapBox(token, frame)).toBeNull();
+  });
+
+  it("leaves boxes alone with no geometry before the redact", () => {
+    expect(mapBox(token, secretsFrame([{ op: "trim", start: 1 }], 2, src))).toEqual(token);
   });
 });
 

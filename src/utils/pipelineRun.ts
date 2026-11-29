@@ -17,7 +17,7 @@ import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMea
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
 import type { CalloutAssets } from "./callout.js";
-import type { MediaInfo } from "./media.js";
+import { scaledSize, type MediaInfo } from "./media.js";
 import type { Quality } from "./targets.js";
 import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker } from "./chapters.js";
 import { cursorSpritePath, loadCursor } from "./cursor.js";
@@ -194,9 +194,50 @@ export async function scanIdle(ffmpeg: string, req: PipelineRequest, signal?: Ab
   return idle;
 }
 
+/** Source pixels -> the frame at a redact step (x * sx + ox), through the
+ * crops and scales before it (#384). Throws on a reframe, zoom or backdrop:
+ * those move the content in ways a fixed box cannot follow. */
+export function secretsFrame(before: PipelineStepInput[], at: number, src: { width: number; height: number }) {
+  let W = src.width;
+  let H = src.height;
+  let g = { sx: 1, sy: 1, ox: 0, oy: 0 };
+  for (const s of before) {
+    if (s.op === "crop") {
+      g = { ...g, ox: g.ox - s.x, oy: g.oy - s.y };
+      W = s.width;
+      H = s.height;
+    } else if (s.op === "scale" && (s.width !== undefined || s.height !== undefined)) {
+      const next = scaledSize(W, H, s);
+      g = { sx: (g.sx * next.width) / W, sy: (g.sy * next.height) / H, ox: (g.ox * next.width) / W, oy: (g.oy * next.height) / H };
+      W = next.width;
+      H = next.height;
+    } else if (s.op === "reframe" || s.op === "zoom" || s.op === "backdrop") {
+      throw new ScreencastError(`step ${at}: put a redact with secrets before ${s.op}; it finds boxes in the source's pixels.`);
+    }
+  }
+  return { g, width: W, height: H };
+}
+
+/** A source-pixel box in the step's frame, clipped to it; null when the box
+ * falls outside (cropped away). */
+export function mapBox(
+  r: { x: number; y: number; width: number; height: number },
+  frame: { g: { sx: number; sy: number; ox: number; oy: number }; width: number; height: number },
+): { x: number; y: number; width: number; height: number } | null {
+  const { g } = frame;
+  const x0 = Math.max(0, Math.floor(r.x * g.sx + g.ox));
+  const y0 = Math.max(0, Math.floor(r.y * g.sy + g.oy));
+  const x1 = Math.min(frame.width, Math.ceil((r.x + r.width) * g.sx + g.ox));
+  const y1 = Math.min(frame.height, Math.ceil((r.y + r.height) * g.sy + g.oy));
+  if (x1 - x0 < 1 || y1 - y0 < 1) return null;
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
 /** Secrets (#341): OCR the source for on-screen secrets and give each hit a
- * timed region on its redact step's timeline (shifted by an earlier trim).
- * Returns the steps ready to plan; a redact left with no regions is dropped. */
+ * timed region on its redact step's timeline (shifted by an earlier trim, and
+ * mapped through earlier crops and scales). Returns the steps ready to plan;
+ * a redact left with no regions is dropped. A dry run keeps a secrets step
+ * with a placeholder region, so its plan matches the render's. */
 export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, signal?: AbortSignal): Promise<PipelineStep[]> {
   let found = 0;
   let scanned = false;
@@ -213,8 +254,10 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
         throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed and cut_idle; it scans the source's clock.`);
       }
       const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
+      const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
       if (dryRun) {
         req.warnings.push(`Step ${i + 1}: the secret scan runs when rendering, not in a dry run.`);
+        if (regions.length === 0) regions.push({ x: 0, y: 0, width: 2, height: 2 });
       } else {
         scanned = true;
         const scanDir = mkdtempSync(join(tmpdir(), "screencast-secrets-"));
@@ -229,7 +272,8 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
           const pattern = typeof s.secrets === "string" ? s.secrets : DEFAULT_SECRET_PATTERN;
           for (const r of scanMatches(scan, pattern, true).redactRegions) {
             if (r.end - offset <= 0) continue;
-            const box = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+            const box = mapBox(r, frame);
+            if (!box) continue;
             regions.push({ ...box, start: Math.max(0, r.start - offset), end: r.end - offset });
             found++;
           }
