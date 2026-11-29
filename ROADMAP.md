@@ -73,22 +73,49 @@ tool reference pages and `llms.txt` (#202).
 **Hardening and onboarding** (0.48.0). Network paths refused and input paths
 confined; recipe overrides in source space (#251); pause/resume/stop serialized
 (#252); encoder size limits and x264 retry (#253); `narrate` and OCR past the
-command-line limit (#254); index and search fixes (#255, #266); `.srt` sidecars
+command-line limit (#254); index and search fixes (#255); `.srt` sidecars
 (#256); CLI and Action robustness (#257); bounded replay event log (#258);
 transcript cue numbers and `step_guide` size (#259); FFmpeg 8 on every CI leg
 and timestamp-based smoke tests (#260); every tool tested through MCP, with
 coverage (#261); `screencast-mcp setup` (#267); the Action's sticky PR comment
 (#268).
 
+**Sessions you can follow** (0.49.0). Resource subscriptions for sessions
+(#324); `redact_region` and `callout` on still images (#319);
+`delete_recording` (#321); parallel frame extraction and faster OCR prep
+(#290, #291); one capture per `wait_for_change` (#292).
+
+**Recordings with context** (0.50.0). Capture consent on by default where the
+client supports elicitation (#266); triggered recording with `startWhen`
+(#336); app logs (#334), performance tracks (#335), hotkeys (#337), clicked UI
+elements (#333) and app focus (#323) recorded alongside the video;
+re-renderable edits (#340); `compose` (#338); fast-forward ranges (#320);
+`wait_for_change` text mode and WGC (#318, #317); multi-language subtitle
+tracks (#339); a bundled npm package (#265).
+
+**WGC and reliability** (0.51.x). WGC system audio (#316); a Windows on ARM64 CI leg (#246); `perf_overlay`
+(#335); start cleanup on failure (#307); hung edit jobs stopped and retried
+(#281); start/stop and pause/resume races (#342, #343); search and masking
+cost (#346, #347).
+
+**Unattended capture** (0.52.0, 0.53.0). Pipeline secret redaction (#341);
+free-space checks (#354); CLI and Action events, perf, logs and bug reports
+(#355); `saveWhen` replay saves (#356); `cut_idle` sensitivity (#353);
+sidecars moved through pipeline edits (#352); session labels and search
+(#366).
+
+**Pipeline music and titles** (0.54.0, 0.55.0). `pipeline` `music` (#367) and
+`title_card` (#367) steps; a faster `initialize` (#358); window targets record
+through WGC by default, restore a minimized window, and pin when WGC can't be
+used; review-player redaction windows and keyboard shortcuts (#377, #380); a
+publish job that runs no dependency code (#363).
+
 ## Now
 
-- Capture consent by default when the client supports elicitation (#266)
 - Publish the Action to GitHub Marketplace (#264)
-- Protect `main` with a ruleset that requires CI (#218)
 
 ## Next
 
-- Windows on ARM64: verify capture, OCR, and WGC, and keep a `windows-11-arm` CI leg (#246)
 - Visual baseline assertions ("golden flows") for desktop-app regression tests in CI (#269)
 - Scheduled agent evals and a tool-selection scoreboard (#270)
 - Directory listings and install badges (#178)
@@ -104,8 +131,10 @@ Bigger bets, not yet scheduled:
 ## Not planned
 
 - **Cross-platform capture** (x11grab / avfoundation, #15). Capture stays
-  Windows-only. The watch, edit, and produce tools already run on any OS with
-  ffmpeg.
+  Windows-only. The edit and produce tools, frame sampling and diffing already
+  run on any OS with ffmpeg; OCR (`find_text`, `index_recording` text,
+  `wait_for_change` text mode, `bug_report` / `step_guide` redaction and
+  captions) and `narrate` need Windows.
 - **Microphone capture.** System audio only.
 
 ## Path to 1.0

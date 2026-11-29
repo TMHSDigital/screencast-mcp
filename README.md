@@ -6,7 +6,7 @@
 
 Capture the desktop, a monitor, a window, or a region; sample a recording into frames the agent can actually look at; trim, crop, redact, annotate, zoom toward clicks, and export for GitHub or social. No cloud service, no telemetry: ffmpeg and ffprobe behind <!--tool-count-->62<!--/tool-count--> typed tools.
 
-**For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Capture is Windows-only; the watch and edit tools work on any OS with ffmpeg. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
+**For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Capture, OCR, and `narrate` are Windows-only; the edit tools work on any OS with ffmpeg. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
 
 <br />
 
@@ -31,7 +31,7 @@ Capture the desktop, a monitor, a window, or a region; sample a recording into f
 
 ## Quick start
 
-**You need** Windows 10 or 11, [Node.js](https://nodejs.org) 22+, and **FFmpeg 8 or newer** on `PATH`. Capture is Windows-only; the watch, edit, and produce tools work anywhere ffmpeg runs.
+**You need** Windows 10 or 11, [Node.js](https://nodejs.org) 22+, and **FFmpeg 8 or newer** on `PATH`. Capture is Windows-only. The edit and produce tools, frame sampling, and diffing work anywhere ffmpeg runs; OCR (`find_text`, `index_recording` screen text, `wait_for_change` text mode, `bug_report` and `step_guide` redaction and captions) and `narrate` need Windows.
 
 **1. Run setup.** It checks FFmpeg 8, OCR, and speech, offers `winget install Gyan.FFmpeg` when FFmpeg is missing, and adds the server to Claude Desktop, Claude Code, Cursor, and VS Code, backing up each config:
 
@@ -217,7 +217,7 @@ Every capture tool takes one `target` string: `full`, `monitor:<index>`, `window
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SCREENCAST_HOME` | `<homedir>/.screencast-mcp` | Where recordings, frames, screenshots, and edits are written |
-| `SCREENCAST_ALLOWED_DIRS` | none | `;`-separated folders tools may also read from and write to; when set, or when the client sends roots, files outside `SCREENCAST_HOME`, the roots, and these folders are refused. Without either, replacing an existing file outside `SCREENCAST_HOME` is refused. Network (UNC) paths are always refused |
+| `SCREENCAST_ALLOWED_DIRS` | none | `;`-separated (`:` on macOS/Linux) folders tools may also read from and write to; when set, or when the client sends roots, files outside `SCREENCAST_HOME`, the roots, and these folders are refused. Without either, replacing an existing file outside `SCREENCAST_HOME` is refused. Network (UNC) paths are always refused |
 | `SCREENCAST_MAX_RECORDING_SEC` | `3600` | Default recording cap (`0` disables it) |
 | `SCREENCAST_JOB_TIMEOUT_MS` | scales with length | Override the edit job timeout |
 | `SCREENCAST_WHISPER_MODEL` | none | whisper.cpp model for `transcribe` |

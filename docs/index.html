@@ -99,7 +99,7 @@
       <p id="prerequisites" class="sub small">
       Needs Windows 10 or 11, Node.js 22+, and FFmpeg 8 or newer (<code>ffmpeg</code> / <code>ffprobe</code>) on <code>PATH</code>
       (<code>winget install Gyan.FFmpeg</code>, or set <code>FFMPEG_PATH</code> / <code>FFPROBE_PATH</code>).
-      Capture is Windows-only; the watch and edit tools run anywhere ffmpeg runs. Any other MCP client:</p>
+      Capture, OCR, and <code>narrate</code> are Windows-only; the edit tools run anywhere ffmpeg runs. Any other MCP client:</p>
       <pre class="copyable"><code>{
   "mcpServers": {
     "screencast": {
@@ -121,7 +121,7 @@
           <tr><td>Screenshot-only MCPs</td><td>Single stills. Here: video over time, an input event log, scene-change sampling, redaction, and export, so the agent can show a sequence, not one moment.</td></tr>
         </tbody>
       </table>
-      <p>Capture is Windows-only. The watch, edit, and produce tools work on any OS with ffmpeg, so a Mac or Linux agent can still trim, redact, caption, and export a recording made elsewhere.</p>
+      <p>Capture is Windows-only. The edit and produce tools, frame sampling, and diffing work on any OS with ffmpeg, so a Mac or Linux agent can still trim, redact, caption, and export a recording made elsewhere. OCR (<code>find_text</code>, <code>index_recording</code> screen text, <code>wait_for_change</code> text mode, <code>bug_report</code> and <code>step_guide</code> redaction and captions) and <code>narrate</code> need Windows.</p>
     </section>
 
     <div class="finder" role="search">

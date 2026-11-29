@@ -28,8 +28,10 @@ returns frames the model can see, and edits media with ffmpeg.
 - **`package.json`** -- version source of truth; **`CHANGELOG.md`** -- release history
 
 There is no provider or capture-backend abstraction. Capture is Windows-only
-(gdigrab, plus Windows Graphics Capture for `backend: "wgc"`; see `src/utils/targets.ts` and `src/utils/wgc.ts`); the edit,
-watch, and produce tools run anywhere ffmpeg runs.
+(gdigrab, plus Windows Graphics Capture for `backend: "wgc"`; see `src/utils/targets.ts` and `src/utils/wgc.ts`); the edit
+and produce tools, frame sampling, and diffing run anywhere ffmpeg runs. OCR
+(`src/utils/ocr.ts`, used by `find_text`, `index_recording`, `wait_for_change`
+text mode, `bug_report`, `step_guide`) and `narrate` are Windows-only.
 
 ## Adding a tool
 
