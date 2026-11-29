@@ -221,6 +221,46 @@ describe("runSetup", () => {
     expect(f.text()).toMatch(/different "screencast" entry; kept it/);
   });
 
+  it("reports and writes nothing on the unchanged, invalid, read-failure and write-failure paths (#407)", async () => {
+    const hasBackup = (keys: Iterable<string>) => [...keys].some((k) => k.includes(".bak-"));
+
+    // unchanged: a second run sees an identical entry, so it writes nothing and takes no backup.
+    const u = fakeDeps({ dirs: [join(HOME, ".cursor")] });
+    await runSetup(opts(["--yes", "--clients", "cursor"]), u.deps);
+    expect(u.files.has(CURSOR)).toBe(true);
+    const afterFirst = u.files.get(CURSOR);
+    await runSetup(opts(["--yes", "--clients", "cursor"]), u.deps);
+    expect(u.text()).toMatch(/Cursor: already configured/);
+    expect(u.files.get(CURSOR)).toBe(afterFirst);
+    expect(hasBackup(u.files.keys())).toBe(false);
+
+    // invalid: a JSONC config with a comment is left alone, not overwritten (the guard from #407).
+    const inv = fakeDeps({ files: { [CURSOR]: "{ // comment\n}" } });
+    await runSetup(opts(["--yes", "--clients", "cursor"]), inv.deps);
+    expect(inv.text()).toMatch(/Cursor: left .* alone/);
+    expect(inv.files.get(CURSOR)).toBe("{ // comment\n}");
+    expect(hasBackup(inv.files.keys())).toBe(false);
+
+    // read failure: an existing file that cannot be read is reported, and nothing is written.
+    const rf = fakeDeps({ files: { [CURSOR]: "{}" } });
+    rf.deps.fs.readFile = () => {
+      throw new Error("EACCES read denied");
+    };
+    await runSetup(opts(["--yes", "--clients", "cursor"]), rf.deps);
+    expect(rf.text()).toMatch(/Cursor: could not read .*EACCES read denied/);
+    expect(rf.files.get(CURSOR)).toBe("{}");
+
+    // write failure: a create whose write throws is reported, and no file (or backup) lands.
+    const wf = fakeDeps({ dirs: [join(HOME, ".cursor")] });
+    wf.deps.fs.writeFile = () => {
+      throw new Error("EACCES write denied");
+    };
+    await runSetup(opts(["--yes", "--clients", "cursor"]), wf.deps);
+    expect(wf.text()).toMatch(/Cursor: could not write .*EACCES write denied/);
+    expect(wf.files.has(CURSOR)).toBe(false);
+    expect(hasBackup(wf.files.keys())).toBe(false);
+  });
+
   it("--test records a clip and opens the GIF", async () => {
     const f = fakeDeps({});
     expect(await runSetup(opts(["--test", "--clients", "none"]), f.deps)).toBe(0);
