@@ -4,7 +4,7 @@ Thank you for your interest in contributing.
 
 ## Getting Started
 
-You need **Node.js 22 or newer** (CI tests the 22 and 24 LTS lines) and, for
+You need **Node.js 22 or newer** (CI tests the 22, 24 and 26 LTS lines) and, for
 the integration suite, `ffmpeg` and `ffprobe` on `PATH`.
 
 1. Fork the repository
