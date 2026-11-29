@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- A `speed` or `pipeline` speed range whose `end` runs past the clip (for example "speed up from 8s to the end" written as `end: 9999`) now has its end clamped to the video's duration, so the reported `savedSec` and the pipeline's running length count only the part that exists. Before, the full requested span was counted: the running duration could go negative, making a following `music` step lay its bed over the wrong length or throw "video duration must be known and positive", and a following `trim` be refused (#408).
+
 ## [0.55.0] - 2026-11-29
 
 ### Added

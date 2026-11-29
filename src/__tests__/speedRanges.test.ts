@@ -19,6 +19,22 @@ describe("speed ranges (#320)", () => {
     expect(() => checkSpeedRanges([{ start: 1, end: 3, factor: 2 }, { start: 2, end: 4, factor: 2 }], 10)).toThrow(/overlap/);
   });
 
+  it("clamps a range that runs past the clip to the real duration (#408)", () => {
+    // "speed up from 8s to the end" written as end: 9999 on a 10s clip.
+    expect(checkSpeedRanges([{ start: 8, end: 9999, factor: 4 }], 10)).toEqual([{ start: 8, end: 10, factor: 4 }]);
+    // The saving now counts only the 2s that exist (2 * (1 - 1/4) = 1.5), not 52s.
+    expect(rangesSavedSec(checkSpeedRanges([{ start: 8, end: 9999, factor: 4 }], 10))).toBeCloseTo(1.5, 6);
+    // A start past the end is still rejected, not turned into a zero-length range.
+    expect(() => checkSpeedRanges([{ start: 12, end: 9999, factor: 4 }], 10)).toThrow(/after the video ends/);
+    // With no known duration, the end is left as written.
+    expect(checkSpeedRanges([{ start: 8, end: 9999, factor: 4 }], null)).toEqual([{ start: 8, end: 9999, factor: 4 }]);
+    // The pipeline's running length stays valid for later steps: 10 - 1.5 = 8.5s,
+    // not the 10 - 39 = -29s the unclamped span produced (which broke music/trim).
+    const src = { width: 320, height: 240, fps: 30, durationSec: 10, hasAudio: true };
+    const plan = planPipeline("in.mp4", "out.mp4", [{ op: "speed", segments: [{ start: 8, end: 60, factor: 4 }] }], src, {});
+    expect(plan.durationSec).toBeCloseTo(8.5, 6);
+  });
+
   it("builds one linear video and audio filter, thinned back to the source rate", () => {
     const f = speedRangeFilters([{ start: 2, end: 6, factor: 4 }], 30);
     expect(f.video).toBe("setpts='(T-(clip(T-2,0,4)*0.75))/TB',fps=30");

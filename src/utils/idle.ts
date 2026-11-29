@@ -176,19 +176,31 @@ export const speedRangeSchema = z.object({ start: z.number().min(0), end: z.numb
 export const DEFAULT_IDLE_FACTOR = 8;
 
 /** Check ranged speed changes: sorted, not overlapping, inside the video, and
- * faster than real time. Returns them rounded. Pure. */
+ * faster than real time. A range that runs past the clip has its end clamped to
+ * the known duration. Returns them rounded. Pure. */
 export function checkSpeedRanges(ranges: SpeedRange[], durationSec: number | null): SpeedRange[] {
   if (ranges.length === 0) throw new ScreencastError("segments needs at least one range.");
   if (ranges.length > MAX_CUTS) throw new ScreencastError(`Too many ranges (${ranges.length}); at most ${MAX_CUTS}.`);
   const out = [...ranges]
     .sort((a, b) => a.start - b.start)
-    .map((r) => ({ start: Number(r.start.toFixed(3)), end: Number(r.end.toFixed(3)), factor: r.factor }));
+    // A range may be written past the clip ("speed up from 8s to the end" as
+    // end: 9999); clamp end to the real duration so the saved time and the
+    // pipeline's running length count only the part that exists, instead of the
+    // full requested span (#408).
+    .map((r) => ({
+      start: Number(r.start.toFixed(3)),
+      end: durationSec !== null ? Number(Math.min(r.end, durationSec).toFixed(3)) : Number(r.end.toFixed(3)),
+      factor: r.factor,
+    }));
   out.forEach((r, i) => {
-    if (!(r.end > r.start) || r.start < 0) throw new ScreencastError(`Range ${r.start}-${r.end}s: end must be after start, from 0.`);
+    if (r.start < 0) throw new ScreencastError(`Range ${r.start}-${r.end}s: end must be after start, from 0.`);
+    // Checked before end > start so a start past the clip keeps its clearer
+    // message rather than failing the (now clamped) end comparison.
+    if (durationSec !== null && r.start >= durationSec) throw new ScreencastError(`Range ${r.start}-${r.end}s starts after the video ends (${durationSec}s).`);
+    if (!(r.end > r.start)) throw new ScreencastError(`Range ${r.start}-${r.end}s: end must be after start, from 0.`);
     if (!(r.factor > 1) || r.factor > MAX_RANGE_FACTOR) {
       throw new ScreencastError(`Range ${r.start}-${r.end}s: factor must be above 1 and at most ${MAX_RANGE_FACTOR} (for slow motion, use factor on the whole clip).`);
     }
-    if (durationSec !== null && r.start >= durationSec) throw new ScreencastError(`Range ${r.start}-${r.end}s starts after the video ends (${durationSec}s).`);
     const prev = out[i - 1];
     if (prev && r.start < prev.end) throw new ScreencastError(`Ranges ${prev.start}-${prev.end}s and ${r.start}-${r.end}s overlap.`);
   });
