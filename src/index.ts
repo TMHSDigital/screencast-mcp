@@ -12,6 +12,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { isCliInvocation, runCli } from "./cli.js";
 import { getStore, isShuttingDown, markShuttingDown, startsSettled } from "./context.js";
+import { sweepStalePins } from "./utils/windowControl.js";
 import { probeDuration, requireFfmpeg } from "./utils/ffmpeg.js";
 import { abortEditJobs } from "./utils/jobs.js";
 import { stopAll } from "./utils/lifecycle.js";
@@ -85,6 +86,15 @@ async function reconcileBoot(bootIds: Set<string> | null, bootReplayDirs: Set<st
     } catch (err) {
       process.stderr.write(`Orphan reaping skipped: ${errorMessage(err)}\n`);
     }
+  }
+  // Windows a dead server left pinned on top.
+  try {
+    const unpinned = await sweepStalePins();
+    if (unpinned > 0) process.stderr.write(`Released ${unpinned} window(s) left on top.
+`);
+  } catch (err) {
+    process.stderr.write(`Pin sweep skipped: ${errorMessage(err)}
+`);
   }
   if (bootReplayDirs.size === 0) return;
   try {

@@ -32,6 +32,7 @@ const png = (path: string) => writeFileSync(path, "png");
 vi.mock("../utils/resolveTarget.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/resolveTarget.js")>()),
   resolveCaptureTarget: async () => resolved,
+  prepareCapture: async (_spec: string, o: { backend?: "gdigrab" | "wgc" }) => ({ resolved, backend: o.backend ?? "gdigrab", pin: false, restored: false }),
 }));
 vi.mock("../utils/ffmpeg.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/ffmpeg.js")>()),

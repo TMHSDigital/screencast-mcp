@@ -141,13 +141,17 @@
           ]
         },
         "backend": {
-          "description": "gdigrab (default): the screen rectangle. wgc (window: targets, FFmpeg 8+): the window's own surface, even when covered or moved; client area only. ddagrab: one display on the GPU, low CPU.",
+          "description": "Unset: windows use wgc, else gdigrab pinned on top. gdigrab: the screen rectangle. wgc (window:, FFmpeg 8+): the window even when covered; client area, no pause. ddagrab: one display on the GPU.",
           "type": "string",
           "enum": [
             "gdigrab",
             "wgc",
             "ddagrab"
           ]
+        },
+        "alwaysOnTop": {
+          "description": "window: targets: true pins it on top; false never pins.",
+          "type": "boolean"
         },
         "encoder": {
           "description": "auto = first working GPU encoder, else x264 (default with ddagrab; else x264).",
@@ -682,12 +686,16 @@
           "type": "boolean"
         },
         "backend": {
-          "description": "gdigrab (default, ~0.2 s): what is visible. wgc (window:, FFmpeg 8+, ~1-2 s): the window even if covered.",
+          "description": "Unset: a covered window uses wgc or a pin. gdigrab (~0.2 s): what is visible. wgc (window:, ~1-2 s): the window even if covered.",
           "type": "string",
           "enum": [
             "gdigrab",
             "wgc"
           ]
+        },
+        "alwaysOnTop": {
+          "description": "window: targets: true pins it on top; false never pins.",
+          "type": "boolean"
         },
         "output": {
           "description": "Optional output .png path. Defaults to a file under SCREENCAST_HOME/screenshots.",
@@ -962,12 +970,16 @@
           "type": "boolean"
         },
         "backend": {
-          "description": "wgc: watch a window even when covered (window: targets; 1-2 s per check).",
+          "description": "Unset: a covered window uses wgc or a pin. wgc: 1-2 s per check.",
           "type": "string",
           "enum": [
             "gdigrab",
             "wgc"
           ]
+        },
+        "alwaysOnTop": {
+          "description": "window: targets: true pins it on top; false never pins.",
+          "type": "boolean"
         },
         "timeoutSec": {
           "description": "Give up after this many seconds (default 30; a timeout is a result, not an error).",
@@ -1050,12 +1062,16 @@
           "type": "boolean"
         },
         "backend": {
-          "description": "Live target: gdigrab (default) = what is visible; wgc (window:, FFmpeg 8+) = the window even if covered.",
+          "description": "Unset: a covered window uses wgc or a pin. gdigrab (~0.2 s): what is visible. wgc (window:, ~1-2 s): the window even if covered.",
           "type": "string",
           "enum": [
             "gdigrab",
             "wgc"
           ]
+        },
+        "alwaysOnTop": {
+          "description": "window: targets: true pins it on top; false never pins.",
+          "type": "boolean"
         },
         "query": {
           "description": "Text to find (case-insensitive, tolerates OCR misreads like I/l, O/0, _/-). Omit to return all text.",

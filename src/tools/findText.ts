@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
-import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
+import { READ_ONLY, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
-import { resolveCaptureTarget } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
 import { captureStill } from "../utils/still.js";
 import { buildHighlightArgs, targetSize } from "../utils/diff.js";
 import { findMatches, redactionRects } from "../utils/ocr.js";
@@ -43,12 +43,8 @@ const inputSchema = {
     .optional()
     .describe(`scanEverySec frame cap (default ${DEFAULT_SCAN_FRAMES}; ~1 s each).`),
   exactTitle: z.boolean().optional().describe("window: targets match the whole title only (default false)."),
-  backend: z
-    .enum(["gdigrab", "wgc"])
-    .optional()
-    .describe(
-      "Live target: gdigrab (default) = what is visible; wgc (window:, FFmpeg 8+) = the window even if covered.",
-    ),
+  backend: stillBackendField,
+  alwaysOnTop: alwaysOnTopField,
   query: z
     .string()
     .optional()
@@ -104,13 +100,25 @@ export function register(server: McpServer): void {
           let windowReport: Record<string, unknown> = {};
           let origin: { x: number; y: number } | undefined;
           if (args.target !== undefined) {
-            const resolved = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend });
+            const prep = await prepareCapture(args.target, {
+              exactTitle: args.exactTitle,
+              backend: args.backend,
+              alwaysOnTop: args.alwaysOnTop,
+              mode: "still",
+              signal: extra.signal,
+            });
+            const { resolved } = prep;
             // Captures go to the work dir and vanish with it unless kept (#209).
             source = args.keep ? join(subdir("screenshots"), `ocr-${stamp()}-${rand()}.png`) : join(work, "capture.png");
-            const backend = args.backend ?? "gdigrab";
+            const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
             await confirmCapture(server, `Capture ${describeTarget(args.target, resolved.window)} once to read the text on it?`, extra.signal);
-            await captureStill(resolved, source, backend);
-            if (resolved.window) windowReport = windowMatchReport(resolved.window);
+            const pin = await holdPin(prep);
+            try {
+              await captureStill(resolved, source, backend);
+            } finally {
+              pin?.release();
+            }
+            windowReport = { ...(resolved.window ? windowMatchReport(resolved.window) : {}), ...captureReport(prep) };
             // Where the image sits on the desktop: boxes are image pixels (#233).
             // A WGC still is the window's client area.
             const area = targetSize(resolved.target, resolved.monitors);

@@ -58,3 +58,15 @@ export function looseOutput<T extends z.ZodRawShape>(shape: T) {
 export const OUTPUT_PATH = looseOutput({
   outputPath: z.string().describe("Path of the file written."),
 });
+
+/** The alwaysOnTop input of the capture tools. */
+export const alwaysOnTopField = z
+  .boolean()
+  .optional()
+  .describe("window: targets: true pins it on top; false never pins.");
+
+/** The still/watch backend input; unset lets a window target choose. */
+export const stillBackendField = z
+  .enum(["gdigrab", "wgc"])
+  .optional()
+  .describe("Unset: a covered window uses wgc or a pin. gdigrab (~0.2 s): what is visible. wgc (window:, ~1-2 s): the window even if covered.");

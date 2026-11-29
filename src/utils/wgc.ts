@@ -146,14 +146,24 @@ export function startBanner(epochMs: number): string {
   return `Input #0, wgc, from 'window':\n  Duration: N/A, start: ${(epochMs / 1000).toFixed(6)}, bitrate: N/A\n`;
 }
 
+/** The marker line the recorder prints when it restored the window. */
+export const WGC_RESTORED_LINE = "wgc: restored minimized window";
+
+/** One nudge-loop step that brings a minimized window back without focus,
+ * behind every other window, and prints "restored": a minimized window
+ * presents no frames, so the recording would freeze until it came back. */
+const RESTORE_STEP = (hwnd: number): string =>
+  `if([ScNudge]::IsIconic([IntPtr]${hwnd})){[void][ScNudge]::ShowWindow([IntPtr]${hwnd},4);[void][ScNudge]::SetWindowPos([IntPtr]${hwnd},[IntPtr]1,0,0,0,0,0x13);'restored'};`;
+
 /** Keep a WGC capture flowing: repaint a 1x1 pixel area of the window every
  * `intervalMs` (RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW). Measured: without
  * the erase a covered window emits no frames; one pixel is too small to flicker.
  * gfxcapture only emits frames when the window presents, and ffmpeg holds the
  * newest frame back until another arrives; without these tiny repaints the
  * first frame never comes from a static window, and its last change never
- * leaves ffmpeg. Runs in PowerShell until killed. */
-export function nudgeScript(hwnd: number, intervalMs: number, parentPid?: number): string {
+ * leaves ffmpeg. With `restore`, a minimized window is restored without focus
+ * (see RESTORE_STEP). Runs in PowerShell until killed. */
+export function nudgeScript(hwnd: number, intervalMs: number, parentPid?: number, restore = false): string {
   // With a parent pid it also stops once the recorder is gone, so a recorder
   // that dies without cleanup cannot leave it repainting forever (#208).
   const watch = parentPid ? `$p=Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue
@@ -165,8 +175,11 @@ public class ScNudge{
  [StructLayout(LayoutKind.Sequential)] public struct RECT{public int L,T,R,B;}
  [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h,ref RECT r,IntPtr g,uint f);
  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
+ [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int cx,int cy,uint f);
 }
 "@
 $r=New-Object ScNudge+RECT;$r.R=1;$r.B=1
-${watch}while([ScNudge]::IsWindow([IntPtr]${hwnd})${alive}){[void][ScNudge]::RedrawWindow([IntPtr]${hwnd},[ref]$r,[IntPtr]::Zero,0x0105);Start-Sleep -Milliseconds ${intervalMs}}`;
+${watch}while([ScNudge]::IsWindow([IntPtr]${hwnd})${alive}){${restore ? RESTORE_STEP(hwnd) : ""}[void][ScNudge]::RedrawWindow([IntPtr]${hwnd},[ref]$r,[IntPtr]::Zero,0x0105);Start-Sleep -Milliseconds ${intervalMs}}`;
 }

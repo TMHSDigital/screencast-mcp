@@ -292,6 +292,13 @@
         <code>screenshot</code>, or <code>find_text</code> captures one window&rsquo;s own surface through
         Windows Graphics Capture (FFmpeg 8+): it keeps recording the window while it
         is covered, moved, or in the background.</li>
+        <li>With no <code>backend</code>, a window target picks one for you: recordings use
+        WGC, so you can keep working over the window. Stills and waits use the fast screen
+        grab unless something covers the window. Without WGC, the screen is captured and the
+        window is kept on top until the capture ends. <code>alwaysOnTop: true</code> forces
+        the pin and <code>false</code> forbids it. A minimized target is restored without
+        taking focus, behind your other windows. If you minimize it mid-recording, it comes
+        back the same way and a marker is added at that point.</li>
         <li>System audio capture (<code>start_recording</code> with
         <code>audio.source</code> = system) needs a virtual-audio loopback device,
         since gdigrab is video-only and Windows has no native loopback. Use

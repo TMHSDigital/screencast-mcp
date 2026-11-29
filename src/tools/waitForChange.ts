@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
-import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
+import { READ_ONLY, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { probeMedia, requireFfmpeg, runFfmpeg, runFfmpegBuffer, runFfmpegFrames } from "../utils/ffmpeg.js";
-import { resolveCaptureTarget } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
 import { buildScreenshotArgs } from "../utils/targets.js";
 import {
   detectionSize,
@@ -45,7 +45,8 @@ const inputSchema = {
   backend: z
     .enum(["gdigrab", "wgc"])
     .optional()
-    .describe("wgc: watch a window even when covered (window: targets; 1-2 s per check)."),
+    .describe("Unset: a covered window uses wgc or a pin. wgc: 1-2 s per check."),
+  alwaysOnTop: alwaysOnTopField,
   timeoutSec: z
     .number()
     .positive()
@@ -108,12 +109,20 @@ export function register(server: McpServer): void {
         if ((mode === "text") !== (args.text !== undefined)) {
           throw new ScreencastError('Use text with mode "text", and mode "text" with text.');
         }
-        const backend = args.backend ?? "gdigrab";
+        // The target (and a window's rectangle) is resolved once, up front; a
+        // covered window picks wgc or a pin, a minimized one is restored.
+        const prep = await prepareCapture(args.target, {
+          exactTitle: args.exactTitle,
+          backend: args.backend,
+          alwaysOnTop: args.alwaysOnTop,
+          mode: "still",
+          signal: extra.signal,
+        });
+        const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
         const timeoutMs = (args.timeoutSec ?? 30) * 1000;
         const settleMs = (args.settleSec ?? 1) * 1000;
         const interval = args.intervalMs ?? (backend === "wgc" ? 1000 : 250);
-        // The target (and a window's rectangle) is resolved once, up front.
-        const resolved = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend });
+        const { resolved } = prep;
         const { target, monitors, window } = resolved;
         if (backend === "wgc" && !window?.hwnd) throw new ScreencastError('backend "wgc" watches one window: use a window: target.');
         const until =
@@ -125,132 +134,138 @@ export function register(server: McpServer): void {
           `Watch ${describeTarget(args.target, window)} for up to ${timeoutMs / 1000} s, until it ${until}?`,
           extra.signal,
         );
-        const work = mkdtempSync(join(tmpdir(), "screencast-wait-"));
-        let shots = 0;
-        const still = async () => {
-          const shot = join(work, `still-${shots++}.png`);
-          await captureStill(resolved, shot, backend);
-          return shot;
-        };
-        // gdigrab grabs the target's rectangle. A WGC still is the window's
-        // client area, whose size only a first still tells.
-        let area = targetSize(target, monitors);
-        if (backend === "wgc") {
-          try {
-            const info = await probeMedia(await still());
-            if (!info.width || !info.height) throw new ScreencastError("Could not read the window capture's size.");
-            area = { ...(window?.client ?? { x: area.x, y: area.y }), width: info.width, height: info.height };
-          } catch (err) {
-            rmSync(work, { recursive: true, force: true });
-            throw err;
-          }
-        }
-        const size = detectionSize(area.width, area.height);
-        const opts = targetDiffOptions(area, size, args.pixelThreshold);
-
-        // gdigrab: one capture for the whole wait, a frame every interval
-        // (#292), so the stream sets the pace. wgc: a still per check (#317).
-        const frames = new FrameQueue();
-        const stop = new AbortController();
-        const capture =
-          backend === "gdigrab"
-            ? runFfmpegFrames(
-                buildRawStreamArgs(target, monitors, size, 1000 / interval),
-                size.width * size.height,
-                (f) => frames.push(f),
-                timeoutMs + 60_000,
-                { signal: AbortSignal.any([extra.signal, stop.signal]) },
-              ).then(
-                () => frames.end(),
-                (err: unknown) => frames.fail(err),
-              )
-            : Promise.resolve();
-        const grab =
-          backend === "gdigrab"
-            ? () => frames.next(15_000)
-            : async () => {
-                const shot = await still();
-                try {
-                  return await runFfmpegBuffer(buildRawFrameArgs(shot, size), 30_000, { signal: extra.signal });
-                } finally {
-                  rmSync(shot, { force: true });
-                }
-              };
-        const sleep = backend === "gdigrab" ? async () => {} : undefined;
-        let loop: { outcome: string; regions: Array<{ x: number; y: number; width: number; height: number }>; startedAt: number; everChanged?: boolean };
-        let textResult: { matches: ReturnType<typeof findMatches>; reads: number } | null = null;
-        let endedAt = 0;
+        const pin = await holdPin(prep);
         try {
-          if (mode === "text") {
-            const t = await textWaitLoop({
-              grab,
-              read: async () => {
-                const shot = await still();
-                const [frame] = await readFrames([shot], work, extra.signal);
-                rmSync(shot, { force: true });
-                return frame ? findMatches(frame.lines, args.text!, args.regex === true) : [];
-              },
-              width: size.width,
-              height: size.height,
-              diff: opts,
-              timeoutMs,
-              intervalMs: interval,
-              gone: args.gone === true,
-              signal: extra.signal,
-              ...(sleep ? { sleep } : {}),
-            });
-            textResult = { matches: t.matches, reads: t.reads };
-            loop = { outcome: t.outcome, regions: t.matches.map(({ x, y, width, height }) => ({ x, y, width, height })), startedAt: t.startedAt };
-          } else {
-            loop = await waitLoop({
-              grab,
-              mode,
-              width: size.width,
-              height: size.height,
-              diff: opts,
-              timeoutMs,
-              settleMs,
-              intervalMs: interval,
-              signal: extra.signal,
-              ...(sleep ? { sleep } : {}),
-            });
+          const work = mkdtempSync(join(tmpdir(), "screencast-wait-"));
+          let shots = 0;
+          const still = async () => {
+            const shot = join(work, `still-${shots++}.png`);
+            await captureStill(resolved, shot, backend);
+            return shot;
+          };
+          // gdigrab grabs the target's rectangle. A WGC still is the window's
+          // client area, whose size only a first still tells.
+          let area = targetSize(target, monitors);
+          if (backend === "wgc") {
+            try {
+              const info = await probeMedia(await still());
+              if (!info.width || !info.height) throw new ScreencastError("Could not read the window capture's size.");
+              area = { ...(window?.client ?? { x: area.x, y: area.y }), width: info.width, height: info.height };
+            } catch (err) {
+              rmSync(work, { recursive: true, force: true });
+              throw err;
+            }
           }
-          endedAt = Date.now();
-        } finally {
-          stop.abort();
-          await capture;
-          rmSync(work, { recursive: true, force: true });
-        }
-        const { outcome, regions, everChanged, startedAt: started } = loop;
+          const size = detectionSize(area.width, area.height);
+          const opts = targetDiffOptions(area, size, args.pixelThreshold);
 
-        const result: Record<string, unknown> = {
-          outcome,
-          mode,
-          // Up to the loop's end, not the capture's teardown after it.
-          elapsedSec: Number(((endedAt - started) / 1000).toFixed(2)),
-          ...(mode === "settle" ? { changedWhileWaiting: everChanged } : {}),
-          ...(textResult ? { text: args.text, ...(args.gone ? { gone: true } : {}), matches: textResult.matches, ocrReads: textResult.reads } : {}),
-          regions,
-          origin: { x: area.x, y: area.y },
-          ...(backend === "wgc" ? { backend } : {}),
-          ...(window ? windowMatchReport(window) : {}),
-        };
-        const images = [];
-        if (args.returnImage !== false && outcome !== "cancelled") {
-          // Not kept by default, so screenshots do not pile up on disk (#209).
-          const shot = args.keep
-            ? join(subdir("screenshots"), `wait-${stamp()}-${rand()}.png`)
-            : join(tmpdir(), `screencast-wait-${stamp()}-${rand()}.png`);
+          // gdigrab: one capture for the whole wait, a frame every interval
+          // (#292), so the stream sets the pace. wgc: a still per check (#317).
+          const frames = new FrameQueue();
+          const stop = new AbortController();
+          const capture =
+            backend === "gdigrab"
+              ? runFfmpegFrames(
+                  buildRawStreamArgs(target, monitors, size, 1000 / interval),
+                  size.width * size.height,
+                  (f) => frames.push(f),
+                  timeoutMs + 60_000,
+                  { signal: AbortSignal.any([extra.signal, stop.signal]) },
+                ).then(
+                  () => frames.end(),
+                  (err: unknown) => frames.fail(err),
+                )
+              : Promise.resolve();
+          const grab =
+            backend === "gdigrab"
+              ? () => frames.next(15_000)
+              : async () => {
+                  const shot = await still();
+                  try {
+                    return await runFfmpegBuffer(buildRawFrameArgs(shot, size), 30_000, { signal: extra.signal });
+                  } finally {
+                    rmSync(shot, { force: true });
+                  }
+                };
+          const sleep = backend === "gdigrab" ? async () => {} : undefined;
+          let loop: { outcome: string; regions: Array<{ x: number; y: number; width: number; height: number }>; startedAt: number; everChanged?: boolean };
+          let textResult: { matches: ReturnType<typeof findMatches>; reads: number } | null = null;
+          let endedAt = 0;
           try {
-            if (backend === "wgc") await captureStill(resolved, shot, "wgc");
-            else await runFfmpeg(buildScreenshotArgs(target, shot, monitors), 60_000, { signal: extra.signal });
-            if (args.keep) result.screenshotPath = shot;
-            images.push(...(await encodeInlineImages([shot], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
+            if (mode === "text") {
+              const t = await textWaitLoop({
+                grab,
+                read: async () => {
+                  const shot = await still();
+                  const [frame] = await readFrames([shot], work, extra.signal);
+                  rmSync(shot, { force: true });
+                  return frame ? findMatches(frame.lines, args.text!, args.regex === true) : [];
+                },
+                width: size.width,
+                height: size.height,
+                diff: opts,
+                timeoutMs,
+                intervalMs: interval,
+                gone: args.gone === true,
+                signal: extra.signal,
+                ...(sleep ? { sleep } : {}),
+              });
+              textResult = { matches: t.matches, reads: t.reads };
+              loop = { outcome: t.outcome, regions: t.matches.map(({ x, y, width, height }) => ({ x, y, width, height })), startedAt: t.startedAt };
+            } else {
+              loop = await waitLoop({
+                grab,
+                mode,
+                width: size.width,
+                height: size.height,
+                diff: opts,
+                timeoutMs,
+                settleMs,
+                intervalMs: interval,
+                signal: extra.signal,
+                ...(sleep ? { sleep } : {}),
+              });
+            }
+            endedAt = Date.now();
           } finally {
-            if (!args.keep) rmSync(shot, { force: true });
+            stop.abort();
+            await capture;
+            rmSync(work, { recursive: true, force: true });
           }
+          const { outcome, regions, everChanged, startedAt: started } = loop;
+
+          const result: Record<string, unknown> = {
+            outcome,
+            mode,
+            // Up to the loop's end, not the capture's teardown after it.
+            elapsedSec: Number(((endedAt - started) / 1000).toFixed(2)),
+            ...(mode === "settle" ? { changedWhileWaiting: everChanged } : {}),
+            ...(textResult ? { text: args.text, ...(args.gone ? { gone: true } : {}), matches: textResult.matches, ocrReads: textResult.reads } : {}),
+            regions,
+            origin: { x: area.x, y: area.y },
+            ...(backend === "wgc" ? { backend } : {}),
+            ...(window ? windowMatchReport(window) : {}),
+            ...captureReport(prep),
+          };
+          const images = [];
+          if (args.returnImage !== false && outcome !== "cancelled") {
+            // Not kept by default, so screenshots do not pile up on disk (#209).
+            const shot = args.keep
+              ? join(subdir("screenshots"), `wait-${stamp()}-${rand()}.png`)
+              : join(tmpdir(), `screencast-wait-${stamp()}-${rand()}.png`);
+            try {
+              if (backend === "wgc") await captureStill(resolved, shot, "wgc");
+              else await runFfmpeg(buildScreenshotArgs(target, shot, monitors), 60_000, { signal: extra.signal });
+              if (args.keep) result.screenshotPath = shot;
+              images.push(...(await encodeInlineImages([shot], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
+            } finally {
+              if (!args.keep) rmSync(shot, { force: true });
+            }
+          }
+          return okResponse(result, images);
+        } finally {
+          pin?.release();
         }
-        return okResponse(result, images);
       } catch (error) {
         return errorResponse(error);
       }

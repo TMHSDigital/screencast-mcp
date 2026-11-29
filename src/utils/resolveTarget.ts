@@ -14,7 +14,9 @@
  */
 import { parseTarget, validateRegionOnDesktop, type Target } from "./targets.js";
 import { getMonitors, type Monitor } from "./monitors.js";
-import { resolveWindowBounds, type WindowBounds } from "./windows.js";
+import { getRawWindows, MinimizedWindowError, resolveWindowBounds, selectWindow, type WindowBounds } from "./windows.js";
+import { wgcAvailable } from "./ffmpeg.js";
+import { chooseBackend, isOccluded, pinWindow, restoreWindow, type CaptureMode, type WindowPin } from "./windowControl.js";
 
 export interface ResolvedTarget {
   target: Target;
@@ -58,4 +60,89 @@ export async function resolveCaptureTarget(
     return { target: parsed, monitors: [] };
   }
   return { target: parsed, monitors: await getMonitors() };
+}
+
+export interface PrepareOptions {
+  exactTitle?: boolean;
+  /** The backend the caller named; unset lets a window target choose. */
+  backend?: "gdigrab" | "wgc" | "ddagrab";
+  /** true keeps the window on top for the capture; false never pins. */
+  alwaysOnTop?: boolean;
+  mode: CaptureMode;
+  /** False when an option rules WGC out (a replay buffer, a webcam). */
+  wgcCompatible?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface PreparedCapture {
+  resolved: ResolvedTarget;
+  backend: "gdigrab" | "wgc" | "ddagrab";
+  /** The window should be pinned on top while capturing: call holdPin. */
+  pin: boolean;
+  /** The window was minimized and has been restored without focus. */
+  restored: boolean;
+  /** Why the backend was chosen automatically, for the result. */
+  note?: string;
+}
+
+/**
+ * Resolve a capture target and decide how to capture it. For a window
+ * target: a minimized window is restored without taking focus (behind the
+ * others), the backend is chosen (WGC so other windows can cover it, else the
+ * screen with the window pinned on top), and the result says what happened.
+ * Other targets resolve exactly as resolveCaptureTarget does.
+ */
+export async function prepareCapture(spec: string, opts: PrepareOptions): Promise<PreparedCapture> {
+  const parsed = parseTarget(spec);
+  if (parsed.kind !== "window") {
+    const resolved = await resolveCaptureTarget(spec, { exactTitle: opts.exactTitle, backend: opts.backend });
+    return { resolved, backend: opts.backend ?? "gdigrab", pin: false, restored: false };
+  }
+  const canWgc = wgcAvailable();
+  const autoWgc = !opts.backend && canWgc && opts.wgcCompatible !== false && opts.alwaysOnTop !== true;
+  const select = { exactOnly: opts.exactTitle, allowCloaked: opts.backend === "wgc" || autoWgc };
+  let query = await getRawWindows();
+  let restored = false;
+  let window: WindowBounds;
+  try {
+    window = selectWindow(query, parsed.title, select);
+  } catch (err) {
+    if (!(err instanceof MinimizedWindowError) || err.hwnd === undefined) throw err;
+    restored = await restoreWindow(err.hwnd, opts.signal);
+    query = await getRawWindows();
+    window = selectWindow(query, parsed.title, select);
+    // Restored behind everything, it may no longer be the topmost match.
+    if (window.hwnd !== err.hwnd) window = selectWindow(query, `hwnd=${err.hwnd}`, select);
+  }
+  const choice = chooseBackend({
+    requested: opts.backend,
+    alwaysOnTop: opts.alwaysOnTop,
+    isWindow: true,
+    wgcAvailable: canWgc && window.hwnd !== undefined,
+    wgcCompatible: opts.wgcCompatible !== false,
+    occluded: !!window.cloaked || (window.hwnd !== undefined && isOccluded(query, window.hwnd)),
+    mode: opts.mode,
+  });
+  return {
+    resolved: { target: { kind: "region", x: window.x, y: window.y, w: window.width, h: window.height }, monitors: [], window },
+    backend: choice.backend,
+    pin: choice.pin && window.hwnd !== undefined,
+    restored,
+    ...(choice.note ? { note: choice.note } : {}),
+  };
+}
+
+/** Pin the prepared window on top when its plan says so; null otherwise. */
+export async function holdPin(prep: PreparedCapture): Promise<WindowPin | null> {
+  const hwnd = prep.resolved.window?.hwnd;
+  return prep.pin && hwnd !== undefined ? pinWindow(hwnd) : null;
+}
+
+/** The capture-plan fields a tool result reports. Pure. */
+export function captureReport(prep: PreparedCapture): Record<string, unknown> {
+  return {
+    ...(prep.pin ? { alwaysOnTop: true } : {}),
+    ...(prep.restored ? { restoredWindow: true } : {}),
+    ...(prep.note ? { captureNote: prep.note } : {}),
+  };
 }

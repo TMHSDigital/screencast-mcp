@@ -9,8 +9,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Window targets choose their capture backend when `backend` is unset. `start_recording` records a window through Windows Graphics Capture (WGC), so you can keep working over it and the video stays clean. `screenshot`, `find_text` and `wait_for_change` keep the fast screen grab unless something covers the window, then use WGC. Where WGC can't be used (no `gfxcapture` in ffmpeg, a replay buffer or a webcam), the screen is captured and the window is kept on top (`HWND_TOPMOST`) until the capture ends, then released. Windows a crashed server left pinned are released at the next start. Results report `alwaysOnTop`, `restoredWindow` and a `captureNote`.
+- `alwaysOnTop` on `start_recording`, `screenshot`, `find_text` and `wait_for_change`: `true` keeps the window on top and captures the screen; `false` never pins it.
+- A minimized window target is restored without taking focus, behind your other windows, instead of being refused. If you minimize the window during a WGC recording, it is restored the same way, the last frame is held until then, and a "Window restored from minimized" marker is added.
 - `pipeline` has a `title_card` step: an intro (default) or outro card (`text`, `at`, `duration`, `bg`, `fontColor`, `fontSize`, `fontFile`) rendered in the same ffmpeg pass as the edits, at the frame size and rate the footage has at that point, with silence under it. It goes after the edits; only another `title_card`, `music`, or an export may follow, so `music` lays over the cards too. An intro moves markers (as chapters, with an "Intro" chapter in front), caption sidecars and the re-timed event log later by its length. A recipe takes one as an override and puts it before its export, ahead of any `music` (#367).
 
+### Changed
+
+- A WGC recording (now the default for window targets) cannot pause yet; `pause_recording` says to start with `backend: "gdigrab"` for that. An explicit `backend` behaves exactly as before.
 - Release workflow: `publish.yml` installs, builds, tests, and packs in a job without the OIDC permission, and a separate job with `id-token: write` only publishes the packed tarball and lists it in the MCP Registry. Dependency install scripts and test code no longer run where a publish token can be minted (#363).
 - Internals: the video clock (`parseCaptureStart`, `videoTimeSec`) and the sidecar finalizers (`trackFinalizer`, `whenFinalized`) moved out of `events.ts` into `src/utils/clock.ts` and `src/utils/finalizers.ts`, so perf and log sidecars and the stop paths no longer load the input-hook module (#360).
 - Internals: `sessions.ts` is split. Pid metadata (`isAlive`, `processInfo`, `killPid`) moved to `src/utils/processes.ts`, the ownership and orphan rules to `src/utils/orphans.ts`, and the registry lockfile to `src/utils/fileLock.ts`. `sessions.ts` re-exports them (#360).

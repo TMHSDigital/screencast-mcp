@@ -2,10 +2,10 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
-import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
+import { WRITES_FILE, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { captureStill } from "../utils/still.js";
-import { resolveCaptureTarget } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { windowMatchReport } from "../utils/windows.js";
 import { confirmCapture, describeTarget } from "../utils/consent.js";
@@ -23,12 +23,8 @@ const inputSchema = {
     .describe(
       "window: targets match the whole title only, never a substring (default false).",
     ),
-  backend: z
-    .enum(["gdigrab", "wgc"])
-    .optional()
-    .describe(
-      "gdigrab (default, ~0.2 s): what is visible. wgc (window:, FFmpeg 8+, ~1-2 s): the window even if covered.",
-    ),
+  backend: stillBackendField,
+  alwaysOnTop: alwaysOnTopField,
   output: z
     .string()
     .optional()
@@ -69,12 +65,24 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       try {
         requireFfmpeg();
-        const resolved = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend });
+        const prep = await prepareCapture(args.target, {
+          exactTitle: args.exactTitle,
+          backend: args.backend,
+          alwaysOnTop: args.alwaysOnTop,
+          mode: "still",
+          signal: extra.signal,
+        });
+        const { resolved } = prep;
         const { window } = resolved;
+        const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
         const output = editOutput(args.output, "shot", ".png", { overwrite: args.overwrite, dir: "screenshots", anyContainer: true });
-        const backend = args.backend ?? "gdigrab";
         await confirmCapture(server, `Take a screenshot of ${describeTarget(args.target, window)}, saved to ${output}?`, extra.signal);
-        await captureStill(resolved, output, backend);
+        const pin = await holdPin(prep);
+        try {
+          await captureStill(resolved, output, backend);
+        } finally {
+          pin?.release();
+        }
         const images =
           args.returnImage === false
             ? []
@@ -85,6 +93,7 @@ export function register(server: McpServer): void {
             target: args.target,
             backend,
             ...(window ? windowMatchReport(window) : {}),
+            ...captureReport(prep),
             inlineImages: images.length,
           },
           images,

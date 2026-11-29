@@ -136,6 +136,17 @@ export function selectWindow(
 /** No window matched at all (as opposed to a match that can't be captured). */
 class NoWindowMatch extends ScreencastError {}
 
+/** The matched window is minimized; capture tools restore it (without
+ * focus) and resolve again. */
+export class MinimizedWindowError extends ScreencastError {
+  constructor(
+    message: string,
+    readonly hwnd: number | undefined,
+  ) {
+    super(message);
+  }
+}
+
 function matchWindow(
   query: WindowQuery,
   all: RawWindow[],
@@ -187,9 +198,10 @@ function toBounds(query: WindowQuery, matches: RawWindow[], matchKind: WindowBou
   // Both callers throw NoWindowMatch on an empty list first.
   if (!chosen) throw new NoWindowMatch("No visible window matched.");
   if (chosen.minimized) {
-    throw new ScreencastError(
+    throw new MinimizedWindowError(
       `Window "${chosen.title}" is minimized. Restore it before capturing - ` +
         `window capture grabs whatever is on screen at the window's rectangle.`,
+      chosen.hwnd,
     );
   }
 

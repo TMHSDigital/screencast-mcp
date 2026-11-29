@@ -162,7 +162,7 @@ export function remainingCapSec(maxDurationSec: number | undefined, recorded: nu
 export function pauseBlocker(record: SessionRecord, ownsChild: boolean): string | null {
   if (record.status === "paused") return "it is already paused";
   if (record.status !== "recording") return `it is ${record.status}`;
-  if (record.backend === "wgc") return 'backend "wgc" cannot pause yet';
+  if (record.backend === "wgc") return 'backend "wgc" (the default for window: targets) cannot pause yet; start with backend "gdigrab" to pause';
   if (record.replay) return "a replay buffer cannot pause";
   if (!record.capture || !record.segments?.current) return "it was started before pause was supported";
   if (!ownsChild) return "another server instance owns it";

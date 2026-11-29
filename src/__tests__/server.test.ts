@@ -171,7 +171,7 @@ describe("MCP tool layer (#192)", () => {
     });
 
     it("refuses a cloaked window for a screen capture, naming the wgc alternative (#227)", async () => {
-      const res = await call("screenshot", { target: "window:Settings" });
+      const res = await call("screenshot", { target: "window:Settings", backend: "gdigrab" });
       expect(res.isError).toBe(true);
       expect(res.text).toMatch(/cloaked/);
       expect(res.text).toMatch(/wgc/);

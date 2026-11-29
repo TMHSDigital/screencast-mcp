@@ -69,7 +69,8 @@ Parameters:
 - `hotkeys` (boolean): Ctrl+Alt+Shift+M adds a marker, +S stops (implies events).
 - `elements` (boolean): Name the UI element each click hits, e.g. "Save" button (implies events).
 - `cursor` ("os" | "events"): events: leave the OS cursor out and log it (implies events) for the cursor tool to redraw.
-- `backend` ("gdigrab" | "wgc" | "ddagrab"): gdigrab (default): the screen rectangle. wgc (window: targets, FFmpeg 8+): the window's own surface, even when covered or moved; client area only. ddagrab: one display on the GPU, low CPU.
+- `backend` ("gdigrab" | "wgc" | "ddagrab"): Unset: windows use wgc, else gdigrab pinned on top. gdigrab: the screen rectangle. wgc (window:, FFmpeg 8+): the window even when covered; client area, no pause. ddagrab: one display on the GPU.
+- `alwaysOnTop` (boolean): window: targets: true pins it on top; false never pins.
 - `encoder` ("auto" | "x264" | "nvenc" | "qsv" | "amf"): auto = first working GPU encoder, else x264 (default with ddagrab; else x264).
 - `webcam` (object): Also record a camera to <output>.webcam.mp4, aligned for overlay.
 - `webcam.device` (string): list_video_devices name (default: first).
@@ -267,7 +268,8 @@ Parameters:
 
 - `target` (string; required): full | monitor:<i> (0 = primary) | window:<title> (or window:exe=<app.exe> / window:hwnd=<n>) | region:<x>,<y>,<w>,<h>. Titles match exactly, else as a substring; topmost wins.
 - `exactTitle` (boolean): window: targets match the whole title only, never a substring (default false).
-- `backend` ("gdigrab" | "wgc"): gdigrab (default, ~0.2 s): what is visible. wgc (window:, FFmpeg 8+, ~1-2 s): the window even if covered.
+- `backend` ("gdigrab" | "wgc"): Unset: a covered window uses wgc or a pin. gdigrab (~0.2 s): what is visible. wgc (window:, ~1-2 s): the window even if covered.
+- `alwaysOnTop` (boolean): window: targets: true pins it on top; false never pins.
 - `output` (string): Optional output .png path. Defaults to a file under SCREENCAST_HOME/screenshots.
 - `overwrite` (boolean): Replace an existing output.
 - `returnImage` (boolean): Return the image inline (default true; the PNG on disk stays full size).
@@ -445,7 +447,8 @@ Parameters:
 - `text` (string; at most 500 characters): Mode text: what to wait for; tolerates OCR misreads.
 - `regex` (boolean): Mode text: text is a regex.
 - `gone` (boolean): Mode text: wait until it disappears instead.
-- `backend` ("gdigrab" | "wgc"): wgc: watch a window even when covered (window: targets; 1-2 s per check).
+- `backend` ("gdigrab" | "wgc"): Unset: a covered window uses wgc or a pin. wgc: 1-2 s per check.
+- `alwaysOnTop` (boolean): window: targets: true pins it on top; false never pins.
 - `timeoutSec` (number; > 0, ≤ 600): Give up after this many seconds (default 30; a timeout is a result, not an error).
 - `settleSec` (number; > 0, ≤ 60): Mode settle: seconds of stillness (default 1).
 - `intervalMs` (integer; ≥ 100, ≤ 5000): Pause between checks in ms (default 250; 1000 with wgc).
@@ -473,7 +476,8 @@ Parameters:
 - `scanEverySec` (number; > 0): Video input: scan a frame every N s across the clip (e.g. for secrets before sharing); matches and redactRegions get times. Widens to stay within maxFrames.
 - `maxFrames` (integer; ≥ 1, ≤ 120): scanEverySec frame cap (default 30; ~1 s each).
 - `exactTitle` (boolean): window: targets match the whole title only (default false).
-- `backend` ("gdigrab" | "wgc"): Live target: gdigrab (default) = what is visible; wgc (window:, FFmpeg 8+) = the window even if covered.
+- `backend` ("gdigrab" | "wgc"): Unset: a covered window uses wgc or a pin. gdigrab (~0.2 s): what is visible. wgc (window:, ~1-2 s): the window even if covered.
+- `alwaysOnTop` (boolean): window: targets: true pins it on top; false never pins.
 - `query` (string): Text to find (case-insensitive, tolerates OCR misreads like I/l, O/0, _/-). Omit to return all text.
 - `regex` (boolean): Treat query as a regular expression (case-insensitive).
 - `redact` (boolean): Also return padded match rectangles ready for redact_region's regions.

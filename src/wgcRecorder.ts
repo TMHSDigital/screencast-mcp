@@ -21,6 +21,7 @@ import {
   framesDue,
   parseRawSize,
   nudgeScript,
+  WGC_RESTORED_LINE,
   startBanner,
   yuv420FrameBytes,
   wgcStopFile,
@@ -38,9 +39,14 @@ const log = (s: string) => process.stderr.write(s.endsWith("\n") ? s : `${s}\n`)
 
 const grab = spawn(cfg.ffmpeg, buildWgcGrabArgs(cfg.hwnd, cfg.fps, cfg.cursor !== false), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 // Tiny repaints for the whole recording; see nudgeScript.
-const nudge = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", nudgeScript(cfg.hwnd, 200, process.pid)], {
-  stdio: "ignore",
+// It also restores the window, without focus, if the user minimizes it;
+// the recording holds the last frame until then.
+const nudge = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", nudgeScript(cfg.hwnd, 200, process.pid, true)], {
+  stdio: ["ignore", "pipe", "ignore"],
   windowsHide: true,
+});
+nudge.stdout?.on("data", (d: Buffer) => {
+  if (/restored/.test(d.toString())) log(WGC_RESTORED_LINE);
 });
 
 let grabErr = "";
