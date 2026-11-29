@@ -1,14 +1,11 @@
 import { z } from "zod";
-import { join } from "node:path";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
-import { buildSampleAtTimestampArgs } from "../utils/media.js";
+import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { homeRoot, subdir } from "../utils/paths.js";
-import { encodeInlineImages, clampInlineCount, MAX_INLINE_IMAGES } from "../utils/images.js";
+import { grabInlineImages, clampInlineCount, MAX_INLINE_IMAGES } from "../utils/images.js";
 import {
   DEFAULT_SEARCH_LIMIT,
   MAX_SEARCH_LIMIT,
@@ -84,22 +81,11 @@ export function register(server: McpServer): void {
         });
 
         const want = Math.min(clampInlineCount(args.images ?? 0), hits.length);
-        let images: Awaited<ReturnType<typeof encodeInlineImages>>["images"] = [];
+        let images: Awaited<ReturnType<typeof grabInlineImages>> = [];
         if (want > 0) {
           requireFfmpeg();
-          const work = mkdtempSync(join(tmpdir(), "screencast-search-"));
-          try {
-            const shots: string[] = [];
-            for (const [i, hit] of hits.slice(0, want).entries()) {
-              const at = hit.t === hit.start ? keyframeTime(hit) : hit.t;
-              const out = join(work, `hit_${i}.png`);
-              await runFfmpeg(buildSampleAtTimestampArgs(source.path, at, out), 60_000, { signal: extra.signal });
-              if (existsSync(out)) shots.push(out);
-            }
-            images = (await encodeInlineImages(shots, THUMB_WIDTH, want)).images;
-          } finally {
-            rmSync(work, { recursive: true, force: true });
-          }
+          const times = hits.slice(0, want).map((hit) => (hit.t === hit.start ? keyframeTime(hit) : hit.t));
+          images = await grabInlineImages(source.path, times, THUMB_WIDTH, extra.signal);
         }
         return okResponse(
           {

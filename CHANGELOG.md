@@ -21,6 +21,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `start_recording` `startWhen` accepts a minimized window target, as an immediate start does (the start restores it). Restoring one of two minimized matches no longer fails because the other minimized match is now above it: the restored window is selected (#404).
 - A minimized window target is restored only after the capture is approved: the consent prompt asks first and says the window will be restored, so declining leaves the desktop unchanged. The window is minimized again when the screenshot, OCR read, wait or recording ends (`screenshot`, `find_text`, `wait_for_change`, `start_recording`) (#387).
 - `search_recording` across the library stays fast past 64 indexes: the parsed-index cache is least-recently-used and bounded by total size (64 MB) instead of 64 entries, so a repeated library search no longer re-reads, re-parses and re-masks every index (#392).
+- `search_recording` `images` grabs its thumbnails a few at a time, each grabbed and scaled in one ffmpeg run, instead of one grab after another followed by a second ffmpeg per image (#405).
 
 ### Changed
 
