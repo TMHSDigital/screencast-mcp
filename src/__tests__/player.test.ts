@@ -340,7 +340,7 @@ describe("the player page's script in jsdom (#243)", () => {
     expect($("draw").getAttribute("aria-pressed")).toBe("false");
 
     // Delete removes the focused box; re-add it so later tests find it.
-    const rm = defined($("boxList").querySelector("button"));
+    const rm = defined($("boxList").querySelector("button") ?? undefined);
     rm.focus();
     keyBody("Delete");
     expect($("boxList").children).toHaveLength(0);
@@ -390,6 +390,28 @@ describe("the player page's script in jsdom (#243)", () => {
     expect(value("seek")).toBe(before);
     expect($("shortcuts").hidden).toBe(true);
     expect($("draw").getAttribute("aria-pressed")).toBe("false");
+    expect($("play").textContent).toBe("Play");
+  });
+
+  it("leaves modifier combos to the browser and Space to a focused button (#380)", () => {
+    const doc = dom.window.document;
+    if ($("draw").getAttribute("aria-pressed") === "true") $("draw").click();
+    const before = value("seek");
+    for (const mod of ["ctrlKey", "metaKey", "altKey"] as const) {
+      for (const k of ["l", "d", "k", "o"]) {
+        const ev = new dom.window.KeyboardEvent("keydown", { key: k, [mod]: true, bubbles: true, cancelable: true });
+        doc.body.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+      }
+    }
+    expect(value("seek")).toBe(before);
+    expect($("draw").getAttribute("aria-pressed")).toBe("false");
+    expect($("play").textContent).toBe("Play");
+    // Space on a focused button is left for the button itself.
+    $("draw").focus();
+    const space = new dom.window.KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    $("draw").dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(false);
     expect($("play").textContent).toBe("Play");
   });
 

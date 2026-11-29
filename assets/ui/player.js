@@ -395,7 +395,10 @@
   $("shortcutsClose").addEventListener("click", closeHelp);
 
   document.addEventListener("keydown", (e) => {
-    if (e.defaultPrevented || isEditableTarget(e.target)) return;
+    // Ctrl/Cmd/Alt combinations stay with the browser (Ctrl+L, Ctrl+D, ...).
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+    // Space on a focused button presses that button, as it does everywhere.
+    if (e.key === " " && e.target instanceof Element && e.target.closest("button")) return;
     const action = shortcutForKey(e.key);
     if (!action) return;
     // While the shortcut list is open it keeps the keys; Esc closes it.

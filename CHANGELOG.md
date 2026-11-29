@@ -11,6 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The review player has keyboard shortcuts: Space or K plays and pauses, J/L (or `,`/`.`) step a frame, I/O set IN/OUT at the playhead, D toggles draw mode, Delete removes the focused box, Esc cancels a draft box, and `?` lists them. They are ignored while typing in a field, with Ctrl/Cmd/Alt held, and Space still presses a focused button (#380).
 - Window targets choose their capture backend when `backend` is unset. `start_recording` records a window through Windows Graphics Capture (WGC), so you can keep working over it and the video stays clean. `screenshot`, `find_text` and `wait_for_change` keep the fast screen grab unless something covers the window, then use WGC. Where WGC can't be used (no `gfxcapture` in ffmpeg, a replay buffer or a webcam), the screen is captured and the window is kept on top (`HWND_TOPMOST`) until the capture ends, then released. Windows a crashed server left pinned are released at the next start. Results report `alwaysOnTop`, `restoredWindow` and a `captureNote`.
 - `alwaysOnTop` on `start_recording`, `screenshot`, `find_text` and `wait_for_change`: `true` keeps the window on top and captures the screen; `false` never pins it.
 - A minimized window target is restored without taking focus, behind your other windows, instead of being refused. If you minimize the window during a WGC recording, it is restored the same way, the last frame is held until then, and a "Window restored from minimized" marker is added.
