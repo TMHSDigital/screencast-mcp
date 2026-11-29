@@ -1,10 +1,22 @@
 /** delete_recording (#321): the file, its sidecars and registry entries. */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+
+// A sidecar whose name contains "locked" cannot be deleted (in use).
+vi.mock("node:fs", async (orig) => {
+  const real = await orig<typeof import("node:fs")>();
+  return {
+    ...real,
+    rmSync: (p: import("node:fs").PathLike, o?: import("node:fs").RmOptions) => {
+      if (String(p).includes("locked")) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+      return real.rmSync(p, o);
+    },
+  };
+});
 
 const home = mkdtempSync(join(tmpdir(), "sc-delete-"));
 process.env.SCREENCAST_HOME = home;
@@ -216,6 +228,21 @@ describe("delete_recording confirmation (#351)", () => {
     const r = await call({ input: v });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/confirmation request failed/);
+    expect(existsSync(v)).toBe(true);
+  });
+
+  it("lists a sidecar it could not delete, and keeps the registry entry while the recording remains (#351)", async () => {
+    answer = async () => ({ action: "accept", content: {} });
+    mkdirSync(dir, { recursive: true });
+    const v = join(dir, "locked.mp4");
+    writeFileSync(v, "x");
+    writeFileSync(join(dir, "locked.events.jsonl"), "{}\n");
+    getStore().create(rec("rec-locked", v));
+    const r = await call({ sessionId: "rec-locked" });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data?.failed).toEqual(expect.arrayContaining([expect.stringMatching(/locked\.mp4: EBUSY/), expect.stringMatching(/locked\.events\.jsonl: EBUSY/)]));
+    expect(r.data?.sessionsRemoved).toEqual([]);
+    expect(getStore().get("rec-locked")).toBeDefined();
     expect(existsSync(v)).toBe(true);
   });
 
