@@ -22,7 +22,7 @@ import {
   captureKeyframeArgs,
   type Quality,
 } from "../utils/targets.js";
-import { captureReport, holdPin, prepareCapture, resolveCaptureTarget } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, minimizeRestored, prepareCapture, resolveCaptureTarget, RESTORE_NOTE, type PreparedCapture } from "../utils/resolveTarget.js";
 import type { WindowPin } from "../utils/windowControl.js";
 import { WGC_RESTORED_LINE } from "../utils/wgc.js";
 import { resolveLoopbackDevice, resolveVideoDevice } from "../utils/audioDevices.js";
@@ -303,6 +303,8 @@ class StartResources {
   logger?: ChildProcess | null;
   child?: ChildProcess;
   pin?: WindowPin | null;
+  /** The capture plan, to minimize a window it restored (#387). */
+  capture?: PreparedCapture;
   private owned = true;
 
   handOff(): void {
@@ -314,6 +316,7 @@ class StartResources {
     this.owned = false;
     if (this.child?.pid !== undefined && this.child.exitCode == null) killPid(this.child.pid);
     this.pin?.release();
+    if (this.capture) await minimizeRestored(this.capture);
     if (this.logger) await stopEventLogger(this.logger);
     if (this.evPaths) rmSync(this.evPaths.raw, { force: true });
     if (this.replay) discardReplay(this.replay);
@@ -609,21 +612,6 @@ async function prepareStart(server: McpServer, args: StartArgs, extra: Extra) {
   // A cursor left out of the video is redrawn from the event log (#170).
   const hideCursor = args.cursor === "events";
   if (hideCursor || args.focus || args.elements || args.hotkeys) args.events = true;
-  // A window target picks its backend and is restored if minimized.
-  const capture = await prepareCapture(args.target, {
-    exactTitle: args.exactTitle,
-    backend: args.backend,
-    alwaysOnTop: args.alwaysOnTop,
-    mode: "record",
-    wgcCompatible: args.replayBufferSec === undefined && !args.webcam,
-    signal: extra.signal,
-  });
-  const { target, monitors, window } = capture.resolved;
-  const backend: CaptureBackend = capture.backend;
-  checkStartChoices(
-    { backend, systemAudio: args.audio?.source === "system", replay: args.replayBufferSec !== undefined, webcam: !!args.webcam, logs: !!args.logs, perf: !!args.perf, saveWhen: !!args.saveWhen },
-    { windowHwnd: !!window?.hwnd, wgcAvailable: backend === "wgc" && wgcAvailable() },
-  );
   // Instant replay (#197): a segment ring instead of one mp4.
   const replay = args.replayBufferSec !== undefined ? planReplayBuffer(args.replayBufferSec) : null;
   const fps = args.fps ?? DEFAULT_FPS;
@@ -637,10 +625,9 @@ async function prepareStart(server: McpServer, args: StartArgs, extra: Extra) {
   // is spawned, with a clear install hint.
   const audio = args.audio?.source === "system" ? { device: await resolveLoopbackDevice(args.audio.device) } : undefined;
   const webcamDevice = args.webcam ? await resolveVideoDevice(args.webcam.device) : undefined;
-  // ddagrab captures one display, picked by its DXGI output (#199).
-  const dda = backend === "ddagrab" ? planDdaSource(captureFrame(target, monitors), await getDxgiOutputs()) : null;
-  if (!approvedAtArm.has(args)) {
-    const prompt = consentPrompt({
+  const needsConsent = !approvedAtArm.has(args);
+  const prompt = (window?: { matchedTitle: string }) =>
+    consentPrompt({
       target: describeTarget(args.target, window),
       replayBufferSec: replay?.bufferSec,
       maxDurationSec,
@@ -652,25 +639,54 @@ async function prepareStart(server: McpServer, args: StartArgs, extra: Extra) {
       hotkeys: args.hotkeys,
       output,
     });
-    await confirmCapture(server, prompt, extra.signal);
-  }
+  // A window target picks its backend and is restored if minimized, after
+  // consent (#387).
+  let asked = false;
+  const capture = await prepareCapture(args.target, {
+    exactTitle: args.exactTitle,
+    backend: args.backend,
+    alwaysOnTop: args.alwaysOnTop,
+    mode: "record",
+    wgcCompatible: args.replayBufferSec === undefined && !args.webcam,
+    signal: extra.signal,
+    beforeRestore: async (w) => {
+      if (!needsConsent) return;
+      await confirmCapture(server, prompt(w) + RESTORE_NOTE, extra.signal);
+      asked = true;
+    },
+  });
+  try {
+    const { target, monitors, window } = capture.resolved;
+    const backend: CaptureBackend = capture.backend;
+    checkStartChoices(
+      { backend, systemAudio: args.audio?.source === "system", replay: args.replayBufferSec !== undefined, webcam: !!args.webcam, logs: !!args.logs, perf: !!args.perf, saveWhen: !!args.saveWhen },
+      { windowHwnd: !!window?.hwnd, wgcAvailable: backend === "wgc" && wgcAvailable() },
+    );
+    // ddagrab captures one display, picked by its DXGI output (#199).
+    const dda = backend === "ddagrab" ? planDdaSource(captureFrame(target, monitors), await getDxgiOutputs()) : null;
+    if (needsConsent && !asked) await confirmCapture(server, prompt(window), extra.signal);
 
-  // GPU encode (#199): auto probes once per process, else libx264. The
-  // capture's size rules out a hardware encoder it is too big for (#253);
-  // a wgc window's size is only known once its recorder runs.
-  const firstPick = await resolveEncoder(
-    args.encoder ?? (backend === "ddagrab" ? "auto" : "x264"),
-    backend === "ddagrab" ? "ddagrab" : "gdigrab",
-    ffmpeg,
-    undefined,
-    backend === "wgc" ? undefined : frameSize(target, monitors),
-  );
-  const ddaUsable = async (p: EncoderPick) => !dda || p.gpuFrames || (await ddagrabWorks(ffmpeg));
-  if (!(await ddaUsable(firstPick))) {
-    throw new ScreencastError("Desktop Duplication (ddagrab) does not capture on this machine (a remote session, or no D3D11 GPU).", 'Use backend "gdigrab".');
-  }
+    // GPU encode (#199): auto probes once per process, else libx264. The
+    // capture's size rules out a hardware encoder it is too big for (#253);
+    // a wgc window's size is only known once its recorder runs.
+    const firstPick = await resolveEncoder(
+      args.encoder ?? (backend === "ddagrab" ? "auto" : "x264"),
+      backend === "ddagrab" ? "ddagrab" : "gdigrab",
+      ffmpeg,
+      undefined,
+      backend === "wgc" ? undefined : frameSize(target, monitors),
+    );
+    const ddaUsable = async (p: EncoderPick) => !dda || p.gpuFrames || (await ddagrabWorks(ffmpeg));
+    if (!(await ddaUsable(firstPick))) {
+      throw new ScreencastError("Desktop Duplication (ddagrab) does not capture on this machine (a remote session, or no D3D11 GPU).", 'Use backend "gdigrab".');
+    }
 
-  return { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable, diskNote: disk.note, capture };
+    return { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable, diskNote: disk.note, capture };
+  } catch (err) {
+    // A window restored for this start goes back to minimized (#387).
+    await minimizeRestored(capture);
+    throw err;
+  }
 }
 /** The video clock's zero, the event log's frame, and the session record,
  * once the capture runs. */
@@ -766,6 +782,7 @@ export function register(server: McpServer): void {
         const { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable } = prep;
         // From here on every resource taken is released by one path on failure.
         res.output = output;
+        res.capture = prep.capture;
         // A screen capture of a window keeps it on top until the session ends.
         res.pin = await holdPin(prep.capture);
         if (webcamDevice) {
@@ -827,6 +844,8 @@ export function register(server: McpServer): void {
         const logger = res.logger;
         const pin = res.pin;
         if (pin) trackFinalizer(id, sessionEnded(id).then(() => pin.release()));
+        // A window restored for the recording is minimized again when it ends (#387).
+        if (prep.capture.restored) trackFinalizer(id, sessionEnded(id).then(() => minimizeRestored(prep.capture)));
         if (backend === "wgc") markRestores(store, id, child);
         if (logger && evPaths) trackEventLog(store, id, { logger, evPaths, keyMode, startMs, frame, replay, child });
         // Keep the on-disk record consistent if the child dies on its own: a

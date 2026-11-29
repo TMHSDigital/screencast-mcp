@@ -61,6 +61,19 @@ Start-Sleep -Milliseconds 250;'restored'}else{'normal'}`
   );
 }
 
+/** ShowWindow: minimize without activating anything. */
+const SW_SHOWMINNOACTIVE = 7;
+
+/** Minimize a window again (without activating anything) after a capture
+ * restored it (#387). Prints "minimized" or "already". Pure. */
+export function minimizeScript(hwnd: number): string {
+  return (
+    SHIM +
+    `$h=[IntPtr]${hwnd}
+if(-not [ScWin]::IsIconic($h)){[void][ScWin]::ShowWindow($h,${SW_SHOWMINNOACTIVE});'minimized'}else{'already'}`
+  );
+}
+
 /** Keep a window on top while `flagFile` exists and `serverPid` lives,
  * restoring it (without activating) if it is minimized. Prints "pinned" once
  * it is on top, or "already" (and exits) when the window was topmost before,
@@ -170,6 +183,12 @@ export function chooseBackend(c: BackendChoiceInput): BackendChoice {
 export async function restoreWindow(hwnd: number, signal?: AbortSignal): Promise<boolean> {
   const out = await runPowerShell(restoreScript(hwnd), "restore window", { ...(signal ? { signal } : {}) });
   return out.trim().endsWith("restored");
+}
+
+/** Minimize a window the server restored (#387). True when it was minimized. */
+export async function minimizeWindow(hwnd: number): Promise<boolean> {
+  const out = await runPowerShell(minimizeScript(hwnd), "minimize window");
+  return out.trim().endsWith("minimized");
 }
 
 /** Where pin flag files live: one per pinned window, named for the window

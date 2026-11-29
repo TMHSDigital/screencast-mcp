@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { probeMedia, requireFfmpeg, runFfmpeg, runFfmpegBuffer, runFfmpegFrames } from "../utils/ffmpeg.js";
-import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
 import { buildScreenshotArgs } from "../utils/targets.js";
 import {
   detectionSize,
@@ -20,7 +20,7 @@ import { findMatches, MAX_QUERY_LENGTH } from "../utils/ocr.js";
 import { readFrames } from "../utils/ocrScan.js";
 import { FrameQueue } from "../utils/frameQueue.js";
 import { windowMatchReport } from "../utils/windows.js";
-import { confirmCapture, describeTarget } from "../utils/consent.js";
+import { describeTarget } from "../utils/consent.js";
 import { subdir, stamp, rand } from "../utils/paths.js";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -111,29 +111,23 @@ export function register(server: McpServer): void {
         }
         // The target (and a window's rectangle) is resolved once, up front; a
         // covered window picks wgc or a pin, a minimized one is restored.
-        const prep = await prepareCapture(args.target, {
-          exactTitle: args.exactTitle,
-          backend: args.backend,
-          alwaysOnTop: args.alwaysOnTop,
-          mode: "still",
-          signal: extra.signal,
-        });
-        const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
         const timeoutMs = (args.timeoutSec ?? 30) * 1000;
         const settleMs = (args.settleSec ?? 1) * 1000;
-        const interval = args.intervalMs ?? (backend === "wgc" ? 1000 : 250);
-        const { resolved } = prep;
-        const { target, monitors, window } = resolved;
-        if (backend === "wgc" && !window?.hwnd) throw new ScreencastError('backend "wgc" watches one window: use a window: target.');
         const until =
           mode === "text"
             ? `"${args.text}" ${args.gone ? "disappears" : "appears"}`
             : mode === "settle" ? "stops changing" : "changes";
-        await confirmCapture(
+        const prep = await prepareWithConsent(
           server,
-          `Watch ${describeTarget(args.target, window)} for up to ${timeoutMs / 1000} s, until it ${until}?`,
-          extra.signal,
+          args.target,
+          { exactTitle: args.exactTitle, backend: args.backend, alwaysOnTop: args.alwaysOnTop, mode: "still", signal: extra.signal },
+          (w) => `Watch ${describeTarget(args.target, w)} for up to ${timeoutMs / 1000} s, until it ${until}?`,
         );
+        const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
+        const interval = args.intervalMs ?? (backend === "wgc" ? 1000 : 250);
+        const { resolved } = prep;
+        const { target, monitors, window } = resolved;
+        if (backend === "wgc" && !window?.hwnd) throw new ScreencastError('backend "wgc" watches one window: use a window: target.');
         const pin = await holdPin(prep);
         try {
           const work = mkdtempSync(join(tmpdir(), "screencast-wait-"));
@@ -265,6 +259,7 @@ export function register(server: McpServer): void {
           return okResponse(result, images);
         } finally {
           pin?.release();
+          await minimizeRestored(prep);
         }
       } catch (error) {
         return errorResponse(error);

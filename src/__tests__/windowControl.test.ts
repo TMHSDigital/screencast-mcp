@@ -5,6 +5,7 @@ import {
   parsePinFile,
   pinScript,
   restoreScript,
+  minimizeScript,
   unpinScript,
   type BackendChoiceInput,
 } from "../utils/windowControl.js";
@@ -78,6 +79,12 @@ describe("window control scripts", () => {
     const s = restoreScript(4242);
     expect(s).toContain("ShowWindow($h,4)");
     expect(s).toContain("SetWindowPos($h,[IntPtr]1,");
+    expect(s).toContain("[IntPtr]4242");
+  });
+  it("minimize hides a restored window again without activating anything (#387)", () => {
+    const s = minimizeScript(4242);
+    expect(s).toContain("ShowWindow($h,7)");
+    expect(s).toContain("IsIconic($h)");
     expect(s).toContain("[IntPtr]4242");
   });
   it("pin keeps HWND_TOPMOST while the flag and server live, and unpins in finally", () => {

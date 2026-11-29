@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `speed` `segments` (and the pipeline `speed` step) clamp a range that runs past the end of the video, so `savedSec`, the pipeline's running length, and the steps that depend on it (a later `music` bed or `trim`, chapters, re-timed sidecars) count only the part that exists (#408).
 - `start_recording` `stopWhen` on a window recorded through WGC (the default for window targets) reads its text through WGC too, so it sees the window the video shows even when it is covered, restored behind other windows, or on another virtual desktop. Before, it OCR'd the screen rectangle, so it never fired or fired on a covering window's text (#388).
 - `start_recording` `startWhen` accepts a minimized window target, as an immediate start does (the start restores it). Restoring one of two minimized matches no longer fails because the other minimized match is now above it: the restored window is selected (#404).
+- A minimized window target is restored only after the capture is approved: the consent prompt asks first and says the window will be restored, so declining leaves the desktop unchanged. The window is minimized again when the screenshot, OCR read, wait or recording ends (`screenshot`, `find_text`, `wait_for_change`, `start_recording`) (#387).
 
 ### Changed
 

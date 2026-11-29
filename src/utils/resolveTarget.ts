@@ -16,7 +16,9 @@ import { parseTarget, validateRegionOnDesktop, type Target } from "./targets.js"
 import { getMonitors, type Monitor } from "./monitors.js";
 import { getRawWindows, MinimizedWindowError, resolveWindowBounds, selectWindow, type WindowBounds } from "./windows.js";
 import { wgcAvailable } from "./ffmpeg.js";
-import { chooseBackend, isOccluded, pinWindow, restoreWindow, type CaptureMode, type WindowPin } from "./windowControl.js";
+import { confirmCapture } from "./consent.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { chooseBackend, isOccluded, minimizeWindow, pinWindow, restoreWindow, type CaptureMode, type WindowPin } from "./windowControl.js";
 
 export interface ResolvedTarget {
   target: Target;
@@ -72,6 +74,9 @@ export interface PrepareOptions {
   /** False when an option rules WGC out (a replay buffer, a webcam). */
   wgcCompatible?: boolean;
   signal?: AbortSignal;
+  /** Called before a minimized window target is restored, with the window:
+   * ask consent here, so a declined capture changes nothing (#387). */
+  beforeRestore?: (window: { matchedTitle: string; hwnd: number }) => Promise<void>;
 }
 
 export interface PreparedCapture {
@@ -108,6 +113,10 @@ export async function prepareCapture(spec: string, opts: PrepareOptions): Promis
     window = selectWindow(query, parsed.title, select);
   } catch (err) {
     if (!(err instanceof MinimizedWindowError) || err.hwnd === undefined) throw err;
+    // Consent comes before the desktop changes (#387): a declined capture
+    // leaves the window minimized.
+    const hwnd = err.hwnd;
+    await opts.beforeRestore?.({ matchedTitle: query.windows.find((w) => w.hwnd === hwnd)?.title ?? parsed.title, hwnd });
     try {
       restored = await restoreWindow(err.hwnd, opts.signal);
     } catch {
@@ -143,6 +152,43 @@ export async function prepareCapture(spec: string, opts: PrepareOptions): Promis
     restored,
     ...(choice.note ? { note: choice.note } : {}),
   };
+}
+
+/** Added to a consent prompt when a minimized window will be restored (#387). */
+export const RESTORE_NOTE = " The window is minimized: it is restored behind your other windows for the capture, then minimized again.";
+
+/** prepareCapture with consent asked at the right moment (#387): before a
+ * minimized window is restored (saying so), else once the target resolved.
+ * `prompt` builds the request from the matched window, if any. */
+export async function prepareWithConsent(
+  server: McpServer,
+  spec: string,
+  opts: PrepareOptions,
+  prompt: (window?: { matchedTitle: string }) => string,
+): Promise<PreparedCapture> {
+  let asked = false;
+  const prep = await prepareCapture(spec, {
+    ...opts,
+    beforeRestore: async (w) => {
+      await confirmCapture(server, prompt(w) + RESTORE_NOTE, opts.signal);
+      asked = true;
+    },
+  });
+  if (!asked) await confirmCapture(server, prompt(prep.resolved.window), opts.signal);
+  return prep;
+}
+
+/** Minimize a window this capture restored, once the capture is over (#387).
+ * Never throws. */
+export async function minimizeRestored(prep: PreparedCapture): Promise<void> {
+  const hwnd = prep.resolved.window?.hwnd;
+  if (!prep.restored || hwnd === undefined) return;
+  try {
+    await minimizeWindow(hwnd);
+  } catch (err) {
+    process.stderr.write(`Could not minimize window ${hwnd} again: ${err instanceof Error ? err.message : String(err)}
+`);
+  }
 }
 
 /** Pin the prepared window on top when its plan says so; null otherwise. */

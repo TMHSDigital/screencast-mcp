@@ -5,10 +5,10 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { captureStill } from "../utils/still.js";
-import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { windowMatchReport } from "../utils/windows.js";
-import { confirmCapture, describeTarget } from "../utils/consent.js";
+import { describeTarget } from "../utils/consent.js";
 
 const inputSchema = {
   target: z
@@ -65,23 +65,22 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       try {
         requireFfmpeg();
-        const prep = await prepareCapture(args.target, {
-          exactTitle: args.exactTitle,
-          backend: args.backend,
-          alwaysOnTop: args.alwaysOnTop,
-          mode: "still",
-          signal: extra.signal,
-        });
+        const output = editOutput(args.output, "shot", ".png", { overwrite: args.overwrite, dir: "screenshots", anyContainer: true });
+        const prep = await prepareWithConsent(
+          server,
+          args.target,
+          { exactTitle: args.exactTitle, backend: args.backend, alwaysOnTop: args.alwaysOnTop, mode: "still", signal: extra.signal },
+          (w) => `Take a screenshot of ${describeTarget(args.target, w)}, saved to ${output}?`,
+        );
         const { resolved } = prep;
         const { window } = resolved;
         const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
-        const output = editOutput(args.output, "shot", ".png", { overwrite: args.overwrite, dir: "screenshots", anyContainer: true });
-        await confirmCapture(server, `Take a screenshot of ${describeTarget(args.target, window)}, saved to ${output}?`, extra.signal);
         const pin = await holdPin(prep);
         try {
           await captureStill(resolved, output, backend);
         } finally {
           pin?.release();
+          await minimizeRestored(prep);
         }
         const images =
           args.returnImage === false

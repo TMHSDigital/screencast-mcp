@@ -7,13 +7,13 @@ import { requireInput } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
-import { captureReport, holdPin, prepareCapture } from "../utils/resolveTarget.js";
+import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
 import { captureStill } from "../utils/still.js";
 import { buildHighlightArgs, targetSize } from "../utils/diff.js";
 import { findMatches, redactionRects } from "../utils/ocr.js";
 import { readFrames, scanVideoFrames, scanMatches, DEFAULT_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
 import { windowMatchReport } from "../utils/windows.js";
-import { confirmCapture, describeTarget } from "../utils/consent.js";
+import { describeTarget } from "../utils/consent.js";
 import { subdir, stamp, rand, stillOutput } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 
@@ -100,23 +100,23 @@ export function register(server: McpServer): void {
           let windowReport: Record<string, unknown> = {};
           let origin: { x: number; y: number } | undefined;
           if (args.target !== undefined) {
-            const prep = await prepareCapture(args.target, {
-              exactTitle: args.exactTitle,
-              backend: args.backend,
-              alwaysOnTop: args.alwaysOnTop,
-              mode: "still",
-              signal: extra.signal,
-            });
+            const target = args.target;
+            const prep = await prepareWithConsent(
+              server,
+              target,
+              { exactTitle: args.exactTitle, backend: args.backend, alwaysOnTop: args.alwaysOnTop, mode: "still", signal: extra.signal },
+              (w) => `Capture ${describeTarget(target, w)} once to read the text on it?`,
+            );
             const { resolved } = prep;
             // Captures go to the work dir and vanish with it unless kept (#209).
             source = args.keep ? join(subdir("screenshots"), `ocr-${stamp()}-${rand()}.png`) : join(work, "capture.png");
             const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
-            await confirmCapture(server, `Capture ${describeTarget(args.target, resolved.window)} once to read the text on it?`, extra.signal);
             const pin = await holdPin(prep);
             try {
               await captureStill(resolved, source, backend);
             } finally {
               pin?.release();
+              await minimizeRestored(prep);
             }
             windowReport = { ...(resolved.window ? windowMatchReport(resolved.window) : {}), ...captureReport(prep) };
             // Where the image sits on the desktop: boxes are image pixels (#233).
