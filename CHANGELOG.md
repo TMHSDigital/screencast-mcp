@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.56.0] - 2026-11-29
+
 ### Added
 
 - `contact_sheet` and `sample_frames` (modes `fps` and `scenes`) take `start` and `end` (seconds) to look at one window of a long recording, such as the minutes around a `search_recording` hit. The window is checked like a trim (end clamped to the video), tiles and scene frames keep source-clock times, and the result reports `window` (#399).
