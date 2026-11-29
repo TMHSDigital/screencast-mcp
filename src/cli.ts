@@ -19,7 +19,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { createServer } from "./server.js";
 import { MAX_RECORDING_CAP_SEC } from "./utils/targets.js";
-import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, MAX_ERROR_LINES, maskSecrets } from "./utils/bugReport.js";
+import { MAX_ERROR_LINES } from "./utils/bugReport.js";
+import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "./utils/secrets.js";
 import { defaultSetupDeps, parseSetupArgs, runSetup, SETUP_USAGE, type SetupOptions } from "./setup.js";
 import { errorMessage } from "./utils/errors.js";
 import { packageVersion } from "./utils/packageRoot.js";

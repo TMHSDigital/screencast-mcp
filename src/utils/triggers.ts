@@ -10,6 +10,7 @@
  * outcome is unit-tested without a desktop.
  */
 import { rand, stamp } from "./paths.js";
+import { errorMessage } from "./errors.js";
 
 export interface TriggerConditions {
   /** A window: target ("window:Error", "window:exe=app.exe") that must exist. */
@@ -166,6 +167,8 @@ export function armStart(o: {
   fire: () => Promise<string>;
   intervalMs?: number;
 }): Arm {
+  // Each new arm forgets the ones that ended long ago (#406).
+  pruneArms();
   const arm: Arm = {
     id: newArmId(),
     status: "armed",
@@ -196,15 +199,16 @@ export function armStart(o: {
       arm.status = "started";
     } catch (err) {
       arm.status = "failed";
-      arm.error = err instanceof Error ? err.message : String(err);
+      arm.error = errorMessage(err);
     }
   })();
   return { ...arm };
 }
 
-/** Forget arms that ended long ago, so the map stays small. */
+/** Forget arms that ended long ago, so the map stays small. Called by each
+ * new arm. */
 export function pruneArms(maxAgeMs = 24 * 3600_000, now = Date.now()): void {
   for (const [id, a] of arms) {
-    if (a.arm.status !== "armed" && now - Date.parse(a.arm.armedAt) > maxAgeMs) arms.delete(id);
+    if (a.arm.status !== "armed" && a.arm.status !== "starting" && now - Date.parse(a.arm.armedAt) > maxAgeMs) arms.delete(id);
   }
 }

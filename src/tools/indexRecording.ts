@@ -13,7 +13,7 @@ import { ocrStatus } from "../utils/capabilities.js";
 import { parseEventsJsonl } from "../utils/events.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath, summarizePerf } from "../utils/perf.js";
-import { maskSecrets, DEFAULT_SECRET_PATTERN } from "../utils/bugReport.js";
+import { maskSecrets, DEFAULT_SECRET_PATTERN } from "../utils/secrets.js";
 import { resolveWhisperModel, buildTranscribeArgs, parseSrt, normalizeCues, type Cue } from "../utils/captions.js";
 import { subdir, tempPath } from "../utils/paths.js";
 import {

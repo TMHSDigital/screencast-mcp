@@ -20,6 +20,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Release workflow: the `.mcpb` bundle is built (`npm ci`, build, `build-mcpb.mjs`) in a job with a read-only token and no persisted credential, and a separate job with `contents: write` only downloads it and uploads it to the release. The job that pushes tags and dispatches `publish.yml` no longer installs dependencies (#390).
+- Internals: the default secret and error patterns, `MASK` and `maskSecrets` moved from `bugReport.ts` to `src/utils/secrets.ts`, so the index, step guide, pipeline redaction and CLI no longer load the bug-report module. Each new `startWhen` arm forgets arms that ended over a day ago (`pruneArms` had no caller) (#406).
 
 ## [0.55.0] - 2026-11-29
 

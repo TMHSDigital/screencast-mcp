@@ -20,16 +20,13 @@ import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import {
   DEFAULT_CLIP_SEC,
-  DEFAULT_ERROR_PATTERN,
   DEFAULT_SCAN_EVERY_SEC,
-  DEFAULT_SECRET_PATTERN,
   MAX_CLIP_SEC,
   MAX_STEPS,
   REPORT_FILES,
   buildReportMarkdown,
   clipWindow,
   errorFindings,
-  maskSecrets,
   logExcerpt,
   perfLines,
   mergeRedactions,
@@ -37,6 +34,7 @@ import {
   type BugReportData,
   resolveSource,
 } from "../utils/bugReport.js";
+import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "../utils/secrets.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
 import { redactRegionSchema } from "../utils/media.js";

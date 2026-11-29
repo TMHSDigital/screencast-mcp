@@ -12,7 +12,8 @@ import { inputSteps } from "../utils/steps.js";
 import { readMarkers } from "../utils/chapters.js";
 import { ocrStatus } from "../utils/capabilities.js";
 import { readFrames, scanMatches, type ReadFrame } from "../utils/ocrScan.js";
-import { DEFAULT_SECRET_PATTERN, resolveSource } from "../utils/bugReport.js";
+import { resolveSource } from "../utils/bugReport.js";
+import { DEFAULT_SECRET_PATTERN } from "../utils/secrets.js";
 import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import {
   GUIDE_FILES,

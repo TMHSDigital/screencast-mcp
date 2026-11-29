@@ -23,7 +23,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { pickSceneFrames, type SceneChange } from "./media.js";
 import { normalizeForMatch, regexRanges, MAX_QUERY_LENGTH } from "./ocr.js";
-import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./bugReport.js";
+import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { eventPaths, type InputEvent } from "./events.js";
 import { whenFinalized } from "./finalizers.js";
 import { roleWords } from "./steps.js";

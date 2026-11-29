@@ -14,7 +14,7 @@ import type { Rect } from "./diff.js";
 import type { Marker } from "./chapters.js";
 import type { OcrLine } from "./ocr.js";
 import { elementPhrase, type InputStep, type StepAction } from "./steps.js";
-import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./bugReport.js";
+import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { formatTimecode } from "./sheet.js";
 import { ringSize, DEFAULT_RING_COLOR } from "./zoom.js";
 

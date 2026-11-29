@@ -8,7 +8,8 @@
  * Everything here is pure, so it is unit-tested without ffmpeg or Windows.
  */
 import { ScreencastError } from "./errors.js";
-import { findMatches, normalizeForMatch, regexRanges, trustPattern, type OcrLine } from "./ocr.js";
+import { findMatches, normalizeForMatch, type OcrLine } from "./ocr.js";
+import { maskSecrets } from "./secrets.js";
 import type { TimedRect } from "./ocrScan.js";
 import { formatTimecode } from "./sheet.js";
 import type { ReproStep } from "./steps.js";
@@ -28,30 +29,6 @@ export const DEFAULT_SCAN_EVERY_SEC = 1;
 export const MAX_STEPS = 100;
 /** Distinct error lines kept at most. */
 export const MAX_ERROR_LINES = 20;
-
-/** Token shapes and labelled values that should never reach a shared report:
- * provider API keys (OpenAI, GitHub, Slack, AWS, Google, Stripe), JWTs, and a
- * `password:`, `token=`, `api key` label with the value after it. Matched
- * case-insensitively and with `_`/`-` swapped (OCR misreads, #236). */
-export const DEFAULT_SECRET_PATTERN = trustPattern(
-  [
-    "\\b(?:sk|pk|rk)-[a-z0-9_-]{8,}",
-    "\\bgh[pousr]_[a-z0-9]{10,}",
-    "\\bgithub_pat_[a-z0-9_]{10,}",
-    "\\bxox[abprs]-[a-z0-9-]{8,}",
-    "\\bAKIA[0-9A-Z]{12,}",
-    "\\bAIza[0-9a-z_-]{20,}",
-    "\\beyJ[a-z0-9_-]{8,}\\.[a-z0-9_-]{8,}",
-    "(?:api.?key|secret|token|passw(?:or)?d|bearer|authorization)\\s*[:=]?\\s*\\S+",
-  ].join("|"),
-);
-
-/** Lines worth quoting as the failure: errors, exceptions, and the usual
- * dialog wording for something that went wrong. */
-export const DEFAULT_ERROR_PATTERN = trustPattern(
-  "error|exception|fail(?:ed|ure)?|fatal|crash|denied|refused|not found|cannot|can't|unable|invalid|" +
-    "timed? ?out|traceback|panic|unhandled|warning",
-);
 
 /** The file names written into the report folder. */
 export const REPORT_FILES = {
@@ -119,26 +96,6 @@ export function mergeRedactions(regions: TimedRect[]): TimedRect[] {
     into.end = Math.max(into.end, r.end);
   }
   return out;
-}
-
-export const MASK = "[REDACTED]";
-
-/** Replace whatever `pattern` (a regex) matches in each text with
- * [REDACTED], so OCR'd text quoted in the report cannot leak a secret. Pure. */
-export function maskSecrets(texts: string[], pattern: string): string[] {
-  if (texts.length === 0) return [];
-  const ranges = regexRanges(texts, pattern);
-  return texts.map((text, i) => {
-    const spans = [...(ranges[i] ?? [])].sort((a, b) => a[0] - b[0]);
-    let out = "";
-    let at = 0;
-    for (const [s, e] of spans) {
-      if (e <= at) continue;
-      out += text.slice(at, Math.max(at, s)) + (s >= at ? MASK : "");
-      at = e;
-    }
-    return out + text.slice(at);
-  });
 }
 
 export interface ErrorFinding {

@@ -34,7 +34,7 @@ import { readEditSpec, sourceChange } from "./editSpec.js";
 import { samePath } from "./recordingIndex.js";
 import { assertArgPaths } from "./argPaths.js";
 import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
-import { DEFAULT_SECRET_PATTERN } from "./bugReport.js";
+import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
 

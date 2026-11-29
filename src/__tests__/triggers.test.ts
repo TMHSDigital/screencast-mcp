@@ -1,5 +1,5 @@
 /** Triggered recording (#336): the condition loop and arm lifecycle. */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { armStart, describeConditions, disarm, getArm, isArmId, listArms, repeatOnSeen, waitForConditions, whenStarted } from "../utils/triggers.js";
 
 /** A fake clock whose sleeps advance time. */
@@ -54,6 +54,23 @@ describe("triggers (#336)", () => {
     const failing = armStart({ conditions: { text: "x" }, target: "full", timeoutSec: 5, checks: [async () => true], fire: async () => { throw new Error("no ffmpeg"); }, intervalMs: 1 });
     await until(() => getArm(failing.id)?.status === "failed");
     expect(getArm(failing.id)).toMatchObject({ status: "failed", error: "no ffmpeg" });
+  });
+
+  it("a new arm forgets arms that ended over a day ago, but keeps waiting ones (#406)", async () => {
+    const failed = armStart({ conditions: { text: "x" }, target: "full", timeoutSec: 5, checks: [async () => true], fire: async () => { throw new Error("boom"); }, intervalMs: 1 });
+    await until(() => getArm(failed.id)?.status === "failed");
+    const waiting = armStart({ conditions: { window: "window:Never" }, target: "full", timeoutSec: 60, checks: [async () => false], fire: async () => "x", intervalMs: 1 });
+    const later = Date.now() + 25 * 3600_000;
+    const spy = vi.spyOn(Date, "now").mockReturnValue(later);
+    try {
+      const next = armStart({ conditions: { window: "window:Never" }, target: "full", timeoutSec: 60, checks: [async () => false], fire: async () => "x", intervalMs: 1 });
+      expect(getArm(failed.id)).toBeUndefined();
+      expect(getArm(waiting.id)?.status).toBe("armed");
+      disarm(next.id);
+    } finally {
+      spy.mockRestore();
+      disarm(waiting.id);
+    }
   });
 
   it("is 'starting', not disarmable, while the start runs; whenStarted waits for it (#342)", async () => {

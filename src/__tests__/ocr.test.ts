@@ -87,7 +87,7 @@ describe("OCR helpers (#117)", () => {
   });
 
   it("masks a large log with the built-in pattern regardless of the budget (#347)", async () => {
-    const { DEFAULT_SECRET_PATTERN, maskSecrets } = await import("../utils/bugReport.js");
+    const { DEFAULT_SECRET_PATTERN, maskSecrets } = await import("../utils/secrets.js");
     const lines = Array.from({ length: 2000 }, (_, i) => `${"x".repeat(900)} token=abc${i} ghp_${"a".repeat(20)}`);
     // A 1 ms budget would stop a vm run over this much text; the trusted
     // built-in pattern does not use it.
