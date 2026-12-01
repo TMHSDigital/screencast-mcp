@@ -158,10 +158,11 @@ jobs:
   # Windows on ARM64 (#246): unit + ffmpeg integration suites and the gdigrab
   # capture smoke test on a native arm64 runner and arm64 Node. gyan.dev ships
   # no arm64 build, so this uses BtbN's FFmpeg 8.1 winarm64 GPL static build
-  # from a daily autobuild release, pinned by SHA-256. BtbN deletes dailies
-  # after about two weeks, so the pin must be renewed once the release and
-  # the cache entry are gone (#385); the month-end builds are kept, but the
-  # 2026-09-30 one crashes on this runner (see below). Known problem: BtbN's winarm64 ffmpeg.exe (8.1 shared
+  # from the 2026-11-30 month-end autobuild release, pinned by SHA-256. BtbN
+  # deletes dailies after about two weeks but keeps the last build of each
+  # month, so this pin does not go stale (#385). If it is ever re-pinned, pick
+  # a month-end build again; the 2026-09-30 one crashes on this runner (see
+  # below). Known problem: BtbN's winarm64 ffmpeg.exe (8.1 shared
   # and static, 9.0 static) crashes on startup on this runner with
   # 0xC0000005 before printing anything; the PATH step below fails on that.
   # It has gdigrab, gfxcapture and drawtext but is built
@@ -174,9 +175,9 @@ jobs:
     # passed on 71ba9cd and 06c7340 (the 2026-09-30 ffmpeg build crashed on
     # start there, 0xC0000005).
     env:
-      FFMPEG_ARM64_RELEASE: autobuild-2026-11-29-12-41
-      FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1004-g8524289d26-winarm64-gpl-8.1
-      FFMPEG_ARM64_SHA256: a0bb20064ad3f38908c135137b903e8881da155145b8c163ac049fea7ebe7eba
+      FFMPEG_ARM64_RELEASE: autobuild-2026-11-30-12-45
+      FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1
+      FFMPEG_ARM64_SHA256: 2c33782b84f6f6693a6a850a0905cfe570cc49016514c72c4c20b71ae52bfdd8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Use Node.js 22
@@ -199,9 +200,9 @@ jobs:
           $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_ARM64_RELEASE/$env:FFMPEG_ARM64_ASSET.zip"
           try { Invoke-WebRequest -Uri $url -OutFile $zip }
           catch {
-            # BtbN deletes autobuild releases after about two weeks, so a pin
-            # goes stale once the cache (keyed on the hash) expires too.
-            throw "Could not download $url ($($_.Exception.Message)). If BtbN pruned the release, re-pin FFMPEG_ARM64_RELEASE/ASSET/SHA256 to a current autobuild (the asset's sha256 is its 'digest' in the GitHub releases API)."
+            # BtbN deletes daily autobuild releases after about two weeks but
+            # keeps month-end ones; the pin is a month-end build (#385).
+            throw "Could not download $url ($($_.Exception.Message)). If BtbN pruned the release, re-pin FFMPEG_ARM64_RELEASE/ASSET/SHA256 to a month-end autobuild (the asset's sha256 is its 'digest' in the GitHub releases API)."
           }
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           if ($hash -ne $env:FFMPEG_ARM64_SHA256) { throw "FFmpeg checksum mismatch: $hash" }
