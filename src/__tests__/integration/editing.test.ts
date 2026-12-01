@@ -323,6 +323,25 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await streams(String(ranged.outputPath))).video).toBeCloseTo(2, 0);
   });
 
+  it("thumbnail picks a detailed frame over black ones and draws the title (#429)", async () => {
+    const mixed = p("blackends.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=3", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=3",
+      "-filter_complex", "[0][1][2]concat=n=3:v=1:a=0[v]", "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", mixed,
+    ]);
+    const res = await client.callTool({ name: "contact_sheet", arguments: { input: mixed, thumbnail: { title: "Hello", subtitle: "world", style: "clean" } } });
+    expect(res.isError).toBeFalsy();
+    const content = res.content as Array<{ type: string; text?: string }>;
+    const r = JSON.parse(content.find((c) => c.type === "text")!.text!) as { outputPath: string; at: number; picked: string; size: string };
+    expect(r.picked).toBe("auto");
+    expect(r.at).toBeGreaterThan(3);
+    expect(r.at).toBeLessThan(5);
+    expect(r.size).toBe("1280x720");
+    expect(content.some((c) => c.type === "image")).toBe(true);
+    const dims = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", r.outputPath]);
+    expect(dims.stdout.trim()).toBe("1280,720");
+  });
+
   it("text items and richer title cards render (#423)", async () => {
     const gray = p("gray4.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);

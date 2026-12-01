@@ -833,7 +833,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Tile timestamped frames of a video into one image to see a whole recording at a glance (the cheapest first look).",
+    "description": "Tile timestamped frames of a video into one image to see a whole recording at a glance (the cheapest first look), or make a titled thumbnail from its best frame.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -887,6 +887,68 @@
         "poster": {
           "description": "Write one representative poster frame instead of a sheet.",
           "type": "boolean"
+        },
+        "thumbnail": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "Second to use; default: the sharpest, most detailed frame.",
+              "type": "number",
+              "minimum": 0
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "bold",
+                "clean",
+                "split"
+              ]
+            },
+            "size": {
+              "type": "string",
+              "enum": [
+                "youtube",
+                "square",
+                "vertical"
+              ]
+            },
+            "focus": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ]
+            }
+          },
+          "description": "Write a titled thumbnail (1280x720 by default) instead of a sheet."
         },
         "output": {
           "description": "Optional output .png path. Defaults under SCREENCAST_HOME/frames.",

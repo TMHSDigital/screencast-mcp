@@ -395,7 +395,7 @@ Minimal call:
 
 **Contact Sheet** (since v0.16.0)
 
-Tile timestamped frames of a video into one image to see a whole recording at a glance (the cheapest first look).
+Tile timestamped frames of a video into one image to see a whole recording at a glance (the cheapest first look), or make a titled thumbnail from its best frame.
 
 Parameters:
 
@@ -408,6 +408,17 @@ Parameters:
 - `columns` (integer; ≥ 1, ≤ 12): Tiles per row (default: roughly square).
 - `tileWidth` (integer; ≥ 64, ≤ 1920): Tile width in px (default 320).
 - `poster` (boolean): Write one representative poster frame instead of a sheet.
+- `thumbnail` (object): Write a titled thumbnail (1280x720 by default) instead of a sheet.
+- `thumbnail.at` (number; ≥ 0): Second to use; default: the sharpest, most detailed frame.
+- `thumbnail.title` (string; at most 120 characters)
+- `thumbnail.subtitle` (string; at most 160 characters)
+- `thumbnail.style` ("bold" | "clean" | "split")
+- `thumbnail.size` ("youtube" | "square" | "vertical")
+- `thumbnail.focus` (object)
+- `thumbnail.focus.x` (number; required, ≥ 0)
+- `thumbnail.focus.y` (number; required, ≥ 0)
+- `thumbnail.focus.width` (number; required, > 0)
+- `thumbnail.focus.height` (number; required, > 0)
 - `output` (string): Optional output .png path. Defaults under SCREENCAST_HOME/frames.
 - `overwrite` (boolean): Replace an existing output.
 - `returnImage` (boolean): Return the sheet inline (default true).

@@ -22,6 +22,66 @@ import {
 } from "../utils/sheet.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
+import { buildThumbnailArgs, frameScore, thumbnailAss, thumbnailCandidates, thumbnailSchema, SCORE_H, SCORE_W, THUMB_MAX_BYTES, THUMB_SIZES, type ThumbnailOptions } from "../utils/thumbnail.js";
+import { bundledFontPath } from "../utils/fonts.js";
+import { runFfmpegBuffer } from "../utils/ffmpeg.js";
+import { dirname, join } from "node:path";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import type { MediaInfo } from "../utils/media.js";
+
+/** A titled thumbnail (#429): the given second, or the best-scoring of
+ * candidates across the video (or the start-end window); under 2 MB. */
+async function makeThumbnail(
+  input: string,
+  o: ThumbnailOptions,
+  info: MediaInfo,
+  durationSec: number,
+  args: { output?: string; overwrite?: boolean; start?: number; end?: number },
+  signal: AbortSignal,
+): Promise<{ outputPath: string; at: number; picked: "given" | "auto"; size: string; style: string }> {
+  if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${input}.`);
+  let at = o.at;
+  if (at !== undefined && at > durationSec) throw new ScreencastError(`at ${at}s is past the end of the ${durationSec}s video.`);
+  if (at === undefined) {
+    const win = lookWindow(args.start, args.end, durationSec);
+    const base = win?.start ?? 0;
+    const times = thumbnailCandidates(win?.duration ?? durationSec).map((t) => Math.round((t + base) * 1000) / 1000);
+    let best = { t: times[0] ?? 0, score: -1 };
+    for (const t of times) {
+      const gray = await runFfmpegBuffer(
+        ["-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", `scale=${SCORE_W}:${SCORE_H},format=gray`, "-f", "rawvideo", "-"],
+        30_000,
+        { signal },
+      );
+      const score = frameScore(gray);
+      if (score > best.score) best = { t, score };
+    }
+    at = best.t;
+  }
+  const [W, H] = THUMB_SIZES[o.size ?? "youtube"];
+  let output = resolveOutput(args.output, subdir("frames"), `thumbnail-${stamp()}-${rand()}.png`, args.overwrite);
+  const work = mkdtempSync(join(tmpdir(), "screencast-thumb-"));
+  try {
+    const ass = thumbnailAss(o, W, H);
+    const assFile = ass ? join(work, "thumb.ass") : null;
+    if (ass && assFile) writeFileSync(assFile, ass);
+    const fontsDir = dirname(bundledFontPath("regular"));
+    const render = (out: string) =>
+      runFfmpeg(buildThumbnailArgs(input, at!, out, o, { width: info.width!, height: info.height! }, assFile, fontsDir), jobTimeoutMs(durationSec), { signal });
+    await render(output);
+    // A detailed PNG can pass YouTube's 2 MB; a JPEG of it will not.
+    if (statSync(output).size > THUMB_MAX_BYTES && !/\.jpe?g$/i.test(output)) {
+      const jpg = output.replace(/\.png$/i, ".jpg");
+      await render(jpg);
+      rmSync(output, { force: true });
+      output = jpg;
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return { outputPath: output, at, picked: o.at === undefined ? "auto" : "given", size: `${W}x${H}`, style: o.style ?? "bold" };
+}
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -56,6 +116,7 @@ const inputSchema = {
     .boolean()
     .optional()
     .describe("Write one representative poster frame instead of a sheet."),
+  thumbnail: thumbnailSchema.optional(),
   output: z.string().optional().describe("Optional output .png path. Defaults under SCREENCAST_HOME/frames."),
   overwrite: overwriteField,
   returnImage: z
@@ -77,7 +138,7 @@ export function register(server: McpServer): void {
       title: "Contact Sheet",
       description:
         "Tile timestamped frames of a video into one image to see a whole recording at a glance " +
-        "(the cheapest first look).",
+        "(the cheapest first look), or make a titled thumbnail from its best frame.",
       inputSchema,
       outputSchema: looseOutput({ outputPath: z.string(), inlineImages: z.number().int() }),
       annotations: WRITES_FILE,
@@ -86,8 +147,14 @@ export function register(server: McpServer): void {
       try {
         const { ffmpeg } = requireFfmpeg();
         requireInput(args.input);
-        const { durationSec } = await probeMedia(args.input);
+        const info = await probeMedia(args.input);
+        const { durationSec } = info;
         if (durationSec === null) throw new ScreencastError(`Could not read duration of ${args.input}.`);
+        if (args.thumbnail) {
+          const r = await makeThumbnail(args.input, args.thumbnail, info, durationSec, args, extra.signal);
+          const images = args.returnImage === false ? [] : (await encodeInlineImages([r.outputPath], args.maxImageWidth ?? DEFAULT_MAX_IMAGE_WIDTH, 1)).images;
+          return okResponse({ ...r, inlineImages: images.length }, images);
+        }
         const kind = args.poster ? "poster" : "sheet";
         const output = resolveOutput(
           args.output,
