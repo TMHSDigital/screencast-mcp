@@ -128,6 +128,8 @@ export interface PipelineOptions {
   preview?: { range?: { start: number; end: number } };
   /** Where each text step's .ass goes (#423). */
   texts?: Record<number, string>;
+  /** Text steps with their own font: its family and a fonts folder (#439). */
+  textFonts?: Record<number, { family: string; dir: string }>;
   /** Each overlay step's layer sizes (#422), probed from the files. */
   layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
@@ -601,9 +603,10 @@ export function planPipeline(
       case "text": {
         // Drawn by libass from an .ass written at this frame's size (#423).
         const path = opts.texts?.[i] ?? "<text.ass>";
-        files.push({ path, content: buildTextAss(s.items, W, H, dur) });
+        const font = opts.textFonts?.[i];
+        files.push({ path, content: buildTextAss(s.items, W, H, dur, font?.family) });
         for (const it of s.items) mark((it.from ?? 0) + 0.5, `step ${at} text`);
-        chain(subtitlesFilter(path, opts.fontsDir ?? "<fonts>", null));
+        chain(subtitlesFilter(path, font?.dir ?? opts.fontsDir ?? "<fonts>", null));
         summary.push(`text ${s.items.length} item(s)`);
         break;
       }

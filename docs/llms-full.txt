@@ -1009,6 +1009,7 @@ Parameters:
 - `steps[text].items[].color` (string)
 - `steps[text].items[].bg` (string): Box color, #rrggbb or #rrggbbaa; none for no box.
 - `steps[text].items[].size` (integer; > 0, ≤ 9007199254740991)
+- `steps[text].fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `steps[music].music` (string; required)
 - `steps[music].musicVolume` (number; ≥ 0)
 - `steps[music].fadeIn` (number; ≥ 0)

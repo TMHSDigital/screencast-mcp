@@ -108,7 +108,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     fontFile: fontFileSchema,
     ...titleCardExtras,
   }),
-  z.object({ op: z.literal("text"), items: z.array(textItemSchema).min(1).max(MAX_TEXT_ITEMS) }),
+  z.object({ op: z.literal("text"), items: z.array(textItemSchema).min(1).max(MAX_TEXT_ITEMS), fontFile: fontFileSchema }),
   z.object({
     op: z.literal("music"),
     music: z.string().min(1),

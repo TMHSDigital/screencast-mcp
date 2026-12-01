@@ -17,7 +17,7 @@ import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { assetPath } from "./packageRoot.js";
-import { missingChars, parseCoverage, type ByteReader, type Coverage } from "./fontCoverage.js";
+import { missingChars, parseCoverage, parseFamilyName, type ByteReader, type Coverage } from "./fontCoverage.js";
 
 export type FontWeight = "regular" | "bold";
 
@@ -151,6 +151,23 @@ export function fontCoverage(path: string): Coverage | null {
   }
   coverageCache.set(path, cov);
   return cov;
+}
+
+/** A font file's family name (#439), or null when it cannot be read. */
+export function fontFamilyName(path: string): string | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "r");
+    const handle = fd;
+    return parseFamilyName((offset, length) => {
+      const b = Buffer.alloc(length);
+      return b.subarray(0, readSync(handle, b, 0, length, offset));
+    });
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
 }
 
 /** Resolve a caller's fontFile: an existing path, or a bare file name in the

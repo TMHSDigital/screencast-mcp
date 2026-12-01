@@ -80,3 +80,23 @@ describe("pipeline text step", () => {
     expect(p.summary).toEqual(["scale to 640x360", "text 1 item(s)"]);
   });
 });
+
+describe("text step fontFile (#439)", () => {
+  it("names the font's family in both styles", () => {
+    const ass = buildTextAss([{ text: "hi" }], 640, 360, 4, "Bahnschrift");
+    expect(ass).toMatch(/^Style: Box,Bahnschrift,/m);
+    expect(ass).toMatch(/^Style: Plain,Bahnschrift,/m);
+    expect(buildTextAss([{ text: "hi" }], 640, 360, 4)).toMatch(/^Style: Box,Inter,/m);
+  });
+  it("points the subtitles filter at the step's own fonts folder", () => {
+    const p = planPipeline("in.mp4", "out.mp4", [{ op: "text", items: [{ text: "hi" }], fontFile: "x.ttf" }], { width: 640, height: 360, fps: 30, durationSec: 4, hasAudio: false }, undefined, undefined, {
+      texts: { 0: "t.ass" },
+      textFonts: { 0: { family: "Brand", dir: "C:/work/s0_fonts" } },
+      fontsDir: "C:/bundled",
+    });
+    const g = p.args[p.args.indexOf("-filter_complex") + 1] ?? "";
+    expect(g).toContain("s0_fonts");
+    expect(g).not.toContain("bundled");
+    expect(p.files[0]?.content).toContain("Style: Box,Brand,");
+  });
+});

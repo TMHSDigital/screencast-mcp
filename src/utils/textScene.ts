@@ -86,7 +86,7 @@ function look(preset: TextPreset): Omit<Look, "size"> & { sizeFrac: number } {
 }
 
 /** The ASS header for a W x H frame: one style per item is set inline. */
-function header(width: number, height: number): string[] {
+function header(width: number, height: number, family = "Inter"): string[] {
   return [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -98,8 +98,8 @@ function header(width: number, height: number): string[] {
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, " +
       "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Box,Inter,${Math.round(height * 0.05)},&H00FFFFFF,&H00FFFFFF,&H80000000,&H80000000,0,0,0,0,100,100,0,0,3,${Math.max(4, Math.round(height * 0.012))},0,7,0,0,0,1`,
-    `Style: Plain,Inter,${Math.round(height * 0.05)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,${Math.max(2, Math.round(height * 0.004))},${Math.max(1, Math.round(height * 0.003))},7,0,0,0,1`,
+    `Style: Box,${family},${Math.round(height * 0.05)},&H00FFFFFF,&H00FFFFFF,&H80000000,&H80000000,0,0,0,0,100,100,0,0,3,${Math.max(4, Math.round(height * 0.012))},0,7,0,0,0,1`,
+    `Style: Plain,${family},${Math.round(height * 0.05)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,${Math.max(2, Math.round(height * 0.004))},${Math.max(1, Math.round(height * 0.003))},7,0,0,0,1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -154,7 +154,7 @@ function itemEvents(it: TextItem, start: number, end: number, width: number, hei
 }
 
 /** The .ass script for timed text items on a W x H video `dur` long. */
-export function buildTextAss(items: readonly TextItem[], width: number, height: number, dur: number | null): string {
+export function buildTextAss(items: readonly TextItem[], width: number, height: number, dur: number | null, family?: string): string {
   if (items.length === 0) throw new ScreencastError("text needs at least one item.");
   if (items.length > MAX_TEXT_ITEMS) throw new ScreencastError(`At most ${MAX_TEXT_ITEMS} text items per step.`);
   const events = items.flatMap((it, i) => {
@@ -163,7 +163,7 @@ export function buildTextAss(items: readonly TextItem[], width: number, height: 
     if (!(end > start)) throw new ScreencastError(`text item ${i + 1}: to must be after from.`);
     return itemEvents(it, start, end, width, height);
   });
-  return [...header(width, height), ...events, ""].join("\n");
+  return [...header(width, height, family), ...events, ""].join("\n");
 }
 
 /** A title card drawn as one text item filling its length (#423). */

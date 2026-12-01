@@ -6,8 +6,8 @@
  * each), addChapters, and writeSidecars after the render. The handler owns
  * the temporary folder; each phase takes what it needs.
  */
-import { dirname, join } from "node:path";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
 import { ScreencastError } from "./errors.js";
@@ -28,7 +28,7 @@ import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor } from "./audio.js";
 import { buildTranscribeArgs, formatSrt, mergePunctuation, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
-import { bundledFontPath, resolveTextFont } from "./fonts.js";
+import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
 import { retimeAss, retimeCues, type Span } from "./timeline.js";
 import { applyOverrides, recipeSteps, type Recipe } from "./recipes.js";
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
@@ -391,6 +391,8 @@ export interface PipelineAssets {
   cursor: Record<number, CursorStepAssets>;
   titles: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
   texts: Record<number, string>;
+  /** A text step's own font (#439): its family, and a folder holding only it. */
+  textFonts: Record<number, { family: string; dir: string }>;
   layers: Record<number, LayerMedia[]>;
 }
 
@@ -402,7 +404,7 @@ const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerC
  * planned on the source's clock; planPipeline moves them through earlier
  * timing changes, crops and scales. */
 export async function prepareAssets(steps: readonly PipelineStep[], req: PipelineRequest, work: string, dryRun: boolean): Promise<PipelineAssets> {
-  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, layers: {} };
+  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, textFonts: {}, layers: {} };
   for (const [i, s] of steps.entries()) {
     if (s.op === "callout") {
       const c = dryRun
@@ -430,6 +432,18 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
       };
     } else if (s.op === "text") {
       a.texts[i] = dryRun ? `<text ${i}.ass>` : join(work, `s${i}_text.ass`);
+      if (s.fontFile) {
+        const file = resolveFontFileArg(s.fontFile);
+        const family = fontFamilyName(file);
+        if (!family) throw new ScreencastError(`step ${i + 1}: could not read the family name of ${s.fontFile}.`, "Pass a .ttf, .otf or .ttc font file.");
+        // libass loads every file in fontsdir, so give it a folder with just this font.
+        const dir = dryRun ? "<fonts>" : join(work, `s${i}_fonts`);
+        if (!dryRun) {
+          mkdirSync(dir, { recursive: true });
+          copyFileSync(file, join(dir, basename(file)));
+        }
+        a.textFonts[i] = { family, dir };
+      }
     } else if (s.op === "overlay") {
       // Layer sizes, so slides, pops and blends know their extent (#422).
       a.layers[i] = await Promise.all(
@@ -479,6 +493,7 @@ export function makePlanner(
       titles: assets.titles,
       layers: assets.layers,
       texts: assets.texts,
+      textFonts: assets.textFonts,
       ...(req.encode && { export: req.encode }),
       ...(req.preview && { preview: { ...(req.preview.range && { range: req.preview.range }) } }),
       idle: measured.idle,

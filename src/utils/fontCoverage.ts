@@ -193,3 +193,47 @@ export function missingChars(text: string, cov: Coverage): string[] {
   }
   return out;
 }
+
+/** The family name of face `faceIndex` (#439): what libass matches a style's
+ * Fontname against. Prefers the legacy family (name ID 1, which libass
+ * indexes) over the typographic one (16), and a Windows Unicode English
+ * record over others.
+ * Throws when the font has no readable family name. */
+export function parseFamilyName(read: ByteReader, faceIndex = 0): string {
+  const base = faceOffset(read, faceIndex);
+  const sfnt = need(read(base, 12), 12, "sfnt header");
+  const numTables = sfnt.readUInt16BE(4);
+  const dir = need(read(base + 12, numTables * 16), numTables * 16, "table directory");
+  let at = -1;
+  for (let i = 0; i < numTables; i++) {
+    if (dir.toString("latin1", i * 16, i * 16 + 4) === "name") at = dir.readUInt32BE(i * 16 + 8);
+  }
+  if (at < 0) throw new Error("Font has no name table.");
+  const head = need(read(at, 6), 6, "name header");
+  const count = head.readUInt16BE(2);
+  const strings = at + head.readUInt16BE(4);
+  const recs = need(read(at + 6, count * 12), count * 12, "name records");
+  let best: { score: number; text: string } | null = null;
+  for (let i = 0; i < count; i++) {
+    const o = i * 12;
+    const platform = recs.readUInt16BE(o);
+    const encoding = recs.readUInt16BE(o + 2);
+    const language = recs.readUInt16BE(o + 4);
+    const id = recs.readUInt16BE(o + 6);
+    if (id !== 1 && id !== 16) continue;
+    const raw = read(strings + recs.readUInt16BE(o + 10), recs.readUInt16BE(o + 8));
+    let text: string;
+    if (platform === 3 || platform === 0) {
+      // UTF-16BE: swap to little-endian for Node's decoder.
+      const sw = Buffer.from(raw.subarray(0, raw.length - (raw.length % 2)));
+      text = sw.swap16().toString("utf16le");
+    } else if (platform === 1 && encoding === 0) text = raw.toString("latin1");
+    else continue;
+    text = text.trim();
+    if (!text) continue;
+    const score = (id === 1 ? 4 : 0) + (platform === 3 ? 2 : 0) + (language === 0x409 || (platform === 1 && language === 0) ? 1 : 0);
+    if (!best || score > best.score) best = { score, text };
+  }
+  if (!best) throw new Error("Font has no family name.");
+  return best.text;
+}

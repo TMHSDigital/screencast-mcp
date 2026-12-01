@@ -469,6 +469,31 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(again.durationSec).toBe(7.5);
   });
 
+  // A system font that is not Inter, to tell the two apart (#439).
+  const otherFont = ["C:\\Windows\\Fonts\\bahnschrift.ttf", "C:\\Windows\\Fonts\\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].find((f) => {
+    try {
+      return statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  });
+  it.skipIf(!otherFont)("a text step's fontFile draws its items in that font (#439)", async () => {
+    const gray = p("gray-font.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);
+    const items = [{ text: "Wide Mountain 1234", preset: "plain", x: 40, y: 140, size: 60 }];
+    const inter = p("font-inter.mp4");
+    const custom = p("font-custom.mp4");
+    await call("pipeline", { input: gray, output: inter, steps: [{ op: "text", items }] });
+    await call("pipeline", { input: gray, output: custom, steps: [{ op: "text", fontFile: otherFont, items }] });
+    // The text line, at full resolution.
+    const line = (f: string) => runFfmpegBuffer(["-v", "error", "-ss", "0.5", "-i", f, "-frames:v", "1", "-vf", "crop=560:90:30:120,format=gray", "-f", "rawvideo", "-"]);
+    const a = await line(inter);
+    const b = await line(custom);
+    expect(a.filter((v) => v > 220).length).toBeGreaterThan(1000); // the text was drawn
+    expect(b.filter((v) => v > 220).length).toBeGreaterThan(1000);
+    expect(meanDiff(a, b)).toBeGreaterThan(5); // in a different face
+  });
+
   it("text items and richer title cards render (#423)", async () => {
     const gray = p("gray4.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);

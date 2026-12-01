@@ -5016,6 +5016,11 @@
                         "text"
                       ]
                     }
+                  },
+                  "fontFile": {
+                    "description": "Font: .ttf/.otf/.ttc path or C:\\Windows\\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.",
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [

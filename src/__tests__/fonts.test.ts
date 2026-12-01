@@ -8,6 +8,7 @@ import {
   chooseFont,
   fallbackOrder,
   fontCoverage,
+  fontFamilyName,
   resolveFontFileArg,
   resolveTextFont,
   systemFontsDir,
@@ -224,5 +225,22 @@ describe("resolveTextFont (#231)", () => {
 
   it.runIf(existsSync(join(systemFontsDir(), "arial.ttf")))("finds a bare file name in the Windows font folder", () => {
     expect(resolveFontFileArg("arial.ttf")).toBe(join(systemFontsDir(), "arial.ttf"));
+  });
+});
+
+describe("fontFamilyName (#439)", () => {
+  it("reads the family libass matches from the name table", () => {
+    expect(fontFamilyName(bundledFontPath("regular"))).toBe("Inter");
+    expect(fontFamilyName(bundledFontPath("bold"))).toBe("Inter");
+  });
+  it("is null for a file that is not a font", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fam-"));
+    try {
+      writeFileSync(join(dir, "x.ttf"), "not a font at all, just text");
+      expect(fontFamilyName(join(dir, "x.ttf"))).toBeNull();
+      expect(fontFamilyName(join(dir, "missing.ttf"))).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

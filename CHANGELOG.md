@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- The pipeline `text` step takes `fontFile` (a path, or a font's file name in `C:\Windows\Fonts`), like `callout` and `title_card`, so captions and lower thirds can use a brand font. Characters the font lacks still fall back to a system font that has them (#439).
+
 ### Fixed
 
 - An `output` path in a folder that does not exist yet now works: the folder is created (once the path passes the allowed-folders check) instead of ffmpeg failing with "Could not open file". This applies to every tool that takes `output`, including `screenshot` and `start_recording` (#440).
