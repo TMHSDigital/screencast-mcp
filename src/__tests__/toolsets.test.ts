@@ -28,11 +28,12 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * subtitleTracks to about 103.9 KB, pipeline fromEdit to about 104 KB, and
  * 0.51's perf_overlay tool to about 106.3 KB, and the pipeline title_card
  * step (#367) to about 107.2 KB, and alwaysOnTop with automatic window
- * backends on four capture tools to about 107.7 KB. Raise it only deliberately,
+ * backends on four capture tools to about 107.7 KB, and stop_recording's
+ * preview (#414) to about 108.1 KB. Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 108_000;
+const TOOLS_LIST_BUDGET_BYTES = 108_200;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

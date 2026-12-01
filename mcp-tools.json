@@ -296,6 +296,15 @@
         "save": {
           "description": "Replay buffer: write it all to outputPath first (default: discard).",
           "type": "boolean"
+        },
+        "preview": {
+          "description": "Return a poster or 6-frame sheet image too (default none).",
+          "type": "string",
+          "enum": [
+            "none",
+            "poster",
+            "sheet"
+          ]
         }
       },
       "required": [

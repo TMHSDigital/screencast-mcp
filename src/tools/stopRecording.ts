@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { errorMessage, errorResponse, okResponse, ScreencastError, type ImageContent } from "../utils/errors.js";
 import { STOPS_SESSION, looseOutput } from "../utils/toolSpec.js";
-import { probeDuration, probeMedia, requireFfmpeg } from "../utils/ffmpeg.js";
+import { probeDuration, probeMedia, requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
+import { jobTimeoutMs } from "../utils/jobs.js";
+import { buildPosterArgs, evenTimes, renderContactSheet } from "../utils/sheet.js";
+import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
+import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { stopSession } from "../utils/lifecycle.js";
 import { getStore } from "../context.js";
 import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
@@ -53,12 +57,46 @@ async function webcamReport(cam: WebcamInfo, output: string): Promise<Record<str
   };
 }
 
+/** Frames and tile width of a stop preview sheet: small, so stop stays quick. */
+export const PREVIEW_SHEET_COUNT = 6;
+export const PREVIEW_TILE_WIDTH = 240;
+
+/** A look at the finished recording for the stop result (#414): one poster
+ * frame or a small contact sheet, written under frames/ and returned inline.
+ * A preview that cannot be made is reported, never fails the stop. */
+async function previewReport(
+  kind: "poster" | "sheet",
+  video: string,
+  durationSec: number | null,
+  signal?: AbortSignal,
+): Promise<{ preview: Record<string, unknown>; images: ImageContent[] }> {
+  try {
+    if (!existsSync(video)) return { preview: { kind, error: `No recording at ${video}.` }, images: [] };
+    const dur = durationSec ?? (await probeMedia(video)).durationSec;
+    if (!(dur !== null && dur > 0)) return { preview: { kind, error: "Could not read the recording's duration." }, images: [] };
+    const out = resolveOutput(undefined, subdir("frames"), `${kind}-${stamp()}-${rand()}.png`);
+    if (kind === "poster") {
+      await runFfmpeg(buildPosterArgs(video, dur, out, 1280), jobTimeoutMs(dur), { signal });
+    } else {
+      await renderContactSheet(video, evenTimes(dur, PREVIEW_SHEET_COUNT), out, { tileWidth: PREVIEW_TILE_WIDTH }, signal);
+    }
+    const { images } = await encodeInlineImages([out], DEFAULT_MAX_IMAGE_WIDTH, 1);
+    return { preview: { kind, path: out }, images };
+  } catch (error) {
+    return { preview: { kind, error: errorMessage(error) }, images: [] };
+  }
+}
+
 const inputSchema = {
   sessionId: z.string().min(1).describe("Session id returned by start_recording."),
   save: z
     .boolean()
     .optional()
     .describe("Replay buffer: write it all to outputPath first (default: discard)."),
+  preview: z
+    .enum(["none", "poster", "sheet"])
+    .optional()
+    .describe(`Return a poster or ${PREVIEW_SHEET_COUNT}-frame sheet image too (default none).`),
 };
 
 export function register(server: McpServer): void {
@@ -77,9 +115,10 @@ export function register(server: McpServer): void {
       }),
       annotations: STOPS_SESSION,
     },
-    async (args) => {
+    async (args, extra) => {
       try {
         const store = getStore();
+        const wantPreview = args.preview && args.preview !== "none" ? args.preview : null;
         // An armed recording (#336) that has not started is disarmed; one
         // that started is stopped like any session.
         let sessionId = args.sessionId;
@@ -117,20 +156,29 @@ export function register(server: McpServer): void {
             durationSec = await probeDuration(record.outputPath, { ffprobe: requireFfmpeg().ffprobe }).catch(() => null);
             if (durationSec !== null) store.tryUpdate(record.id, { durationSec });
           }
-          return okResponse({
-            ...(replay ? { replay: replayReport(replay) } : {}),
-            sessionId: record.id,
-            status: record.status,
-            outputPath: record.outputPath,
-            durationSec,
-            endReason: record.endReason ?? null,
-            note:
-              record.endReason === "max_duration"
-                ? `Recording already ended at its maxDurationSec cap (${record.maxDurationSec}s).`
-                : record.endReason === "window_closed"
-                  ? "Recording already ended: the recorded window was closed."
-                  : "Session was not active; returning its recorded final state.",
-          });
+          const look = !wantPreview
+            ? null
+            : record.segments?.parts.length
+              ? { preview: { kind: wantPreview, error: "The recording's segments are still being joined; try contact_sheet shortly." }, images: [] }
+              : await previewReport(wantPreview, record.outputPath, durationSec, extra.signal);
+          return okResponse(
+            {
+              ...(replay ? { replay: replayReport(replay) } : {}),
+              sessionId: record.id,
+              status: record.status,
+              outputPath: record.outputPath,
+              durationSec,
+              endReason: record.endReason ?? null,
+              ...(look ? { preview: look.preview } : {}),
+              note:
+                record.endReason === "max_duration"
+                  ? `Recording already ended at its maxDurationSec cap (${record.maxDurationSec}s).`
+                  : record.endReason === "window_closed"
+                    ? "Recording already ended: the recorded window was closed."
+                    : "Session was not active; returning its recorded final state.",
+            },
+            look?.images,
+          );
         }
 
         // Only the owning instance finalizes a live gdigrab/ddagrab capture (#286).
@@ -144,25 +192,30 @@ export function register(server: McpServer): void {
           saveReplay: args.save,
         });
 
-        return okResponse({
-          sessionId: record.id,
-          status: "stopped",
-          outputPath: record.outputPath,
-          durationSec: durationSec ?? null,
-          finalizedGracefully: graceful,
-          ...(replay ? { replay: replayReport(replay) } : {}),
-          ...(segments && segments.count > 1 ? { segmentsJoined: segments.count } : {}),
-          ...(segments?.error ? { segmentsError: segments.error } : {}),
-          ...(updated?.webcam ? { webcam: await webcamReport(updated.webcam, record.outputPath) } : {}),
-          ...(updated?.events
-            ? { eventsPath: updated.events.path, events: updated.events.summary ?? {}, ...(updated.events.error ? { eventsError: updated.events.error } : {}) }
-            : {}),
-          fileExists: existsSync(record.outputPath),
-          note: graceful
-            ? "ffmpeg quit cleanly; file finalized."
-            : "Process terminated by pid; fragmented mp4 keeps the file playable.",
-          record: updated,
-        });
+        const look = wantPreview ? await previewReport(wantPreview, record.outputPath, durationSec ?? null, extra.signal) : null;
+        return okResponse(
+          {
+            sessionId: record.id,
+            status: "stopped",
+            outputPath: record.outputPath,
+            durationSec: durationSec ?? null,
+            finalizedGracefully: graceful,
+            ...(replay ? { replay: replayReport(replay) } : {}),
+            ...(segments && segments.count > 1 ? { segmentsJoined: segments.count } : {}),
+            ...(segments?.error ? { segmentsError: segments.error } : {}),
+            ...(updated?.webcam ? { webcam: await webcamReport(updated.webcam, record.outputPath) } : {}),
+            ...(updated?.events
+              ? { eventsPath: updated.events.path, events: updated.events.summary ?? {}, ...(updated.events.error ? { eventsError: updated.events.error } : {}) }
+              : {}),
+            fileExists: existsSync(record.outputPath),
+            ...(look ? { preview: look.preview } : {}),
+            note: graceful
+              ? "ffmpeg quit cleanly; file finalized."
+              : "Process terminated by pid; fragmented mp4 keeps the file playable.",
+            record: updated,
+          },
+          look?.images,
+        );
       } catch (error) {
         return errorResponse(error);
       }

@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `stop_recording` takes `preview: "poster" | "sheet"` and returns that image of the finished file inline, with its path under `frames/`: one representative frame, or a 6-frame contact sheet. Start, act, stop, and look is now one call fewer. The default stays `none`, so a stop is no slower unless asked, and a preview that cannot be made is reported in `preview.error` without failing the stop (#414).
+
 ### Fixed
 
 - A registry write that finds the session lock held unchanged now gives up after 2 s instead of 15 s. The wait blocks the whole server, so a lock left by a crashed instance whose pid was recycled stalled every request; the failed write keeps its changes for the next one. A lock that keeps changing hands (several servers writing) is still waited on for up to 15 s. A lock whose content cannot be written (a full disk) is now closed and removed instead of left empty, where it blocked every registry write for 30 s (#409).

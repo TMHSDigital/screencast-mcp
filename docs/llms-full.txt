@@ -106,6 +106,7 @@ Parameters:
 
 - `sessionId` (string; required): Session id returned by start_recording.
 - `save` (boolean): Replay buffer: write it all to outputPath first (default: discard).
+- `preview` ("none" | "poster" | "sheet"): Return a poster or 6-frame sheet image too (default none).
 
 Minimal call:
 
