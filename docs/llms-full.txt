@@ -824,6 +824,7 @@ Parameters:
 - `regions[].height` (integer; required, > 0, ≤ 9007199254740991)
 - `regions[].start` (number; ≥ 0)
 - `regions[].end` (number; > 0)
+- `regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `style` ("box" | "blur" | "pixelate"): box (default): irreversible fill; blur/pixelate are partially recoverable.
 - `pad` (integer; ≥ 0, ≤ 9007199254740991): Grow each region by this many px (default 0).
 - `color` (string): Box fill color (default black).
@@ -872,6 +873,7 @@ Parameters:
 - `steps[redact].regions[].height` (integer; required, > 0, ≤ 9007199254740991)
 - `steps[redact].regions[].start` (number; ≥ 0)
 - `steps[redact].regions[].end` (number; > 0)
+- `steps[redact].regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `steps[redact].secrets` (boolean | string): OCR for on-screen secrets: true or a regex.
 - `steps[redact].style` ("box" | "blur" | "pixelate")
 - `steps[redact].pad` (integer; ≥ 0, ≤ 9007199254740991)
@@ -1552,6 +1554,7 @@ Parameters:
 - `regions[].height` (integer; required, > 0, ≤ 9007199254740991)
 - `regions[].start` (number; ≥ 0)
 - `regions[].end` (number; > 0)
+- `regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `errorPattern` (string): Error-line regex.
 - `scanEverySec` (number; > 0): OCR every N s (default 1).
 - `maxFrames` (integer; ≥ 1, ≤ 120): Scan frame cap (default 30).

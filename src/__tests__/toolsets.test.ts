@@ -41,12 +41,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * text items and richer title cards (#423) to about 116.9 KB,
  * encode on pipeline and convert (#428) to about 118.4 KB,
  * preview renders (#430) to about 118.8 KB,
- * thumbnails (#429) to about 119.5 KB.
+ * thumbnails (#429) to about 119.5 KB,
+ * tracked redaction (#427) to about 119.8 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 119_600;
+const TOOLS_LIST_BUDGET_BYTES = 119_900;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

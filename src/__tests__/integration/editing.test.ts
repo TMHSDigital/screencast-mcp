@@ -342,6 +342,29 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(dims.stdout.trim()).toBe("1280,720");
   });
 
+  it("tracked redaction follows a moving secret, in the tool and the pipeline (#427)", async () => {
+    // A 40x24 patterned patch moving right at 60 px/s over static bars.
+    const moving = p("moving.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "smptebars=s=320x240:r=30:d=3", "-f", "lavfi", "-i", "testsrc=s=40x24:r=30:d=3",
+      "-filter_complex", "[0][1]overlay=x='10+60*t':y=100", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", moving,
+    ]);
+    const out = p("tracked.mp4");
+    const r = await call("redact_region", { input: moving, output: out, regions: [{ x: 10, y: 100, width: 40, height: 24, track: "motion" }] });
+    expect(r.tracked).toBe(1);
+    const dark = async (f: string, t: number, x: number) => {
+      const b = await runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=20:12:${x}:106,format=gray`, "-f", "rawvideo", "-"]);
+      return mean(b);
+    };
+    // At 2 s the patch is at x = 130: covered there, and not left behind at the start.
+    expect(await dark(out, 2, 140)).toBeLessThan(20);
+    expect(await dark(out, 2, 20)).toBeGreaterThan(40);
+    const piped = p("tracked-pipe.mp4");
+    await call("pipeline", { input: moving, output: piped, steps: [{ op: "scale", width: 160 }, { op: "redact", regions: [{ x: 5, y: 50, width: 20, height: 12, track: "motion" }] }] });
+    const b = await runFfmpegBuffer(["-v", "error", "-ss", "2", "-i", piped, "-frames:v", "1", "-vf", "crop=10:6:70:53,format=gray", "-f", "rawvideo", "-"]);
+    expect(mean(b)).toBeLessThan(20);
+  });
+
   it("text items and richer title cards render (#423)", async () => {
     const gray = p("gray4.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);

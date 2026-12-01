@@ -5,7 +5,8 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildRedactArgs, stillEdit, redactRegionSchema, REDACT_STYLES } from "../utils/media.js";
+import { buildRedactArgs, stillEdit, redactRegionSchema, REDACT_STYLES, type RedactRegion } from "../utils/media.js";
+import { trackRegions } from "../utils/track.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the source video or image (png/jpg; time ranges are ignored for an image)."),
@@ -48,10 +49,18 @@ export function register(server: McpServer): void {
         // A png/jpg input is redacted as one image (#319).
         const { still, ext } = stillEdit(args.input, args.output);
         const output = editOutput(args.output, "redact", ext, { overwrite: args.overwrite, anyContainer: true });
+        // Tracked regions follow their content (#427); a still has nothing to follow.
+        let regions: RedactRegion[] = args.regions;
+        let tracked = 0;
+        if (!still && width && height && args.regions.some((r) => r.track)) {
+          const paths = await trackRegions(args.input, args.regions, { width, height, durationSec }, extra.signal);
+          regions = args.regions.map((r, i) => (paths[i] ? { ...r, path: paths[i]! } : r));
+          tracked = paths.filter(Boolean).length;
+        }
         const ffArgs = buildRedactArgs(
           args.input,
           output,
-          args.regions,
+          regions,
           {
             style: args.style,
             pad: args.pad,
@@ -64,6 +73,7 @@ export function register(server: McpServer): void {
         return okResponse({
           outputPath: output,
           regions: args.regions.length,
+          ...(tracked > 0 && { tracked }),
           style: args.style ?? "box",
         });
       } catch (error) {

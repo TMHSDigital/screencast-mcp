@@ -3195,6 +3195,11 @@
               "end": {
                 "type": "number",
                 "exclusiveMinimum": 0
+              },
+              "track": {
+                "description": "Follow it as it moves (scrolls, drags) from start.",
+                "type": "string",
+                "const": "motion"
               }
             },
             "required": [
@@ -4062,6 +4067,11 @@
                         "end": {
                           "type": "number",
                           "exclusiveMinimum": 0
+                        },
+                        "track": {
+                          "description": "Follow it as it moves (scrolls, drags) from start.",
+                          "type": "string",
+                          "const": "motion"
                         }
                       },
                       "required": [
@@ -5843,6 +5853,11 @@
               "end": {
                 "type": "number",
                 "exclusiveMinimum": 0
+              },
+              "track": {
+                "description": "Follow it as it moves (scrolls, drags) from start.",
+                "type": "string",
+                "const": "motion"
               }
             },
             "required": [

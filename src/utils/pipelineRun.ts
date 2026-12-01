@@ -17,7 +17,8 @@ import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMea
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
 import type { CalloutAssets } from "./callout.js";
-import { scaledSize, type MediaInfo } from "./media.js";
+import { scaledSize, type MediaInfo, type RedactRegion } from "./media.js";
+import { trackRegions } from "./track.js";
 import type { Quality } from "./targets.js";
 import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker } from "./chapters.js";
 import { cursorSpritePath, loadCursor } from "./cursor.js";
@@ -294,7 +295,34 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       out.push(s);
       continue;
     }
-    const regions = [...(s.regions ?? [])];
+    let regions: RedactRegion[] = [...(s.regions ?? [])];
+    if (regions.some((r) => r.track) && !dryRun) {
+      // Tracked regions (#427) follow their content on the source's clock
+      // and pixels, then come back onto this step's.
+      const before = req.steps.slice(0, i);
+      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
+        throw new ScreencastError(`step ${i + 1}: put a redact with track before speed, cut_idle, freeze and reverse; it tracks on the source's clock.`);
+      }
+      const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
+      const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
+      const { g } = frame;
+      const toSrc = (r: RedactRegion) => ({
+        ...r,
+        x: Math.max(0, Math.round((r.x - g.ox) / g.sx)),
+        y: Math.max(0, Math.round((r.y - g.oy) / g.sy)),
+        width: Math.max(1, Math.round(r.width / g.sx)),
+        height: Math.max(1, Math.round(r.height / g.sy)),
+        start: (r.start ?? 0) + offset,
+        ...(r.end !== undefined && { end: r.end + offset }),
+      });
+      const paths = await trackRegions(req.input, regions.map(toSrc), { width: req.src.width, height: req.src.height, durationSec: req.info.durationSec }, signal);
+      regions = regions.map((r, k) => {
+        const p = paths[k];
+        if (!p) return r;
+        return { ...r, path: p.map((q) => ({ ...q, t: Math.max(0, q.t - offset), x: Math.round(q.x * g.sx + g.ox), y: Math.round(q.y * g.sy + g.oy), ...(q.grow && { grow: Math.round(q.grow * g.sx) }) })) };
+      });
+      req.warnings.push(`Step ${i + 1}: tracked ${paths.filter(Boolean).length} moving region(s).`);
+    }
     if (s.secrets) {
       const before = req.steps.slice(0, i);
       if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {

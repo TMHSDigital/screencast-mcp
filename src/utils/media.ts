@@ -4,6 +4,7 @@
  * All functions here are pure (string in, args/strings out) so the edit and
  * watch surfaces are unit-tested without ffmpeg present.
  */
+import { maxGrow, pathExpr, type PathPoint } from "./track.js";
 import { extname } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
@@ -793,6 +794,10 @@ export interface RedactRegion {
   height: number;
   start?: number;
   end?: number;
+  /** Follow the region as it moves (#427). */
+  track?: "motion";
+  /** Where a tracked region's top-left is over time, filled in by tracking. */
+  path?: PathPoint[];
 }
 
 interface NormalizedRegion {
@@ -801,6 +806,9 @@ interface NormalizedRegion {
   w: number;
   h: number;
   enable: string;
+  /** Position expressions in t for a tracked region, else the numbers. */
+  xe: string;
+  ye: string;
 }
 
 /** Validate each region against the frame, then apply an optional pad (dilation)
@@ -824,13 +832,31 @@ function normalizeRegions(
         );
       }
     }
+    if (r.path && r.path.length > 0) {
+      // A tracked box (#427): a fixed size (grown by the pad and by however
+      // far the track was ever lost), moving along the path within the frame.
+      const g = pad + maxGrow(r.path);
+      const fw = dims?.width ?? 100_000;
+      const fh = dims?.height ?? 100_000;
+      const w = Math.min(fw, w0 + 2 * g);
+      const h = Math.min(fh, h0 + 2 * g);
+      return {
+        x: Math.max(0, x0 - g),
+        y: Math.max(0, y0 - g),
+        w,
+        h,
+        enable: enableExpr(r.start, r.end),
+        xe: pathExpr(r.path, "x", 0, fw - w, -g),
+        ye: pathExpr(r.path, "y", 0, fh - h, -g),
+      };
+    }
     const x = Math.max(0, x0 - pad);
     const y = Math.max(0, y0 - pad);
     let right = x0 + w0 + pad;
     let bottom = y0 + h0 + pad;
     if (dims && dims.width != null) right = Math.min(right, dims.width);
     if (dims && dims.height != null) bottom = Math.min(bottom, dims.height);
-    return { x, y, w: right - x, h: bottom - y, enable: enableExpr(r.start, r.end) };
+    return { x, y, w: right - x, h: bottom - y, enable: enableExpr(r.start, r.end), xe: String(x), ye: String(y) };
   });
 }
 
@@ -893,6 +919,19 @@ export function redactSteps(
   const rs = normalizeRegions(regions, pad, dims);
 
   if (style === "box") {
+    // drawbox has no clock, so a tracked box (#427) is a solid patch laid on
+    // with overlay, whose position can follow t.
+    if (rs.some((r) => r.xe !== String(r.x) || r.ye !== String(r.y))) {
+      const steps: string[] = [];
+      let prev = input;
+      rs.forEach((r, i) => {
+        const en = r.enable ? `:enable='${r.enable}'` : "";
+        const out = i === rs.length - 1 ? `[${tag}out]` : `[${tag}k${i}]`;
+        steps.push(`color=c=${color}:s=${r.w}x${r.h}[${tag}p${i}]`, `${prev}[${tag}p${i}]overlay=x='${r.xe}':y='${r.ye}':eval=frame:shortest=1${en}${out}`);
+        prev = out;
+      });
+      return { steps, out: `[${tag}out]` };
+    }
     const boxes = rs
       .map((r) => {
         const en = r.enable ? `:enable='${r.enable}'` : "";
@@ -909,7 +948,7 @@ export function redactSteps(
   const splitOuts = [`${tag}base`, ...rs.map((_, i) => `${tag}s${i}`)];
   steps.push(`${input}split=${n + 1}[${splitOuts.join("][")}]`);
   rs.forEach((r, i) => {
-    const crop = `crop=${r.w}:${r.h}:${r.x}:${r.y}`;
+    const crop = r.xe === String(r.x) && r.ye === String(r.y) ? `crop=${r.w}:${r.h}:${r.x}:${r.y}` : `crop=w=${r.w}:h=${r.h}:x='${r.xe}':y='${r.ye}'`;
     const soften =
       style === "blur"
         ? `boxblur=${blurRadius(r)}`
@@ -920,7 +959,8 @@ export function redactSteps(
   rs.forEach((r, i) => {
     const en = r.enable ? `:enable='${r.enable}'` : "";
     const out = i === n - 1 ? `${tag}out` : `${tag}c${i}`;
-    steps.push(`[${prev}][${tag}b${i}]overlay=${r.x}:${r.y}${en}[${out}]`);
+    const at = r.xe === String(r.x) && r.ye === String(r.y) ? `${r.x}:${r.y}` : `x='${r.xe}':y='${r.ye}':eval=frame`;
+    steps.push(`[${prev}][${tag}b${i}]overlay=${at}${en}[${out}]`);
     prev = `${tag}c${i}`;
   });
   return { steps, out: `[${tag}out]` };
@@ -960,7 +1000,7 @@ export function buildRedactArgs(
   }
   // A crisp re-encode keeps the redaction edges sharp.
   const [chain] = steps;
-  if ((opts.style ?? "box") === "box" && chain !== undefined) {
+  if ((opts.style ?? "box") === "box" && chain !== undefined && steps.length === 1) {
     // One linear chain: a plain -vf, without the graph labels.
     const vf = chain.slice("[0:v]".length, -out.length);
     return ["-y", "-i", input, "-vf", vf, ...encodeTail({ quality: "high", audio: "copy" }), output];
@@ -982,4 +1022,5 @@ export const redactRegionSchema = z.object({
   height: z.number().int().positive(),
   start: z.number().nonnegative().optional(),
   end: z.number().positive().optional(),
+  track: z.literal("motion").optional().describe("Follow it as it moves (scrolls, drags) from start."),
 });
