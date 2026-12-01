@@ -131,6 +131,7 @@ const CASES: Case[] = [
     expect: "media",
   },
   { name: "pipeline", args: (f) => ({ input: f.av, steps: [{ op: "trim", start: 0, end: 2 }, { op: "scale", width: 160 }], quality: "draft" }), expect: "media" },
+  { name: "timeline", args: (f) => ({ clips: [{ file: f.av, out: 1 }, { file: f.av, in: 1, out: 2, transition: { type: "fade", duration: 0.25 } }], quality: "draft" }), expect: "media" },
   { name: "export_preset", args: (f) => ({ input: f.v, platform: "square" }), expect: "media" },
   { name: "sample_frames", args: (f) => ({ input: f.av, timestamps: [0.5, 1.5], returnImages: false }), expect: "media" },
   { name: "contact_sheet", args: (f) => ({ input: f.av, count: 4, returnImage: false }), expect: "media" },

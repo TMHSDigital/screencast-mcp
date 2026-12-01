@@ -70,6 +70,7 @@ import { register as registerNarrate } from "./tools/narrate.js";
 import { register as registerReframe } from "./tools/reframe.js";
 import { register as registerZoom } from "./tools/zoom.js";
 import { register as registerPipeline } from "./tools/pipeline.js";
+import { register as registerTimeline } from "./tools/timeline.js";
 import { register as registerExportPreset } from "./tools/exportPreset.js";
 import { register as registerBugReport } from "./tools/bugReport.js";
 import { register as registerStepGuide } from "./tools/stepGuide.js";
@@ -163,6 +164,7 @@ export function createServer(options: { toolsets?: string } = {}): McpServer {
   registerReframe(server);
   registerZoom(server);
   registerPipeline(server);
+  registerTimeline(server);
   registerExportPreset(server);
   registerBugReport(server);
   registerStepGuide(server);

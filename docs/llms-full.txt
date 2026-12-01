@@ -2,7 +2,7 @@
 
 > An MCP server (stdio) that lets AI agents record the Windows screen, watch the footage as frames, and edit it with ffmpeg. Install: `npx -y @tmhs/screencast-mcp`. Capture is Windows-only; the watch and edit tools run anywhere ffmpeg runs.
 
-62 tools. Generated from the server's schemas; the same content is on https://tmhsdigital.github.io/screencast-mcp/tools/.
+63 tools. Generated from the server's schemas; the same content is on https://tmhsdigital.github.io/screencast-mcp/tools/.
 
 # Core toolset
 
@@ -1097,6 +1097,58 @@ Parameters:
 - `previewRange` (object)
 - `previewRange.start` (number; required, ≥ 0)
 - `previewRange.end` (number; required, > 0)
+
+Minimal call:
+
+```json
+{}
+```
+
+## timeline
+
+**Timeline Edit** (since next release)
+
+Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked). Saves a .timeline.json to re-render with fromSpec.
+
+Parameters:
+
+- `clips` (object[]; at least 1 items, at most 50 items): The main track, in order.
+- `clips[].file` (string; required)
+- `clips[].in` (number; ≥ 0)
+- `clips[].out` (number; > 0)
+- `clips[].duration` (number; > 0, ≤ 3600): Stills: seconds to show it (default 3).
+- `clips[].steps` (object[]; at most 30 items): pipeline steps for this clip, on its own clock after in/out.
+- `clips[].transition` (object): Into this clip from the one before: an xfade name (fade, dissolve, wipeleft, ...) or cut.
+- `clips[].transition.type` (string; required)
+- `clips[].transition.duration` (number; required, > 0, ≤ 5)
+- `clips[].gain` (number; ≥ -60, ≤ 24)
+- `clips[].mute` (boolean)
+- `overlays` (object[]; at most 8 items): Upper tracks: layers as in the pipeline overlay step (file, x, y, start, end, keyframes, ...), on the timeline's clock.
+- `audio` (object[]; at most 10 items)
+- `audio[].file` (string; required)
+- `audio[].at` (number; required, ≥ 0)
+- `audio[].in` (number; ≥ 0)
+- `audio[].out` (number; > 0)
+- `audio[].gain` (number; ≥ -60, ≤ 24)
+- `audio[].duck` (boolean): Dip under the main audio.
+- `width` (integer; > 0, ≤ 9007199254740991)
+- `height` (integer; > 0, ≤ 9007199254740991)
+- `fps` (number; > 0, ≤ 120)
+- `quality` ("draft" | "standard" | "high")
+- `encode` (object): Codec, encoder, rate control and container for the result.
+- `encode.codec` ("h264" | "hevc" | "av1" | "vp9" | "prores")
+- `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
+- `encode.crf` (integer; ≥ 0, ≤ 63)
+- `encode.bitrate` (string)
+- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.container` ("mp4" | "mov" | "mkv" | "webm")
+- `encode.audioCodec` ("aac" | "opus" | "pcm")
+- `encode.audioBitrate` (string)
+- `encode.pixFmt` ("yuv420p" | "yuv422p" | "yuv444p" | "10bit")
+- `fromSpec` (string): Re-render a .timeline.json; given fields replace its.
+- `dryRun` (boolean)
+- `output` (string): Output path; default SCREENCAST_HOME/edits.
+- `overwrite` (boolean): Replace an existing output.
 
 Minimal call:
 

@@ -10,6 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
 import { hasEncoder } from "../../utils/export.js";
+import { readMarkers, writeMarkers } from "../../utils/chapters.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -371,6 +372,55 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     await call("pipeline", { input: moving, output: piped, steps: [{ op: "scale", width: 160 }, { op: "redact", regions: [{ x: 5, y: 50, width: 20, height: 12, track: "motion" }] }] });
     const b = await runFfmpegBuffer(["-v", "error", "-ss", "2", "-i", piped, "-frames:v", "1", "-vf", "crop=10:6:70:53,format=gray", "-f", "rawvideo", "-"]);
     expect(mean(b)).toBeLessThan(20);
+  });
+
+  it("timeline renders clips, a still, transitions, per-clip steps, overlays and audio in one go (#417)", async () => {
+    const a = p("tl-a.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=f=440:d=4:r=48000",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", a,
+    ]);
+    writeMarkers(a, [{ t: 1, label: "In A" }]);
+    const b = p("tl-b.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=30:d=5", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", b]);
+    const still = p("tl-still.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=green:s=200x200", "-frames:v", "1", still]);
+    const music = p("tl-music.wav");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=f=220:d=20:r=48000", music]);
+    const logo = p("tl-logo.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=40x40", "-frames:v", "1", logo]);
+    const out = p("timeline.mp4");
+    const r = await call("timeline", {
+      output: out,
+      clips: [
+        { file: a, in: 0.5, out: 3.5 },
+        { file: b, in: 1, out: 4, transition: { type: "dissolve", duration: 0.5 }, steps: [{ op: "color", preset: "bw" }] },
+        { file: still, duration: 2 },
+      ],
+      overlays: [{ file: logo, x: 10, y: 10 }],
+      audio: [{ file: music, at: 0, gain: -6, duck: true }],
+    });
+    // 3 + 3 - 0.5 + 2 = 7.5 s at the first clip's size.
+    expect(r.durationSec).toBe(7.5);
+    expect([r.width, r.height]).toEqual([320, 180]);
+    expect((r.clips as Array<{ start: number }>).map((c) => c.start)).toEqual([0, 2.5, 5.5]);
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(7.5, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.2);
+    const at = async (t: number, x: number, y: number) => {
+      const buf = await runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", out, "-frames:v", "1", "-vf", `crop=2:2:${x}:${y},format=rgb24`, "-f", "rawvideo", "-"]);
+      return [buf[0]!, buf[1]!, buf[2]!];
+    };
+    expect((await at(1, 160, 90))[0]).toBeGreaterThan(180); // red clip
+    const [gr, , gb] = await at(4, 160, 90); // the blue clip made black and white by its steps
+    expect(Math.abs(gr! - gb!)).toBeLessThan(15);
+    expect((await at(6.5, 160, 90))[1]).toBeGreaterThan(100); // the green still
+    expect((await at(6.5, 20, 20))[0]).toBeGreaterThan(200); // the logo overlay
+    // The marker at 1 s in clip A (which starts at 0.5) lands at 0.5 s.
+    expect(readMarkers(out)).toEqual([{ t: 0.5, label: "In A" }]);
+    // Re-render from the saved spec, changing only the quality.
+    const again = await call("timeline", { fromSpec: String(r.timelineSpecPath), quality: "draft", output: p("timeline2.mp4"), dryRun: true });
+    expect(again.durationSec).toBe(7.5);
   });
 
   it("text items and richer title cards render (#423)", async () => {

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>timeline — Screencast MCP</title>
+  <meta name="description" content="Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked).">
+  <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/timeline.html">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
+  <meta property="og:title" content="timeline — Screencast MCP">
+  <meta property="og:description" content="Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked).">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/timeline.html">
+  <meta property="og:site_name" content="Screencast MCP">
+  <meta property="og:image" content="https://tmhsdigital.github.io/screencast-mcp/media/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Screencast MCP: give your agent eyes on the screen. A recorded window zooms in on a clicked Save button.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://tmhsdigital.github.io/screencast-mcp/media/og.png">
+  <link rel="preload" href="../fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="hud" aria-label="Recording status bar">
+    <div class="hud-left">
+      <span class="rec-dot" aria-hidden="true"></span>
+      <span class="rec-label">REC</span>
+      <span id="tc">00:00:00;00</span>
+    </div>
+    <div class="hud-right">
+      <a class="home" href="../">screencast-mcp</a>
+      <a href="../tools/" class="here">Tools</a>
+      <a href="../workflows/">Workflows</a>
+      <a href="../connect.html">Connect</a>
+      <a class="gh" href="https://github.com/TMHSDigital/screencast-mcp">GitHub &nearr;</a>
+    </div>
+  </header>
+
+  <main class="wrap" id="main" tabindex="-1">
+    <section class="page-head">
+      <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
+      <h1>Timeline Edit</h1>
+      <p class="tool-id"><code>timeline</code></p>
+      <p class="lede">Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked). Saves a .timeline.json to re-render with fromSpec.</p>
+      <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since next release</span></p>
+    </section>
+
+    <section class="chapter">
+      <div class="tc-mark"><span class="tc">00:00</span><span>PARAMETERS</span></div>
+      <div class="table-scroll">
+      <table class="params">
+        <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr id="p-clips"><td><a class="param-link" href="#p-clips"><code>clips</code></a></td><td><code class="type">object[]</code></td><td>The main track, in order. <span class="bounds">at least 1 items, at most 50 items</span></td></tr>
+          <tr id="p-clips.file" class="nested d1"><td><a class="param-link" href="#p-clips.file"><code>clips[].file</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-clips.in" class="nested d1"><td><a class="param-link" href="#p-clips.in"><code>clips[].in</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-clips.out" class="nested d1"><td><a class="param-link" href="#p-clips.out"><code>clips[].out</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-clips.duration" class="nested d1"><td><a class="param-link" href="#p-clips.duration"><code>clips[].duration</code></a></td><td><code class="type">number</code></td><td>Stills: seconds to show it (default 3). <span class="bounds">&gt; 0, ≤ 3600</span></td></tr>
+          <tr id="p-clips.steps" class="nested d1"><td><a class="param-link" href="#p-clips.steps"><code>clips[].steps</code></a></td><td><code class="type">object[]</code></td><td>pipeline steps for this clip, on its own clock after in/out. <span class="bounds">at most 30 items</span></td></tr>
+          <tr id="p-clips.transition" class="nested d1"><td><a class="param-link" href="#p-clips.transition"><code>clips[].transition</code></a></td><td><code class="type">object</code></td><td>Into this clip from the one before: an xfade name (fade, dissolve, wipeleft, ...) or cut.</td></tr>
+          <tr id="p-clips.transition.type" class="nested d2"><td><a class="param-link" href="#p-clips.transition.type"><code>clips[].transition.type</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-clips.transition.duration" class="nested d2"><td><a class="param-link" href="#p-clips.transition.duration"><code>clips[].transition.duration</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0, ≤ 5</span></td></tr>
+          <tr id="p-clips.gain" class="nested d1"><td><a class="param-link" href="#p-clips.gain"><code>clips[].gain</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ -60, ≤ 24</span></td></tr>
+          <tr id="p-clips.mute" class="nested d1"><td><a class="param-link" href="#p-clips.mute"><code>clips[].mute</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-overlays"><td><a class="param-link" href="#p-overlays"><code>overlays</code></a></td><td><code class="type">object[]</code></td><td>Upper tracks: layers as in the pipeline overlay step (file, x, y, start, end, keyframes, ...), on the timeline's clock. <span class="bounds">at most 8 items</span></td></tr>
+          <tr id="p-audio"><td><a class="param-link" href="#p-audio"><code>audio</code></a></td><td><code class="type">object[]</code></td><td> <span class="bounds">at most 10 items</span></td></tr>
+          <tr id="p-audio.file" class="nested d1"><td><a class="param-link" href="#p-audio.file"><code>audio[].file</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-audio.at" class="nested d1"><td><a class="param-link" href="#p-audio.at"><code>audio[].at</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-audio.in" class="nested d1"><td><a class="param-link" href="#p-audio.in"><code>audio[].in</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-audio.out" class="nested d1"><td><a class="param-link" href="#p-audio.out"><code>audio[].out</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-audio.gain" class="nested d1"><td><a class="param-link" href="#p-audio.gain"><code>audio[].gain</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ -60, ≤ 24</span></td></tr>
+          <tr id="p-audio.duck" class="nested d1"><td><a class="param-link" href="#p-audio.duck"><code>audio[].duck</code></a></td><td><code class="type">boolean</code></td><td>Dip under the main audio.</td></tr>
+          <tr id="p-width"><td><a class="param-link" href="#p-width"><code>width</code></a></td><td><code class="type">integer</code></td><td> <span class="bounds">&gt; 0, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-height"><td><a class="param-link" href="#p-height"><code>height</code></a></td><td><code class="type">integer</code></td><td> <span class="bounds">&gt; 0, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-fps"><td><a class="param-link" href="#p-fps"><code>fps</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0, ≤ 120</span></td></tr>
+          <tr id="p-quality"><td><a class="param-link" href="#p-quality"><code>quality</code></a></td><td><code class="type">&quot;draft&quot; | &quot;standard&quot; | &quot;high&quot;</code></td><td></td></tr>
+          <tr id="p-encode"><td><a class="param-link" href="#p-encode"><code>encode</code></a></td><td><code class="type">object</code></td><td>Codec, encoder, rate control and container for the result.</td></tr>
+          <tr id="p-encode.codec" class="nested d1"><td><a class="param-link" href="#p-encode.codec"><code>encode.codec</code></a></td><td><code class="type">&quot;h264&quot; | &quot;hevc&quot; | &quot;av1&quot; | &quot;vp9&quot; | &quot;prores&quot;</code></td><td></td></tr>
+          <tr id="p-encode.encoder" class="nested d1"><td><a class="param-link" href="#p-encode.encoder"><code>encode.encoder</code></a></td><td><code class="type">&quot;auto&quot; | &quot;cpu&quot; | &quot;nvenc&quot; | &quot;qsv&quot; | &quot;amf&quot;</code></td><td></td></tr>
+          <tr id="p-encode.crf" class="nested d1"><td><a class="param-link" href="#p-encode.crf"><code>encode.crf</code></a></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ 0, ≤ 63</span></td></tr>
+          <tr id="p-encode.bitrate" class="nested d1"><td><a class="param-link" href="#p-encode.bitrate"><code>encode.bitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.maxBytes" class="nested d1"><td><a class="param-link" href="#p-encode.maxBytes"><code>encode.maxBytes</code></a></td><td><code class="type">integer</code></td><td>Size target; sets the bitrate. <span class="bounds">≥ 100000, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-encode.container" class="nested d1"><td><a class="param-link" href="#p-encode.container"><code>encode.container</code></a></td><td><code class="type">&quot;mp4&quot; | &quot;mov&quot; | &quot;mkv&quot; | &quot;webm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioCodec" class="nested d1"><td><a class="param-link" href="#p-encode.audioCodec"><code>encode.audioCodec</code></a></td><td><code class="type">&quot;aac&quot; | &quot;opus&quot; | &quot;pcm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioBitrate" class="nested d1"><td><a class="param-link" href="#p-encode.audioBitrate"><code>encode.audioBitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.pixFmt" class="nested d1"><td><a class="param-link" href="#p-encode.pixFmt"><code>encode.pixFmt</code></a></td><td><code class="type">&quot;yuv420p&quot; | &quot;yuv422p&quot; | &quot;yuv444p&quot; | &quot;10bit&quot;</code></td><td></td></tr>
+          <tr id="p-fromSpec"><td><a class="param-link" href="#p-fromSpec"><code>fromSpec</code></a></td><td><code class="type">string</code></td><td>Re-render a .timeline.json; given fields replace its.</td></tr>
+          <tr id="p-dryRun"><td><a class="param-link" href="#p-dryRun"><code>dryRun</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
+          <tr id="p-overwrite"><td><a class="param-link" href="#p-overwrite"><code>overwrite</code></a></td><td><code class="type">boolean</code></td><td>Replace an existing output.</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section class="chapter">
+      <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
+      <pre class="copyable"><code>timeline {}</code></pre>
+      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+    </section>
+
+    <section class="chapter">
+      <div class="tc-mark"><span class="tc">00:10</span><span>WHAT COMES BACK</span></div>
+      <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
+      <div class="table-scroll">
+      <table class="params">
+        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <tbody>
+          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
+          <tr id="out-clips"><td><a class="param-link" href="#out-clips"><code>clips</code></a> <span class="req">always</span></td><td><code class="type">object[]</code></td></tr>
+          <tr id="out-clips.file" class="nested d1"><td><a class="param-link" href="#out-clips.file"><code>clips[].file</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-clips.start" class="nested d1"><td><a class="param-link" href="#out-clips.start"><code>clips[].start</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
+          <tr id="out-clips.length" class="nested d1"><td><a class="param-link" href="#out-clips.length"><code>clips[].length</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+      <nav class="pager" aria-label="More tools">
+        <span><a href="pipeline.html">&larr; pipeline</a></span>
+        <span><a href="export_preset.html">export_preset &rarr;</a></span>
+      </nav>
+
+    <footer>
+      <span>Built by <a href="https://github.com/TMHSDigital">TMHSDigital</a></span>
+      <span>License: <a href="https://github.com/TMHSDigital/screencast-mcp/blob/main/LICENSE">CC BY-NC-ND 4.0</a> &middot; free for non-commercial use</span>
+    </footer>
+  </main>
+
+  <script src="../site.js"></script>
+</body>
+</html>

@@ -38,6 +38,7 @@ export const TOOLSETS = {
   ],
   edit: [
     "pipeline",
+    "timeline",
     "trim",
     "clip",
     "concat",
@@ -143,10 +144,10 @@ export function serverInstructions(selection: ToolsetSelection): string {
   }
   if (on.has("edit")) {
     lines.push(
-      "Edit: prefer one pipeline call (its steps cover trim, crop, speed, cut_idle, redact, callout, zoom, audio, captions, " +
-        "overlays, fades, color and more, then export_preset or export_gif) over chaining single-edit tools; each tool call re-encodes. " +
-        "To polish a raw recording, start from pipeline recipe pr_demo, tutorial or social_reel (dryRun shows its steps). trim = one " +
-        "segment, clip = several files; export_gif for size-bounded GIF/WebP, compress for a smaller mp4.",
+      "Edit: prefer one pipeline call (steps: trim, crop, speed, cut_idle, redact, callout, zoom, audio, captions, " +
+        "overlays, fades, color and more, then an export) over chaining single-edit tools; each call re-encodes. " +
+        "To polish a recording, start from recipe pr_demo, tutorial or social_reel (dryRun shows its steps). Several clips " +
+        "with transitions, overlays and music: timeline. export_gif for size-bounded GIF/WebP, compress for a smaller mp4.",
     );
   }
   if (on.has("produce")) {
