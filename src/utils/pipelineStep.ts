@@ -15,6 +15,7 @@ import { backdropOptionsSchema } from "./backdrop.js";
 import { keystrokeOptionsSchema } from "./keystrokes.js";
 import { cursorOptionsSchema } from "./cursor.js";
 import { MAX_FREEZE_SEC } from "./effects.js";
+import { colorOptionsSchema } from "./color.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
@@ -93,6 +94,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     fadeOut: z.number().nonnegative().optional(),
     duck: z.boolean().optional(),
   }),
+  z.object({ op: z.literal("color"), ...colorOptionsSchema }),
   z.object({
     op: z.literal("fade"),
     in: z.number().nonnegative().optional(),

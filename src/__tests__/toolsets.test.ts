@@ -30,12 +30,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * step (#367) to about 107.2 KB, and alwaysOnTop with automatic window
  * backends on four capture tools to about 107.7 KB, and stop_recording's
  * preview (#414) to about 108.1 KB. The editing-parity ops (#417-#430)
- * grow it on purpose: fade, freeze and reverse (#420) to about 108.9 KB.
+ * grow it on purpose: fade, freeze and reverse (#420) to about 108.9 KB,
+ * color (#418) to about 109.7 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 109_000;
+const TOOLS_LIST_BUDGET_BYTES = 109_800;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

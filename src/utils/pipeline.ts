@@ -41,6 +41,7 @@ import { mapSpans, mapTime, retimeCues, type Span } from "./timeline.js";
 import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { fadeParts, freezeParts, reverseParts } from "./effects.js";
+import { colorParts } from "./color.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -480,6 +481,13 @@ export function planPipeline(
         cur = o;
         files.push({ path: c.commandsFile, content: commands });
         summary.push(`cursor ${moved.path.length} segment(s), ${moved.clicks.length} click(s)${s.spotlight ? ", spotlight" : ""}`);
+        break;
+      }
+      case "color": {
+        const { op: _op, ...co } = s;
+        const c = colorParts(co, tag);
+        chain(c.video);
+        summary.push(c.summary);
         break;
       }
       case "fade": {

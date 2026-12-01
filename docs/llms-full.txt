@@ -817,7 +817,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -940,6 +940,18 @@ Parameters:
 - `steps[music].fadeIn` (number; ≥ 0)
 - `steps[music].fadeOut` (number; ≥ 0)
 - `steps[music].duck` (boolean)
+- `steps[color].preset` ("vivid" | "warm" | "cool" | "bw" | "high_contrast_text")
+- `steps[color].exposure` (number; ≥ -1, ≤ 1)
+- `steps[color].contrast` (number; ≥ 0, ≤ 3)
+- `steps[color].saturation` (number; ≥ 0, ≤ 3)
+- `steps[color].gamma` (number; ≥ 0.1, ≤ 10)
+- `steps[color].temperature` (integer; ≥ 1000, ≤ 40000): Kelvin; 6500 neutral, lower warmer.
+- `steps[color].lut` (string): .cube or .3dl file.
+- `steps[color].lutStrength` (number; ≥ 0, ≤ 1)
+- `steps[color].auto` ("levels")
+- `steps[color].vignette` (number; ≥ 0, ≤ 1)
+- `steps[color].start` (number; ≥ 0)
+- `steps[color].end` (number; > 0)
 - `steps[fade].in` (number; ≥ 0)
 - `steps[fade].out` (number; ≥ 0)
 - `steps[fade].at` (number; ≥ 0)

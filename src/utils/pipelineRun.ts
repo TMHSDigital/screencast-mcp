@@ -37,6 +37,7 @@ import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js"
 import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
+import { checkLut } from "./color.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -156,6 +157,13 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
       if (s.transcribe) {
         if (!hasFilter("whisper")) throw new ScreencastError(`step ${i + 1}: transcribe needs FFmpeg 8 built with whisper.cpp (no whisper filter here).`);
         resolveWhisperModel(undefined);
+      }
+    } else if (s.op === "color" && s.lut) {
+      try {
+        checkLut(s.lut);
+      } catch (err) {
+        if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`);
+        throw err;
       }
     } else if (s.op === "music" && !existsSync(s.music)) {
       throw new ScreencastError(`step ${i + 1}: music file not found: ${s.music}`);

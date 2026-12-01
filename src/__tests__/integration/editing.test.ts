@@ -3,7 +3,7 @@
  * video and audio the same length, and does what it says to the pixels.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -90,5 +90,26 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     // 1.5 s into the output is 2.5 s into the source.
     expect(meanDiff(await frame(out, 1.5), await frame(src, 2.5))).toBeLessThan(6);
     expect(meanDiff(await frame(out, 4.5), await frame(src, 4.5))).toBeLessThan(6);
+  });
+  it("color grades with eq and a LUT, and only inside its window (#418)", async () => {
+    // A 2-point LUT that swaps red and blue.
+    const lut = p("swap.cube");
+    const rows: string[] = [];
+    for (let b = 0; b < 2; b++) for (let g = 0; g < 2; g++) for (let r = 0; r < 2; r++) rows.push(`${b} ${g} ${r}`);
+    writeFileSync(lut, `LUT_3D_SIZE 2\n${rows.join("\n")}\n`);
+    const red = p("red.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=160x120:r=30:d=3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", red]);
+    const out = p("color.mp4");
+    await call("pipeline", { input: red, output: out, steps: [{ op: "color", lut, start: 1.5 }] });
+    const before = await rgb(out, 0.5);
+    const after = await rgb(out, 2.5);
+    expect(before[0]!).toBeGreaterThan(150);
+    expect(before[2]!).toBeLessThan(80);
+    expect(after[2]!).toBeGreaterThan(150);
+    expect(after[0]!).toBeLessThan(80);
+    const bw = p("bw.mp4");
+    await call("pipeline", { input: red, output: bw, steps: [{ op: "color", preset: "bw" }] });
+    const g = await rgb(bw, 1);
+    expect(Math.abs(g[0]! - g[2]!)).toBeLessThan(12);
   });
 });
