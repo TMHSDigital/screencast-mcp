@@ -198,7 +198,11 @@
         redaction. <code>timeline</code> cuts several clips together with
         transitions, upper-track overlays and music; <code>encode</code> picks the
         codec, GPU encoder, and a size target; <code>preview</code> renders a quick
-        look first.</p>
+        look first. A <code>cut</code> step removes any stretch from the middle
+        (or press <kbd>X</kbd> on a selection in the review player); every render
+        saves an <code>.edit.json</code> that <code>retarget</code> applies to the
+        next take; and <code>trim</code>, <code>export_gif</code> and
+        <code>bug_report</code> clip between markers.</p>
         <p>Composable ffmpeg edits with validated inputs &mdash; a bad rectangle,
         an odd dimension, or a wrong duration is rejected with a message that says
         how to fix it, not an encoder stack trace. Tools that write a file refuse

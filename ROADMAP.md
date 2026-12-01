@@ -120,12 +120,18 @@ chroma key and webcam framing (#425); audio mixing and click-free cuts
 (#426); motion-tracked redaction (#427); codec, GPU and size-target export
 control (#428); titled thumbnails (#429); preview renders (#430).
 
+**Editing follow-ups** (0.58.0). A pipeline `cut` op and Cut selection in
+the review player (#375); `retarget` to apply a saved edit to a new take
+(#403); clipping by marker in `trim`, `export_gif` and `bug_report` (#402);
+cached window shims for faster `window:` targets (#393).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)
 
 ## Next
 
+- Editing follow-ups: webcam background blur (#431), vidstab stabilizing (#432), OCR-tracked redaction and callouts (#433), QR codes on end cards (#434), a webcam bubble that dodges clicks (#435)
 - Visual baseline assertions ("golden flows") for desktop-app regression tests in CI (#269)
 - Scheduled agent evals and a tool-selection scoreboard (#270)
 - Directory listings and install badges (#178)

@@ -136,7 +136,7 @@ Turn footage into something a model can read: frames, contact sheets, diffs, OCR
 
 ### Edit
 
-Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing `output` unless `overwrite: true`; default output paths are always unique.
+Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing `output` unless `overwrite: true`; default output paths are always unique. A pipeline `cut` step removes stretches from the middle (in the review player: set IN and OUT, press `X`); each render saves an `.edit.json` that `pipeline { fromEdit, input, retarget }` applies to a new take; `trim`, `export_gif` and `bug_report` can clip by marker.
 
 <details><summary><code>trim</code>, <code>concat</code>, <code>convert</code>, <code>export_gif</code>, <code>crop</code>, <code>scale</code>, <code>speed</code>, <code>compress</code>, <code>clip</code>, <code>cut_idle</code>, <code>cut_by_transcript</code>, <code>redact_region</code>, <code>pipeline</code>, <code>timeline</code> (14)</summary>
 

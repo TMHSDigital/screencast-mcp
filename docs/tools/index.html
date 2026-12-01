@@ -112,7 +112,7 @@
 
     <section class="chapter" id="edit">
       <div class="tc-mark"><span class="tc">00:15</span><span>EDIT</span></div>
-      <p>Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing <code>output</code> unless <code>overwrite: true</code>; default output paths are always unique.</p>
+      <p>Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing <code>output</code> unless <code>overwrite: true</code>; default output paths are always unique. A pipeline <code>cut</code> step removes stretches from the middle (in the review player: set IN and OUT, press <code>X</code>); each render saves an <code>.edit.json</code> that <code>pipeline { fromEdit, input, retarget }</code> applies to a new take; <code>trim</code>, <code>export_gif</code> and <code>bug_report</code> can clip by marker.</p>
       <table>
         <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
         <tbody>

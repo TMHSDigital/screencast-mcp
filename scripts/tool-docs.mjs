@@ -58,7 +58,7 @@ const TOOLSET_INFO = {
   },
   edit: {
     title: "Edit",
-    blurb: "Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing `output` unless `overwrite: true`; default output paths are always unique.",
+    blurb: "Cut, convert, compress, and redact. A tool that writes a file refuses to replace an existing `output` unless `overwrite: true`; default output paths are always unique. A pipeline `cut` step removes stretches from the middle (in the review player: set IN and OUT, press `X`); each render saves an `.edit.json` that `pipeline { fromEdit, input, retarget }` applies to a new take; `trim`, `export_gif` and `bug_report` can clip by marker.",
   },
   produce: {
     title: "Produce",

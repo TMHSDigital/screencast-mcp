@@ -27,7 +27,7 @@ One call does the rest:
 bug_report { "sessionId": "...", "title": "Save hangs", "actual": "Spinner never stops", "expected": "Saved banner within 1 s" }
 ```
 
-It trims to the last 30 s (`start`/`end`/`clipSec` to change), runs a whole-clip OCR secret scan and boxes out API keys, tokens, and `password:` values in every output, exports a GIF under 10 MB (`maxBytes`), writes a contact sheet, steps from the event log, OCR'd error text, environment details, and `report.md`. Pass `regions` to box anything else sensitive.
+It clips around the recording's marker when there is exactly one (`marker`, with `before`/`after` seconds, picks one of several), else the last 30 s (`start`/`end`/`clipSec` to change), runs a whole-clip OCR secret scan and boxes out API keys, tokens, and `password:` values in every output, exports a GIF under 10 MB (`maxBytes`), writes a contact sheet, steps from the event log, OCR'd error text, environment details, and `report.md`. Pass `regions` to box anything else sensitive.
 
 ## 4. Check before sharing
 
