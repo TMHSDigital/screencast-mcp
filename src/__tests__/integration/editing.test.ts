@@ -3,7 +3,7 @@
  * video and audio the same length, and does what it says to the pixels.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -282,6 +282,24 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await px(176, 116))[1]).toBeGreaterThan(200);
     expect((await px(230, 116))[2]).toBeGreaterThan(180);
     expect((await px(190, 160))[1]).toBeGreaterThan(150);
+  });
+
+  it("encode: a two-pass size target, and other codecs and containers (#428)", async () => {
+    const out = p("sized.mp4");
+    const r = await call("pipeline", { input: src, output: out, steps: [{ op: "scale", width: 320 }], encode: { maxBytes: 400_000 } });
+    expect(r.encode).toMatch(/libx264 \(\d+ kbps, two-pass\)/);
+    const size = statSync(out).size;
+    expect(size).toBeLessThanOrEqual(400_000 * 1.05);
+    expect(size).toBeGreaterThan(400_000 * 0.6);
+    const hevc = p("hevc.mkv");
+    const c = await call("convert", { input: src, encode: { codec: "hevc", container: "mkv", crf: 30 }, output: hevc });
+    expect(c.encode).toMatch(/^hevc via libx265/);
+    const codec = await runCapture(FFPROBE, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_name", "-of", "csv=p=0", hevc]);
+    expect(codec.stdout.trim()).toBe("hevc");
+    const webm = p("vp9.webm");
+    await call("convert", { input: src, encode: { codec: "vp9" }, output: webm });
+    const a = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", webm]);
+    expect(a.stdout.trim().split(/\s+/)).toEqual(["vp9", "opus"]);
   });
 
   it("text items and richer title cards render (#423)", async () => {

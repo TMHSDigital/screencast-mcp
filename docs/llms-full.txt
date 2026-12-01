@@ -585,21 +585,31 @@ Minimal call:
 
 **Convert Format** (since v0.2.0)
 
-Convert media to mp4, webm, or gif. For a size-bounded GIF/WebP prefer export_gif; for a smaller mp4, compress or export_preset.
+Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder). For a size-bounded GIF/WebP prefer export_gif.
 
 Parameters:
 
 - `input` (string; required): Path to the source media.
-- `format` ("mp4" | "gif" | "webm"; required): mp4 (H.264), webm (VP9), or gif (palette).
+- `format` ("mp4" | "gif" | "webm"): mp4 (H.264), webm (VP9), or gif (palette). Or give encode instead.
 - `fps` (number; > 0): gif only: fps (default 12).
 - `width` (number; > 0): gif only: width in px (default 720).
+- `encode` (object): Codec, encoder, rate control and container for the result.
+- `encode.codec` ("h264" | "hevc" | "av1" | "vp9" | "prores")
+- `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
+- `encode.crf` (integer; ≥ 0, ≤ 63)
+- `encode.bitrate` (string)
+- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.container` ("mp4" | "mov" | "mkv" | "webm")
+- `encode.audioCodec` ("aac" | "opus" | "pcm")
+- `encode.audioBitrate` (string)
+- `encode.pixFmt` ("yuv420p" | "yuv422p" | "yuv444p" | "10bit")
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
 Minimal call:
 
 ```json
-{"input":"recording.mp4","format":"mp4"}
+{"input":"recording.mp4"}
 ```
 
 ## export_gif
@@ -1060,6 +1070,16 @@ Parameters:
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 - `chapters` (boolean): Keep the input's markers as chapters, re-timed through trims and speed.
+- `encode` (object): Codec, encoder, rate control and container for the result.
+- `encode.codec` ("h264" | "hevc" | "av1" | "vp9" | "prores")
+- `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
+- `encode.crf` (integer; ≥ 0, ≤ 63)
+- `encode.bitrate` (string)
+- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.container` ("mp4" | "mov" | "mkv" | "webm")
+- `encode.audioCodec` ("aac" | "opus" | "pcm")
+- `encode.audioBitrate` (string)
+- `encode.pixFmt` ("yuv420p" | "yuv422p" | "yuv444p" | "10bit")
 
 Minimal call:
 

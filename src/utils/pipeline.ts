@@ -46,6 +46,7 @@ import { mixFilters, mixInParts } from "./mix.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { layerSteps, type LayerMedia } from "./layers.js";
 import { buildTextAss } from "./textScene.js";
+import { exportArgs, type ExportSpec, type ResolvedExport } from "./export.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
@@ -119,6 +120,9 @@ export interface PipelineOptions {
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
   titles?: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
+  /** Codec, rate control and container for the result (#428), with the
+   * encoder already chosen and, for two passes, the stats file. */
+  export?: { spec: ExportSpec; encoder: string; passlog?: string };
   /** Where each text step's .ass goes (#423). */
   texts?: Record<number, string>;
   /** Each overlay step's layer sizes (#422), probed from the files. */
@@ -149,6 +153,9 @@ export interface PipelinePlan {
   /** Files the command reads that the plan wrote the text of (cursor sendcmd
    * scripts): the caller writes them before running it. */
   files: Array<{ path: string; content: string }>;
+  /** The export settings that applied (#428); with twoPass, run
+   * firstPassArgs(args, output) first. */
+  export?: ResolvedExport;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -724,7 +731,12 @@ export function planPipeline(
   if (hasAudioOut) args.push("-map", audioGraph ? "[aout]" : audioIn === "[0:a]" ? "0:a" : audioIn);
   // Assigned inside the forEach above, which TypeScript does not track.
   const finalEncode = encode as string[] | null;
-  if (finalEncode) {
+  let exported: ResolvedExport | undefined;
+  if (opts.export) {
+    if (finalEncode || gif) throw new ScreencastError("encode does not combine with export_preset or export_gif, which set their own encoding.");
+    exported = exportArgs(opts.export.spec, opts.export.encoder, quality, dur === null ? null : r3(dur), hasAudioOut, opts.export.passlog);
+    args.push(...exported.video, ...(exported.twoPass ? ["-pass", "2"] : []), ...exported.audio, ...(exported.faststart ? ["-movflags", "+faststart"] : []));
+  } else if (finalEncode) {
     args.push(...finalEncode);
   } else {
     // An export_gif tail reads this file once, so give it more quality; a
@@ -734,5 +746,5 @@ export function planPipeline(
   }
   if (chaptersInput !== -1) args.push("-map_chapters", String(chaptersInput));
   args.push(output);
-  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files };
+  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, ...(exported && { export: exported }) };
 }

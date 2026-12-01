@@ -6,7 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
-import { runEditJob } from "../utils/jobs.js";
+import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
 import { MAX_PIPELINE_STEPS, type AudioMeasurements } from "../utils/pipeline.js";
 import { pipelineStepSchema } from "../utils/pipelineStep.js";
 import { exportAnimation } from "../utils/animExport.js";
@@ -15,6 +15,8 @@ import { sourceStamp, writeEditSpec } from "../utils/editSpec.js";
 import { packageVersion } from "../utils/packageRoot.js";
 import { addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
 import { overwriteField, editOutputField } from "../utils/editTool.js";
+import { exportSchema, firstPassArgs } from "../utils/export.js";
+import { runFfmpeg } from "../utils/ffmpeg.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Source video path."),
@@ -44,6 +46,7 @@ const inputSchema = {
     .boolean()
     .optional()
     .describe("Keep the input's markers as chapters, re-timed through trims and speed."),
+  encode: exportSchema.optional(),
 };
 
 export function register(server: McpServer): void {
@@ -68,6 +71,8 @@ export function register(server: McpServer): void {
         const idle = await scanIdle(ffmpeg, req, extra.signal);
         const steps = await resolveSecrets(req, dryRun, extra.signal);
         const work = mkdtempSync(join(tmpdir(), "screencast-pipeline-"));
+        // Two-pass stats stay in the temporary folder (#428).
+        if (req.encode) req.encode.passlog = join(work, "pass");
         try {
           const assets = await prepareAssets(steps, req, work, dryRun);
           // An export_gif tail renders to a temporary mp4 first; a dry run names it plainly.
@@ -89,11 +94,14 @@ export function register(server: McpServer): void {
             durationSec: plan.durationSec,
             ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
             ...(chapters.length > 0 && { chapters }),
+            ...(plan.export && { encode: plan.export.summary }),
           };
           const warnings = () => (req.warnings.length > 0 ? { warnings: req.warnings } : {});
           if (dryRun) return okResponse({ dryRun: true, ...result, ...warnings(), ffmpegArgs: plan.args });
 
           for (const f of plan.files) writeFileSync(f.path, f.content);
+          // A size target with two passes: the first only measures (#428).
+          if (plan.export?.twoPass) await runFfmpeg(firstPassArgs(plan.args, target), jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
           // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
           await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra });
           if (plan.gif) {
@@ -125,6 +133,7 @@ function saveSpec(req: PipelineRequest): { editSpecPath?: string } {
         ...(req.recipe && { recipe: req.recipe }),
         quality: req.quality,
         chapters: req.chapters,
+        ...(req.encode && { encode: req.encode.spec }),
       }),
     };
   } catch {

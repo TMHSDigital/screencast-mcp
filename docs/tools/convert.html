@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>convert — Screencast MCP</title>
-  <meta name="description" content="Convert media to mp4, webm, or gif.">
+  <meta name="description" content="Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder).">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/convert.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="convert — Screencast MCP">
-  <meta property="og:description" content="Convert media to mp4, webm, or gif.">
+  <meta property="og:description" content="Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder).">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/convert.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
       <h1>Convert Format</h1>
       <p class="tool-id"><code>convert</code></p>
-      <p class="lede">Convert media to mp4, webm, or gif. For a size-bounded GIF/WebP prefer export_gif; for a smaller mp4, compress or export_preset.</p>
+      <p class="lede">Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder). For a size-bounded GIF/WebP prefer export_gif.</p>
       <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.2.0</span></p>
     </section>
 
@@ -56,9 +56,19 @@
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
           <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Path to the source media.</td></tr>
-          <tr id="p-format"><td><a class="param-link" href="#p-format"><code>format</code></a> <span class="req">required</span></td><td><code class="type">&quot;mp4&quot; | &quot;gif&quot; | &quot;webm&quot;</code></td><td>mp4 (H.264), webm (VP9), or gif (palette).</td></tr>
+          <tr id="p-format"><td><a class="param-link" href="#p-format"><code>format</code></a></td><td><code class="type">&quot;mp4&quot; | &quot;gif&quot; | &quot;webm&quot;</code></td><td>mp4 (H.264), webm (VP9), or gif (palette). Or give encode instead.</td></tr>
           <tr id="p-fps"><td><a class="param-link" href="#p-fps"><code>fps</code></a></td><td><code class="type">number</code></td><td>gif only: fps (default 12). <span class="bounds">&gt; 0</span></td></tr>
           <tr id="p-width"><td><a class="param-link" href="#p-width"><code>width</code></a></td><td><code class="type">number</code></td><td>gif only: width in px (default 720). <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-encode"><td><a class="param-link" href="#p-encode"><code>encode</code></a></td><td><code class="type">object</code></td><td>Codec, encoder, rate control and container for the result.</td></tr>
+          <tr id="p-encode.codec" class="nested d1"><td><a class="param-link" href="#p-encode.codec"><code>encode.codec</code></a></td><td><code class="type">&quot;h264&quot; | &quot;hevc&quot; | &quot;av1&quot; | &quot;vp9&quot; | &quot;prores&quot;</code></td><td></td></tr>
+          <tr id="p-encode.encoder" class="nested d1"><td><a class="param-link" href="#p-encode.encoder"><code>encode.encoder</code></a></td><td><code class="type">&quot;auto&quot; | &quot;cpu&quot; | &quot;nvenc&quot; | &quot;qsv&quot; | &quot;amf&quot;</code></td><td></td></tr>
+          <tr id="p-encode.crf" class="nested d1"><td><a class="param-link" href="#p-encode.crf"><code>encode.crf</code></a></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ 0, ≤ 63</span></td></tr>
+          <tr id="p-encode.bitrate" class="nested d1"><td><a class="param-link" href="#p-encode.bitrate"><code>encode.bitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.maxBytes" class="nested d1"><td><a class="param-link" href="#p-encode.maxBytes"><code>encode.maxBytes</code></a></td><td><code class="type">integer</code></td><td>Size target; sets the bitrate. <span class="bounds">≥ 100000, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-encode.container" class="nested d1"><td><a class="param-link" href="#p-encode.container"><code>encode.container</code></a></td><td><code class="type">&quot;mp4&quot; | &quot;mov&quot; | &quot;mkv&quot; | &quot;webm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioCodec" class="nested d1"><td><a class="param-link" href="#p-encode.audioCodec"><code>encode.audioCodec</code></a></td><td><code class="type">&quot;aac&quot; | &quot;opus&quot; | &quot;pcm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioBitrate" class="nested d1"><td><a class="param-link" href="#p-encode.audioBitrate"><code>encode.audioBitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.pixFmt" class="nested d1"><td><a class="param-link" href="#p-encode.pixFmt"><code>encode.pixFmt</code></a></td><td><code class="type">&quot;yuv420p&quot; | &quot;yuv422p&quot; | &quot;yuv444p&quot; | &quot;10bit&quot;</code></td><td></td></tr>
           <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
           <tr id="p-overwrite"><td><a class="param-link" href="#p-overwrite"><code>overwrite</code></a></td><td><code class="type">boolean</code></td><td>Replace an existing output.</td></tr>
         </tbody>
@@ -68,7 +78,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>convert { &quot;input&quot;: &quot;recording.mp4&quot;, &quot;format&quot;: &quot;mp4&quot; }</code></pre>
+      <pre class="copyable"><code>convert { &quot;input&quot;: &quot;recording.mp4&quot; }</code></pre>
       <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
     </section>
 

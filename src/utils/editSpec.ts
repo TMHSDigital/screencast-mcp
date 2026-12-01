@@ -6,6 +6,7 @@
  * same-op steps, so a tweak never re-encodes an already encoded result, and
  * anyone can see which trims and redactions a clip went through.
  */
+import type { ExportSpec } from "./export.js";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import type { PipelineStepInput } from "./pipelineStep.js";
@@ -25,6 +26,8 @@ export interface EditSpec {
   recipe?: string;
   quality?: "draft" | "standard" | "high";
   chapters?: boolean;
+  /** Codec, rate control and container (#428). */
+  encode?: ExportSpec;
 }
 
 /** Where an output's spec lives. Pure. */

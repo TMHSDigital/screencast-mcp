@@ -292,6 +292,16 @@
           <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
           <tr id="p-overwrite"><td><a class="param-link" href="#p-overwrite"><code>overwrite</code></a></td><td><code class="type">boolean</code></td><td>Replace an existing output.</td></tr>
           <tr id="p-chapters"><td><a class="param-link" href="#p-chapters"><code>chapters</code></a></td><td><code class="type">boolean</code></td><td>Keep the input's markers as chapters, re-timed through trims and speed.</td></tr>
+          <tr id="p-encode"><td><a class="param-link" href="#p-encode"><code>encode</code></a></td><td><code class="type">object</code></td><td>Codec, encoder, rate control and container for the result.</td></tr>
+          <tr id="p-encode.codec" class="nested d1"><td><a class="param-link" href="#p-encode.codec"><code>encode.codec</code></a></td><td><code class="type">&quot;h264&quot; | &quot;hevc&quot; | &quot;av1&quot; | &quot;vp9&quot; | &quot;prores&quot;</code></td><td></td></tr>
+          <tr id="p-encode.encoder" class="nested d1"><td><a class="param-link" href="#p-encode.encoder"><code>encode.encoder</code></a></td><td><code class="type">&quot;auto&quot; | &quot;cpu&quot; | &quot;nvenc&quot; | &quot;qsv&quot; | &quot;amf&quot;</code></td><td></td></tr>
+          <tr id="p-encode.crf" class="nested d1"><td><a class="param-link" href="#p-encode.crf"><code>encode.crf</code></a></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ 0, ≤ 63</span></td></tr>
+          <tr id="p-encode.bitrate" class="nested d1"><td><a class="param-link" href="#p-encode.bitrate"><code>encode.bitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.maxBytes" class="nested d1"><td><a class="param-link" href="#p-encode.maxBytes"><code>encode.maxBytes</code></a></td><td><code class="type">integer</code></td><td>Size target; sets the bitrate. <span class="bounds">≥ 100000, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-encode.container" class="nested d1"><td><a class="param-link" href="#p-encode.container"><code>encode.container</code></a></td><td><code class="type">&quot;mp4&quot; | &quot;mov&quot; | &quot;mkv&quot; | &quot;webm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioCodec" class="nested d1"><td><a class="param-link" href="#p-encode.audioCodec"><code>encode.audioCodec</code></a></td><td><code class="type">&quot;aac&quot; | &quot;opus&quot; | &quot;pcm&quot;</code></td><td></td></tr>
+          <tr id="p-encode.audioBitrate" class="nested d1"><td><a class="param-link" href="#p-encode.audioBitrate"><code>encode.audioBitrate</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-encode.pixFmt" class="nested d1"><td><a class="param-link" href="#p-encode.pixFmt"><code>encode.pixFmt</code></a></td><td><code class="type">&quot;yuv420p&quot; | &quot;yuv422p&quot; | &quot;yuv444p&quot; | &quot;10bit&quot;</code></td><td></td></tr>
         </tbody>
       </table>
       </div>

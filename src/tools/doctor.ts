@@ -23,6 +23,7 @@ import { parseToolsets, SELECTABLE_TOOLSETS } from "../utils/toolsets.js";
 import { formatBytes, freeBytes, LOW_FREE_BYTES, storageUsage } from "../utils/storage.js";
 import { ttsStatus } from "../utils/narrate.js";
 import { probeHwEncoders } from "../utils/gpu.js";
+import { exportEncoderList } from "../utils/export.js";
 
 const serverVersion = packageVersion();
 
@@ -166,6 +167,8 @@ export function register(server: McpServer): void {
           devices,
           wgc: { available: filters.gfxcapture === true },
           ...(gpu ? { gpu } : {}),
+          // Encoders per codec for edits' encode option (#428); built in, not trial-run.
+          ...(tools ? { exportEncoders: exportEncoderList() } : {}),
           ocr,
           // Installed Windows voices for narrate (#175).
           tts,

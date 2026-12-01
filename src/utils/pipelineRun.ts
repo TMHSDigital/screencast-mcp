@@ -40,6 +40,7 @@ import { writeRetimedSidecars } from "./sidecarRetime.js";
 import { checkLut } from "./color.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { isStillPath, type LayerMedia } from "./layers.js";
+import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./export.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -51,6 +52,7 @@ export interface PipelineArgs {
   output?: string;
   overwrite?: boolean;
   chapters?: boolean;
+  encode?: ExportSpec;
 }
 
 /** What a call asks for, once args, a recipe and an edit spec are merged. */
@@ -72,6 +74,8 @@ export interface PipelineRequest {
   gif: boolean;
   timeoutMs: number;
   warnings: string[];
+  /** Codec and rate control for the result (#428), and the encoder picked for it. */
+  encode?: { spec: ExportSpec; encoder: string; passlog?: string };
 }
 
 /** Why a recipe cannot transcribe captions here, or null when it can. */
@@ -121,7 +125,16 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   if (steps.length > MAX_PIPELINE_STEPS) throw new ScreencastError(`At most ${MAX_PIPELINE_STEPS} steps.`);
   if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${input}.`);
   const gif = last.op === "export_gif";
-  const output = editOutput(args.output, "pipeline", gif ? `.${last.format ?? "gif"}` : ".mp4", { overwrite: args.overwrite, anyContainer: gif });
+  const encodeSpec = args.encode ?? spec?.encode;
+  if (encodeSpec && (gif || last.op === "export_preset")) throw new ScreencastError("encode does not combine with export_preset or export_gif, which set their own encoding.");
+  const ext = gif ? `.${last.format ?? "gif"}` : encodeSpec ? `.${encodeSpec.container ?? defaultContainer(encodeSpec.codec ?? "h264")}` : ".mp4";
+  const output = editOutput(args.output, "pipeline", ext, { overwrite: args.overwrite, anyContainer: gif || !!encodeSpec });
+  let encode: PipelineRequest["encode"];
+  if (encodeSpec) {
+    const pick = resolveExportEncoder(encodeSpec);
+    if (pick.note) warnings.push(pick.note);
+    encode = { spec: encodeSpec, encoder: pick.encoder };
+  }
   // A transcript made for captions goes next to an mp4 result; like the
   // output, an existing file there is only replaced with overwrite (#256).
   const srtPath = output.replace(/\.[^./\\]+$/, "") + ".srt";
@@ -143,6 +156,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     gif,
     timeoutMs: jobTimeoutMs(info.durationSec),
     warnings,
+    ...(encode && { encode }),
   };
 }
 
@@ -409,6 +423,7 @@ export function makePlanner(
       titles: assets.titles,
       layers: assets.layers,
       texts: assets.texts,
+      ...(req.encode && { export: req.encode }),
       idle: measured.idle,
       clicks: measured.clicks,
       audio: measured.audio,

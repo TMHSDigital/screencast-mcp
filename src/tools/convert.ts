@@ -1,19 +1,25 @@
 import { z } from "zod";
+import { join } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg } from "../utils/ffmpeg.js";
-import { runEditJob, probeDuration } from "../utils/jobs.js";
+import { requireFfmpeg, probeMedia, runFfmpeg } from "../utils/ffmpeg.js";
+import { runEditJob, probeDuration, jobTimeoutMs } from "../utils/jobs.js";
 import { buildConvertArgs, type ConvertFormat } from "../utils/media.js";
+import { defaultContainer, exportArgs, exportSchema, firstPassArgs, resolveExportEncoder } from "../utils/export.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the source media."),
   format: z
     .enum(["mp4", "gif", "webm"])
-    .describe("mp4 (H.264), webm (VP9), or gif (palette)."),
+    .optional()
+    .describe("mp4 (H.264), webm (VP9), or gif (palette). Or give encode instead."),
   fps: z.number().positive().optional().describe("gif only: fps (default 12)."),
   width: z.number().positive().optional().describe("gif only: width in px (default 720)."),
+  encode: exportSchema.optional(),
   output: editOutputField,
   overwrite: overwriteField,
 };
@@ -24,16 +30,36 @@ export function register(server: McpServer): void {
     {
       title: "Convert Format",
       description:
-        "Convert media to mp4, webm, or gif. For a size-bounded GIF/WebP prefer export_gif; for a " +
-        "smaller mp4, compress or export_preset.",
+        "Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder). " +
+        "For a size-bounded GIF/WebP prefer export_gif.",
       inputSchema,
       outputSchema: OUTPUT_PATH,
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      let work: string | null = null;
       try {
         requireFfmpeg();
         requireInput(args.input);
+        if (!args.format === !args.encode) throw new ScreencastError("Give format or encode.");
+        if (args.encode) {
+          // Codec, rate control and container (#428).
+          const spec = args.encode;
+          const info = await probeMedia(args.input);
+          const pick = resolveExportEncoder(spec);
+          const container = spec.container ?? defaultContainer(spec.codec ?? "h264");
+          const output = editOutput(args.output, "convert", `.${container}`, { overwrite: args.overwrite, anyContainer: true });
+          work = mkdtempSync(join(tmpdir(), "screencast-convert-"));
+          const ex = exportArgs(spec, pick.encoder, "standard", info.durationSec, info.audioCodec !== null, join(work, "pass"));
+          const ffArgs = [
+            "-y", "-i", args.input, "-map", "0:v:0", ...(info.audioCodec !== null ? ["-map", "0:a:0"] : []),
+            ...ex.video, ...(ex.twoPass ? ["-pass", "2"] : []), ...ex.audio, ...(ex.faststart ? ["-movflags", "+faststart"] : []),
+            output,
+          ];
+          if (ex.twoPass) await runFfmpeg(firstPassArgs(ffArgs, output), jobTimeoutMs(info.durationSec), { signal: extra.signal });
+          await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
+          return okResponse({ outputPath: output, encode: ex.summary, ...(pick.note && { warnings: [pick.note] }) });
+        }
         const format = args.format as ConvertFormat;
         const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
         const ffArgs = buildConvertArgs(args.input, output, format, {
@@ -44,6 +70,8 @@ export function register(server: McpServer): void {
         return okResponse({ outputPath: output, format });
       } catch (error) {
         return errorResponse(error);
+      } finally {
+        if (work) rmSync(work, { recursive: true, force: true });
       }
     },
   );
