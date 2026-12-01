@@ -34,7 +34,7 @@ import type { AnimExportOptions } from "./animExport.js";
 import type { TimeOp } from "./chapters.js";
 import { backdropSteps } from "./backdrop.js";
 import { groupBadges, keystrokeSteps, retimeBadges, type Badge, type KeystrokeAssets } from "./keystrokes.js";
-import { checkSpeedRanges, cutFilters, cutsFor, rangesSavedSec, speedRangeFilters, DEFAULT_IDLE_FACTOR, DEFAULT_KEEP_SEC, DEFAULT_MIN_IDLE_SEC } from "./idle.js";
+import { checkSpeedRanges, cutFilters, cutsFor, mergeIntervals, rangesSavedSec, speedRangeFilters, DEFAULT_IDLE_FACTOR, DEFAULT_KEEP_SEC, DEFAULT_MIN_IDLE_SEC } from "./idle.js";
 import { denoiseFilter, loudnessTarget, loudnormFilter, type LoudnessMeasurement } from "./audio.js";
 import { subtitlesFilter, type Cue } from "./captions.js";
 import { mapSpans, mapTime, retimeCues, type Span } from "./timeline.js";
@@ -402,6 +402,24 @@ export function planPipeline(
         chain(zoomFilter(keyframesToViews(kfs, W, H), { width: W, height: H, fps }, transition));
         geo = null;
         summary.push(`zoom ${kfs.length} keyframe(s)${from}`);
+        break;
+      }
+      case "cut": {
+        for (const r of s.ranges) {
+          if (r.end <= r.start) throw new ScreencastError(`step ${at}: a cut range ends (${r.end}) before it starts (${r.start}).`);
+        }
+        const cuts = mergeIntervals(s.ranges, dur);
+        if (cuts.length === 0) throw new ScreencastError(`step ${at}: every cut range is past the end of the video (${dur}s).`);
+        const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
+        if (dur !== null && removed >= dur - 0.05) throw new ScreencastError(`step ${at}: the cuts remove the whole video.`);
+        const f = cutFilters(cuts);
+        for (const c of cuts) mark(c.end, `step ${at} cut join`);
+        chain(f.video);
+        audio.push(f.audio);
+        audioReencode = true;
+        if (dur !== null) dur -= removed;
+        timeOps.push({ op: "cut", spans: cuts });
+        summary.push(`cut ${cuts.length} range(s), ${r3(removed)}s removed`);
         break;
       }
       case "cut_idle": {

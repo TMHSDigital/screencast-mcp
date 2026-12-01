@@ -415,6 +415,60 @@ describe("the player page's script in jsdom (#243)", () => {
     expect($("play").textContent).toBe("Play");
   });
 
+  describe("cut selection (#375)", () => {
+    afterAll(() => {
+      // Undo every cut and restore the 2-9 s trim the export test expects.
+      while ($("cutList").querySelector("button")) ($("cutList").querySelector("button") as HTMLButtonElement).click();
+      key("hIn", "Home");
+      key("hIn", "ArrowRight");
+      key("hIn", "ArrowRight");
+      key("hOut", "End");
+      key("hOut", "ArrowLeft");
+    });
+    it("refuses to cut without a selection, then cuts IN-OUT and resets the selection", () => {
+      key("hIn", "Home");
+      key("hOut", "End");
+      key("play", "x");
+      expect($("status").textContent).toMatch(/Set IN and OUT/);
+      expect($("cutList").children).toHaveLength(0);
+      key("hIn", "ArrowRight"); // IN 1 s
+      key("hOut", "Home"); // OUT = end of frame 1 = 2 s
+      key("play", "X");
+      expect($("cutList").textContent).toContain("cut 1.0-2.0s");
+      expect($("cutShades").children).toHaveLength(1);
+      expect($("inT").textContent).toBe("0.0s");
+      expect($("lenT").textContent).toBe("9.0s kept");
+      expect(($("apply") as HTMLButtonElement).disabled).toBe(false);
+    });
+    it("merges overlapping cuts and undoes one from the list with Delete", () => {
+      key("hIn", "ArrowRight");
+      key("hIn", "ArrowRight"); // IN 2 s, touching the first cut
+      key("hOut", "Home");
+      key("hOut", "ArrowRight"); // OUT 4 s
+      $("cut").click();
+      expect($("cutList").children).toHaveLength(1);
+      expect($("cutList").textContent).toContain("cut 1.0-4.0s");
+      ($("cutList").querySelector("button") as HTMLButtonElement).focus();
+      key("cutList", "Delete");
+      expect($("cutList").children).toHaveLength(0);
+      expect($("cutShades").children).toHaveLength(0);
+    });
+    it("exports cuts after the redaction and before the trim", async () => {
+      key("hIn", "Home");
+      key("hIn", "ArrowRight"); // IN 1
+      key("hOut", "Home"); // OUT 2
+      $("cut").click();
+      key("hIn", "ArrowRight");
+      key("hIn", "ArrowRight");
+      key("hOut", "End");
+      key("hOut", "ArrowLeft"); // trim 2-9
+      $("apply").click();
+      await vi.waitFor(() => expect($("status").textContent).toBe("Saved C:/out/clip-reviewed.mp4"));
+      expect((calls.at(-1)!.arguments.steps as Array<{ op: string }>).map((s) => s.op)).toEqual(["redact", "cut", "trim"]);
+      expect((calls.at(-1)!.arguments.steps as Array<Record<string, unknown>>)[1]).toEqual({ op: "cut", ranges: [{ start: 1, end: 2 }] });
+    });
+  });
+
   it("exports the boxes and the trim as one pipeline call", async () => {
     $("apply").click();
     await vi.waitFor(() => expect($("status").textContent).toBe("Saved C:/out/clip-reviewed.mp4"));

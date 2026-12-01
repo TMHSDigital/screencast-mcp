@@ -8,7 +8,7 @@ import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js
 import { PLATFORMS, ASPECTS, REFRAME_FITS } from "./produce.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
-import { idleOptionFields, speedRangeSchema, MAX_RANGE_FACTOR } from "./idle.js";
+import { idleOptionFields, speedRangeSchema, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
 import { DENOISE_STRENGTHS, loudnessTargetSchema } from "./audio.js";
 import { BURN_STYLE_NAMES } from "./captions.js";
 import { wordCaptionFields } from "./wordCaptions.js";
@@ -64,6 +64,14 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     maxZoom: z.number().min(1).max(MAX_ZOOM).optional(),
     holdSec: z.number().positive().max(30).optional(),
     transitionSec: z.number().positive().max(5).optional(),
+  }),
+  z.object({
+    op: z.literal("cut"),
+    ranges: z
+      .array(z.object({ start: z.number().nonnegative(), end: z.number().positive() }))
+      .min(1)
+      .max(MAX_CUTS)
+      .describe("Seconds to remove; overlaps merge."),
   }),
   z.object({
     op: z.literal("cut_idle"),

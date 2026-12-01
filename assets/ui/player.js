@@ -58,7 +58,7 @@
   // --- state ---------------------------------------------------------------
   // Frames sit at their real times (#232): an even grid plus scene changes,
   // so frame i shows [times[i], end(i)) and the timeline maps by time.
-  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], drawing: false, playing: null, result: null };
+  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], drawing: false, playing: null, result: null };
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
   const end = (i) => (i + 1 < S.times.length ? S.times[i + 1] : S.duration);
   const pct = (t) => (S.duration > 0 ? Math.max(0, Math.min(100, (t / S.duration) * 100)) : 0);
@@ -86,6 +86,7 @@
     stop();
     S.input = input;
     S.boxes = [];
+    S.cuts = [];
     $("bs").value = $("be").value = "";
     $("file").textContent = input.split(/[\\/]/).pop();
     $("file").title = input;
@@ -144,7 +145,7 @@
     $("markList").hidden = marks.length === 0;
     const every = meta.intervalSec ?? S.duration / S.frames.length;
     $("sampling").textContent = `1 frame / ${every.toFixed(1)}s` + (S.scene.size ? `, +${S.scene.size} at scene changes` : "");
-    ["play", "draw"].forEach((id) => ($(id).disabled = false));
+    ["play", "draw", "cut"].forEach((id) => ($(id).disabled = false));
     $("boxFields").disabled = false;
     for (const id of ["seek", "hIn", "hOut"]) $(id).removeAttribute("aria-disabled");
     show(0);
@@ -177,11 +178,13 @@
     $("shadeOut").style.cssText = `left:${b}%;right:0`;
     $("inT").textContent = `${tin.toFixed(1)}s`;
     $("outT").textContent = `${tout.toFixed(1)}s`;
-    $("lenT").textContent = `${(tout - tin).toFixed(1)}s kept`;
+    const cutInside = S.cuts.reduce((n, c) => n + Math.max(0, Math.min(c.end, tout) - Math.max(c.start, tin)), 0);
+    $("lenT").textContent = `${(tout - tin - cutInside).toFixed(1)}s kept`;
     setSlider($("hIn"), tin, `Trim start ${fmt(tin)}`);
     setSlider($("hOut"), tout, `Trim end ${fmt(tout)}`);
     renderBoxes();
-    $("apply").disabled = !S.input || (!trimmed() && S.boxes.length === 0);
+    renderCuts();
+    $("apply").disabled = !S.input || (!trimmed() && S.boxes.length === 0 && S.cuts.length === 0);
   }
   const trimmed = () => S.inI > 0 || S.outI < S.frames.length - 1;
 
@@ -403,6 +406,61 @@
   img.addEventListener("load", placeBoxes);
   new ResizeObserver(placeBoxes).observe(stage);
 
+  // --- cut ranges (#375): stretches removed from the middle -------------
+  const r3 = (t) => Math.round(t * 1000) / 1000;
+  /** Sorted, with overlapping or touching ranges merged. Pure. */
+  function mergeCuts(cuts) {
+    const out = [];
+    for (const c of [...cuts].sort((a, b) => a.start - b.start)) {
+      const last = out[out.length - 1];
+      if (last && c.start <= last.end) last.end = Math.max(last.end, c.end);
+      else out.push({ ...c });
+    }
+    return out;
+  }
+  /** Cut the IN-OUT selection, then reset IN and OUT to the whole video. */
+  function cutSelection() {
+    if (!S.frames.length) return;
+    if (!trimmed()) {
+      status("Set IN and OUT around the part to cut first.", "err");
+      return;
+    }
+    const range = { start: r3(S.times[S.inI] || 0), end: r3(Math.min(end(S.outI), S.duration)) };
+    S.cuts = mergeCuts([...S.cuts, range]);
+    S.inI = 0;
+    S.outI = S.frames.length - 1;
+    render();
+    status(`Cut ${range.start}-${range.end}s.`);
+  }
+  $("cut").addEventListener("click", cutSelection);
+  function renderCuts() {
+    const shades = $("cutShades");
+    shades.replaceChildren();
+    const list = $("cutList");
+    list.replaceChildren();
+    S.cuts.forEach((c, n) => {
+      const sh = document.createElement("div");
+      sh.className = "cut-shade";
+      sh.style.cssText = `left:${pct(c.start)}%;width:${pct(c.end) - pct(c.start)}%`;
+      shades.appendChild(sh);
+      const li = document.createElement("li");
+      li.textContent = `cut ${c.start.toFixed(1)}-${c.end.toFixed(1)}s`;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.textContent = "\u2715";
+      rm.setAttribute("aria-label", `Undo cut ${n + 1}`);
+      rm.addEventListener("click", () => {
+        S.cuts.splice(n, 1);
+        render();
+        status(`Undid cut ${n + 1}.`);
+        const next = list.querySelectorAll("button")[Math.min(n, S.cuts.length - 1)];
+        (next || $("cut")).focus();
+      });
+      li.appendChild(rm);
+      list.appendChild(li);
+    });
+  }
+
   // --- player-wide shortcuts (#380) ---------------------------------------
   /** The player action a key triggers. A pure map, null for other keys; the
    * slider keys (arrows, Page Up/Down, Home/End) stay on the sliders, whose
@@ -415,6 +473,7 @@
       case "i": case "I": return "set-in";
       case "o": case "O": return "set-out";
       case "d": case "D": return "toggle-draw";
+      case "x": case "X": return "cut-selection";
       case "Delete": case "Backspace": return "delete-box";
       case "Escape": return "cancel";
       case "?": return "help";
@@ -480,13 +539,18 @@
         S.outI = Math.max(S.i, S.inI);
         render();
         return;
+      case "cut-selection":
+        if (!S.frames.length) return;
+        e.preventDefault();
+        cutSelection();
+        return;
       case "toggle-draw":
         e.preventDefault();
         $("draw").click();
         return;
       case "delete-box": {
         const focused = document.activeElement;
-        if (focused instanceof HTMLButtonElement && focused.closest("#boxList")) {
+        if (focused instanceof HTMLButtonElement && focused.closest("#boxList, #cutList")) {
           e.preventDefault();
           focused.click();
         }
@@ -508,6 +572,8 @@
     // Redact first, so a box covers every frame of the kept range. That also
     // keeps a box's start/end in the original video's time, not the trimmed copy's.
     if (S.boxes.length) steps.push({ op: "redact", regions: S.boxes.map((b) => ({ ...b })) });
+    // Cuts are in the original video's time too, so they go before the trim.
+    if (S.cuts.length) steps.push({ op: "cut", ranges: S.cuts.map((c) => ({ ...c })) });
     const tin = Math.round((S.times[S.inI] || 0) * 1000) / 1000, tout = Math.round(end(S.outI) * 1000) / 1000;
     if (trimmed()) steps.push({ op: "trim", start: tin, end: Math.min(tout, S.duration) });
     $("apply").disabled = true;
@@ -517,7 +583,7 @@
       S.result = out.outputPath;
       status(`Saved ${S.result}`, "ok");
       $("openResult").hidden = false;
-      const what = [steps.some((s) => s.op === "trim") ? `trimmed to ${tin}-${tout}s` : "", S.boxes.length ? `${S.boxes.length} region(s) redacted` : ""].filter(Boolean).join(", ");
+      const what = [steps.some((s) => s.op === "trim") ? `trimmed to ${tin}-${tout}s` : "", S.cuts.length ? `${S.cuts.length} range(s) cut` : "", S.boxes.length ? `${S.boxes.length} region(s) redacted` : ""].filter(Boolean).join(", ");
       // Tell the agent what the person did; the host includes it on the next turn.
       request("ui/update-model-context", {
         content: [{ type: "text", text: `In the review player the user exported ${S.input}, ${what}, to ${S.result}.` }],

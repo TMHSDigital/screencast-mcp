@@ -82,10 +82,11 @@
   .handle::after { content: ""; position: absolute; inset: 40% 5px; border-left: 2px solid #111; border-right: 2px solid #111; }
   .times { font: 12px var(--mono); color: var(--dim); gap: 1.2rem; }
   .times b { color: var(--amber); font-weight: 500; }
-  #boxList { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
-  #boxList li { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .2rem .15rem .55rem; display: flex; gap: .4rem; align-items: center; }
-  #boxList button { border: 0; background: none; color: var(--dim); cursor: pointer; padding: 0 .3rem; }
-  #boxList button:hover { color: var(--rec); }
+  .cut-shade { position: absolute; top: 0; bottom: 0; pointer-events: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--rec) 45%, transparent) 0 6px, color-mix(in srgb, var(--bg) 75%, transparent) 6px 12px); border-left: 1px solid var(--rec); border-right: 1px solid var(--rec); }
+  #cutList, #boxList { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  #cutList li, #boxList li { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .2rem .15rem .55rem; display: flex; gap: .4rem; align-items: center; }
+  #cutList button, #boxList button { border: 0; background: none; color: var(--dim); cursor: pointer; padding: 0 .3rem; }
+  #cutList button:hover, #boxList button:hover { color: var(--rec); }
   #boxFields { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font: 12px var(--mono); color: var(--dim); }
   #boxFields legend { float: left; padding: 0; margin-right: .2rem; }
   #boxFields label { display: flex; align-items: center; gap: .3rem; }
@@ -119,11 +120,13 @@
   <div class="controls">
     <button class="btn" id="play" type="button" disabled>Play</button>
     <button class="btn" id="draw" type="button" aria-pressed="false" disabled>Draw redaction box</button>
-    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Draw or type boxes over anything secret. Press ? for keyboard shortcuts.</span>
+    <button class="btn" id="cut" type="button" disabled>Cut selection</button>
+    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Set IN and OUT around a mistake and press Cut selection (X) to remove it. Draw or type boxes over anything secret. Press ? for keyboard shortcuts.</span>
   </div>
   <div class="timeline" id="timeline" role="group" aria-label="Timeline">
     <div id="strip"></div>
     <div class="shade" id="shadeIn"></div><div class="shade" id="shadeOut"></div>
+    <div id="cutShades"></div>
     <div id="ticks"></div>
     <div id="marks"></div>
     <div id="head"></div>
@@ -137,6 +140,7 @@
   </div>
   <div class="row times"><span>IN <b id="inT">0.0s</b></span><span>OUT <b id="outT">0.0s</b></span><span id="lenT"></span><span id="sampling"></span></div>
   <ul id="markList" aria-label="Markers" hidden></ul>
+  <ul id="cutList" aria-label="Cut ranges"></ul>
   <ul id="boxList" aria-label="Redaction boxes"></ul>
   <form id="boxForm" novalidate>
     <fieldset id="boxFields" disabled>
@@ -157,7 +161,7 @@
     </fieldset>
   </form>
   <div class="row">
-    <button class="btn primary" id="apply" type="button" disabled>Export trimmed + redacted copy</button>
+    <button class="btn primary" id="apply" type="button" disabled>Export edited copy</button>
     <button class="btn" id="openResult" type="button" hidden>Review the result</button>
     <span id="status" role="status"></span>
   </div>
@@ -166,8 +170,9 @@
       <li><kbd>Space</kbd> or <kbd>K</kbd>: play / pause</li>
       <li><kbd>J</kbd> / <kbd>L</kbd> or <kbd>,</kbd> / <kbd>.</kbd>: step one frame back / forward</li>
       <li><kbd>I</kbd> / <kbd>O</kbd>: set IN / OUT at the playhead</li>
+      <li><kbd>X</kbd>: cut the IN-OUT selection out of the video</li>
       <li><kbd>D</kbd>: toggle draw mode</li>
-      <li><kbd>Delete</kbd>: remove the focused box</li>
+      <li><kbd>Delete</kbd>: remove the focused box or cut</li>
       <li><kbd>Esc</kbd>: cancel a draft box or close this list</li>
     </ul>
     <button class="btn" id="shortcutsClose" type="button">Close</button>

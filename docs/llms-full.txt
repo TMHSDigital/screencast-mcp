@@ -841,7 +841,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -918,6 +918,9 @@ Parameters:
 - `steps[zoom].maxZoom` (number; ≥ 1, ≤ 6)
 - `steps[zoom].holdSec` (number; > 0, ≤ 30)
 - `steps[zoom].transitionSec` (number; > 0, ≤ 5)
+- `steps[cut].ranges` (object[]; required, at least 1 items, at most 200 items): Seconds to remove; overlaps merge.
+- `steps[cut].ranges[].start` (number; required, ≥ 0)
+- `steps[cut].ranges[].end` (number; required, > 0)
 - `steps[cut_idle].minIdleSec` (number; > 0)
 - `steps[cut_idle].keepSec` (number; ≥ 0)
 - `steps[cut_idle].action` ("cut" | "speed")

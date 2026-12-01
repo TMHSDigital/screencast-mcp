@@ -74,6 +74,16 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(mean(await frame(out, 1.5))).toBeGreaterThan(60);
   });
 
+  it("cut removes middle ranges from video and audio together (#375)", async () => {
+    const out = p("cut.mp4");
+    await call("pipeline", { input: src, output: out, steps: [{ op: "cut", ranges: [{ start: 4, end: 5 }, { start: 1, end: 2.5 }, { start: 2, end: 3 }] }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(3, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+    // Output 1.5 s is source 3.5 s (0-1 kept, 1-3 cut, then 3-4 kept).
+    expect(meanDiff(await frame(out, 1.5), await frame(src, 3.5))).toBeLessThan(6);
+  });
+
   it("freeze holds one frame and lengthens video and audio (#420)", async () => {
     const out = p("freeze.mp4");
     await call("pipeline", { input: src, output: out, steps: [{ op: "freeze", at: 2, duration: 2 }] });

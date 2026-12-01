@@ -23,6 +23,23 @@ export const DEFAULT_KEEP_SEC = 0.4;
 /** Cap on cut intervals, keeping the select expression a sane length. */
 export const MAX_CUTS = 200;
 
+/** Ranges sorted and merged where they overlap or touch, clamped to
+ * [0, durationSec] when it is known; empty ones are dropped (#375). Pure. */
+export function mergeIntervals(ranges: readonly Interval[], durationSec: number | null = null): Interval[] {
+  const end = durationSec ?? Infinity;
+  const sorted = ranges
+    .map((r) => ({ start: Math.max(0, r.start), end: Math.min(end, r.end) }))
+    .filter((r) => r.end > r.start)
+    .sort((a, b) => a.start - b.start);
+  const out: Interval[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r });
+  }
+  return out;
+}
+
 /** freezedetect noise tolerance (#353): strict (the old default) needs a
  * truly still frame; loose lets a blinking caret, spinner or clock count as idle. */
 export const IDLE_SENSITIVITY_DB = { strict: -60, normal: -50, loose: -40 } as const;
