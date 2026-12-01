@@ -68,6 +68,20 @@ const SPEC_VERSION = 1;
 const DEFAULT_STILL_SEC = 3;
 const specPath = (output: string) => `${output.replace(/\.[^./\\]+$/, "")}.timeline.json`;
 
+/** Steps that make sense on a still image clip (#438): drawing, framing and
+ * look, but nothing that needs motion, sound or a recording's event log. */
+export const STILL_STEP_OPS = new Set(["text", "callout", "overlay", "color", "fade", "crop", "scale", "reframe", "backdrop", "zoom", "transform", "enhance", "redact", "title_card"]);
+
+/** A still image as a silent video of `len` seconds, with even dimensions
+ * for libx264. Pure. */
+export function stillVideoArgs(image: string, len: number, fps: number, output: string): string[] {
+  return [
+    "-y", "-loop", "1", "-framerate", String(fps), "-t", String(len), "-i", image,
+    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-an", output,
+  ];
+}
+
 export function register(server: McpServer): void {
   server.registerTool(
     "timeline",
@@ -109,7 +123,7 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
     let first: { width: number; height: number; fps: number } | null = null;
     for (const [k, c] of clipsIn.entries()) {
       if (!existsSync(c.file)) throw new ScreencastError(`clip ${k + 1}: file not found: ${c.file}`);
-      const still = isStillPath(c.file);
+      let still = isStillPath(c.file);
       let file = c.file;
       let info = await probeMedia(file);
       if (!info.width || !info.height) throw new ScreencastError(`clip ${k + 1}: could not read the size of ${file}.`);
@@ -127,17 +141,31 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
       }
       const source = readMarkers(c.file).filter((m) => m.t >= start && m.t < start + len);
       if (c.steps && c.steps.length > 0) {
-        if (still) throw new ScreencastError(`clip ${k + 1}: steps are for video clips.`);
         const parsed = z.array(pipelineStepSchema).safeParse(c.steps);
         if (!parsed.success) throw new ScreencastError(`clip ${k + 1}: invalid steps: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
-        const steps = [...(start > 0 || c.out !== undefined ? [{ op: "trim" as const, start, end: start + len }] : []), ...parsed.data];
+        let input = c.file;
+        if (still) {
+          // A still with steps becomes a silent video of its length first (#438).
+          const odd = parsed.data.filter((s) => !STILL_STEP_OPS.has(s.op)).map((s) => s.op);
+          if (odd.length > 0) {
+            throw new ScreencastError(
+              `clip ${k + 1}: ${[...new Set(odd)].join(", ")} ${odd.length === 1 ? "does" : "do"} not apply to a still image.`,
+              `Steps on a still: ${[...STILL_STEP_OPS].join(", ")}.`,
+            );
+          }
+          input = join(work, `still${k}.mp4`);
+          await runFfmpeg(stillVideoArgs(c.file, len, args.fps ?? 30, input), jobTimeoutMs(len), { signal: extra.signal });
+        }
+        const steps = [...(!still && (start > 0 || c.out !== undefined) ? [{ op: "trim" as const, start, end: start + len }] : []), ...parsed.data];
         const part = editOutput(undefined, "timeline-part", ".mp4", {});
-        const res = await executePipeline({ input: c.file, steps, quality: "high", output: part, overwrite: true, dryRun, chapters: source.length > 0 }, extra);
+        const res = await executePipeline({ input, steps, quality: "high", output: part, overwrite: true, dryRun, chapters: source.length > 0 }, extra);
         const d = Number(res.value.durationSec);
         if (!(d > 0)) throw new ScreencastError(`clip ${k + 1}: its steps leave no video.`);
         if (dryRun) {
           len = d;
         } else {
+          // The rendered part is a video now, not a still.
+          still = false;
           temps.push(part, specPath(part), `${part.replace(/\.[^./\\]+$/, "")}.edit.json`, `${part.replace(/\.[^./\\]+$/, "")}.markers.json`);
           file = part;
           info = await probeMedia(file);

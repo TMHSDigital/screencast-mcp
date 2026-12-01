@@ -469,6 +469,28 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(again.durationSec).toBe(7.5);
   });
 
+  it("timeline runs steps such as text on a still image clip (#438)", async () => {
+    const card = p("tl-card.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=0x202060:s=321x181", "-frames:v", "1", card]); // odd size on purpose
+    const vid = p("tl-after.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", vid]);
+    const out = p("timeline-card.mp4");
+    const r = await call("timeline", {
+      output: out,
+      clips: [
+        { file: card, duration: 2, steps: [{ op: "text", items: [{ text: "v1", preset: "plain", x: 120, y: 60, size: 60 }] }] },
+        { file: vid },
+      ],
+    });
+    expect(r.durationSec).toBeCloseTo(4, 1);
+    // The card's middle has white text on dark blue.
+    const mid = await runFfmpegBuffer(["-v", "error", "-ss", "1", "-i", out, "-frames:v", "1", "-vf", "crop=120:80:100:50,format=gray", "-f", "rawvideo", "-"]);
+    expect(mid.filter((v) => v > 200).length).toBeGreaterThan(100);
+    await expect(call("timeline", { output: p("x.mp4"), clips: [{ file: card, steps: [{ op: "speed", factor: 2 }] }] })).rejects.toThrow(
+      /speed does not apply to a still image/,
+    );
+  });
+
   // A system font that is not Inter, to tell the two apart (#439).
   const otherFont = ["C:\\Windows\\Fonts\\bahnschrift.ttf", "C:\\Windows\\Fonts\\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].find((f) => {
     try {
