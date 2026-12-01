@@ -33,7 +33,7 @@ pipeline { "input": "<recording>", "recipe": "pr_demo", "steps": [
   { "op": "export_gif", "format": "webp", "width": 720, "maxBytes": 3000000 } ] }
 ```
 
-WebP is usually several times smaller than GIF and GitHub renders both. Other `pipeline` recipes (pass them as `recipe`; they are not tools): `tutorial` (adds audio cleanup and captions, 1080p mp4) and `social_reel` (9:16 with big captions).
+WebP is usually several times smaller than GIF and GitHub renders both. Other `pipeline` recipes (pass them as `recipe`; they are not tools): `tutorial` (adds audio cleanup and captions, 1080p mp4) and `social_reel` (9:16 with word-by-word captions). For a demo cut from several recordings, `timeline` joins them with transitions, overlays and music in one render.
 
 ## 4. Hand it over
 

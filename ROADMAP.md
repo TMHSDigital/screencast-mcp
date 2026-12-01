@@ -110,6 +110,16 @@ through WGC by default, restore a minimized window, and pin when WGC can't be
 used; review-player redaction windows and keyboard shortcuts (#377, #380); a
 publish job that runs no dependency code (#363).
 
+**A full editor** (0.57.0). A `timeline` tool for multi-clip edits with
+transitions, upper-track overlays and ducked audio (#417); color grading and
+LUTs (#418); transform and enhance (#419); fades, freeze frames and reverse
+(#420); eased speed ramps, interpolated slow motion and fps conversion
+(#421); keyframed overlay layers with enter/exit and blend modes (#422);
+animated text and richer title cards (#423); word-by-word captions (#424);
+chroma key and webcam framing (#425); audio mixing and click-free cuts
+(#426); motion-tracked redaction (#427); codec, GPU and size-target export
+control (#428); titled thumbnails (#429); preview renders (#430).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)

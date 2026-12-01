@@ -2,9 +2,9 @@
 
 # Screencast MCP
 
-**An MCP server that lets an agent record the screen, _watch_ the footage, and make minimal ffmpeg edits — over stdio, on Windows.**
+**An MCP server that lets an agent record the screen, _watch_ the footage, and edit it with ffmpeg — over stdio, on Windows.**
 
-Capture the desktop, a monitor, a window, or a region; sample a recording into frames the agent can actually look at; trim, crop, redact, annotate, zoom toward clicks, and export for GitHub or social. No cloud service, no telemetry: ffmpeg and ffprobe behind <!--tool-count-->63<!--/tool-count--> typed tools.
+Capture the desktop, a monitor, a window, or a region; sample a recording into frames the agent can actually look at; then edit like a video editor: trim and cut, zoom toward clicks, redact secrets (even as they scroll), color-grade, fade and freeze, animate overlays and text, add word-by-word captions, mix audio, cut several clips into one timeline, and export to any codec or platform. No cloud service, no telemetry: ffmpeg and ffprobe behind <!--tool-count-->63<!--/tool-count--> typed tools.
 
 **For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Capture, OCR, and `narrate` are Windows-only; the edit tools work on any OS with ffmpeg. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
 

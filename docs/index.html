@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Screencast MCP — give your agent eyes on the screen</title>
-  <meta name="description" content="A Windows-first MCP server for screen recording, frame sampling, and minimal ffmpeg edits.">
+  <meta name="description" content="A Windows-first MCP server for screen recording, frame sampling, and full ffmpeg editing: pipelines, timelines, captions, color, overlays, and audio mixing.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="Screencast MCP">
-  <meta property="og:description" content="A Windows-first MCP server for screen recording, frame sampling, and minimal ffmpeg edits.">
+  <meta property="og:description" content="A Windows-first MCP server for screen recording, frame sampling, and full ffmpeg editing: pipelines, timelines, captions, color, overlays, and audio mixing.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/">
   <meta property="og:site_name" content="Screencast MCP">
@@ -190,7 +190,15 @@
 
       <section class="chapter" id="edit">
         <div class="tc-mark"><span class="tc">00:26</span><span>CHAPTER 3 / EDIT</span></div>
-        <h2>Small cuts, clean errors.</h2>
+        <h2>From a quick cut to a full timeline.</h2>
+        <p>One <code>pipeline</code> call runs a whole edit in a single encode:
+        trims and cuts, eased speed ramps, freeze frames and fades, color grading
+        and LUTs, rotation and stabilizing, keyframed overlays and green screen,
+        animated text and word-by-word captions, audio mixing, and motion-tracked
+        redaction. <code>timeline</code> cuts several clips together with
+        transitions, upper-track overlays and music; <code>encode</code> picks the
+        codec, GPU encoder, and a size target; <code>preview</code> renders a quick
+        look first.</p>
         <p>Composable ffmpeg edits with validated inputs &mdash; a bad rectangle,
         an odd dimension, or a wrong duration is rejected with a message that says
         how to fix it, not an encoder stack trace. Tools that write a file refuse

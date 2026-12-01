@@ -131,7 +131,7 @@ const RECIPES = [
       take(`${b("export_preset")} { "input": "loudnorm-….mp4", "platform": "tiktok" }`, "", `{ "aspect": "9:16", "fps": 30 }`),
     ],
     output: { src: "../media/social.png", w: 736, h: 434, alt: "Three frames of the vertical clip: the title card fading into the letterboxed settings window, then the window with the Saved banner.", cap: `<span class="tc">contact_sheet</span> of the final tiktok-….mp4 · 1080 × 1920 · 30 fps` },
-    after: `<p>Swap <code>platform</code> for <code>youtube</code>, <code>instagram_reel</code>, <code>x</code>, or <code>square</code>. Have narration? Run <code>transcribe</code> and <code>burn_subtitles</code> with <code>style: "social"</code> before the export: most feeds autoplay muted.</p>`,
+    after: `<p>Swap <code>platform</code> for <code>youtube</code>, <code>instagram_reel</code>, <code>x</code>, or <code>square</code>. Have narration? Run <code>transcribe</code> with <code>words: true</code> and <code>burn_subtitles</code> with <code>style: "pop"</code> (word by word) or <code>"social"</code> before the export: most feeds autoplay muted. To do the whole thing in one render, a <code>timeline</code> takes the title still, the clip and the music together.</p>`,
   },
   {
     slug: "review-recording", n: "05", name: "Review a long recording cheaply",
