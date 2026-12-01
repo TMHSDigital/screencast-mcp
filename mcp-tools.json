@@ -1316,7 +1316,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Cut a video down to one sub-clip by start + (end or duration). For several segments use clip; to combine with other edits use pipeline.",
+    "description": "Cut a video down to one sub-clip by start + (end or duration), or between markers. For several segments use clip; to combine with other edits use pipeline.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1326,9 +1326,9 @@
           "description": "Source video path."
         },
         "start": {
+          "description": "Start time in seconds.",
           "type": "number",
-          "minimum": 0,
-          "description": "Start time in seconds."
+          "minimum": 0
         },
         "end": {
           "description": "End time in seconds. Use end OR duration.",
@@ -1339,6 +1339,16 @@
           "description": "Clip length in seconds. Use end OR duration.",
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "startMarker": {
+          "description": "Or a marker label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "endMarker": {
+          "description": "Or a marker label.",
+          "type": "string",
+          "minLength": 1
         },
         "exact": {
           "description": "Re-encode for a frame-exact cut with the removed content really gone (default true). false = fast stream copy that snaps to a keyframe and keeps hidden earlier frames; never use it to remove secrets.",
@@ -1354,8 +1364,7 @@
         }
       },
       "required": [
-        "input",
-        "start"
+        "input"
       ]
     }
   },
@@ -1573,6 +1582,16 @@
           "description": "Seconds to export (default: to the end).",
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "startMarker": {
+          "description": "Or a marker label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "endMarker": {
+          "description": "Or a marker label.",
+          "type": "string",
+          "minLength": 1
         },
         "output": {
           "description": "Output path; default SCREENCAST_HOME/edits.",
@@ -6102,6 +6121,21 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600
+        },
+        "marker": {
+          "description": "Clip around this marker (default: the only one).",
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "description": "s before it (default 20).",
+          "type": "number",
+          "minimum": 0
+        },
+        "after": {
+          "description": "s after it (default 10).",
+          "type": "number",
+          "minimum": 0
         },
         "redact": {
           "description": "Box out OCR-found secrets in every output (default true; needs Windows OCR).",

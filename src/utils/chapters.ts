@@ -368,3 +368,39 @@ export async function markersOrChapters(video: string, signal?: AbortSignal): Pr
   if (embedded.length > 0) return { markers: embedded.map((c) => ({ t: c.start, label: c.title })), from: "chapters" };
   return { markers: [], from: null };
 }
+
+/** The time of the marker labelled `label`, ignoring case and outer spaces
+ * (#402). Throws, listing the labels there are, when none matches. Pure. */
+export function markerTime(markers: readonly Marker[], label: string): number {
+  const want = label.trim().toLowerCase();
+  const m = markers.find((k) => k.label.trim().toLowerCase() === want);
+  if (m) return m.t;
+  if (markers.length === 0) {
+    throw new ScreencastError(`No marker "${label}": this video has no markers or chapters.`, "Add one with add_marker, or press the marker hotkey while recording.");
+  }
+  throw new ScreencastError(`No marker "${label}". Markers: ${markers.map((k) => `"${k.label}"`).join(", ")}.`);
+}
+
+/** start/end from startMarker/endMarker, for trim and export_gif (#402).
+ * A marker and a plain time for the same end are refused. Reads the markers
+ * only when a marker is named. */
+export async function markerSpan(
+  video: string,
+  opts: { start?: number; end?: number; duration?: number; startMarker?: string; endMarker?: string },
+  signal?: AbortSignal,
+): Promise<{ start?: number; end?: number }> {
+  if (opts.startMarker !== undefined && opts.start !== undefined) throw new ScreencastError("Give start or startMarker, not both.");
+  if (opts.endMarker !== undefined && (opts.end !== undefined || opts.duration !== undefined)) {
+    throw new ScreencastError("Give end (or duration) or endMarker, not both.");
+  }
+  if (opts.startMarker === undefined && opts.endMarker === undefined) {
+    return { ...(opts.start !== undefined ? { start: opts.start } : {}), ...(opts.end !== undefined ? { end: opts.end } : {}) };
+  }
+  const { markers } = await markersOrChapters(video, signal);
+  const start = opts.startMarker !== undefined ? markerTime(markers, opts.startMarker) : opts.start;
+  const end = opts.endMarker !== undefined ? markerTime(markers, opts.endMarker) : opts.end;
+  if (start !== undefined && end !== undefined && !(end > start)) {
+    throw new ScreencastError(`The end (${end}s) is not after the start (${start}s); check the marker order.`);
+  }
+  return { ...(start !== undefined ? { start } : {}), ...(end !== undefined ? { end } : {}) };
+}

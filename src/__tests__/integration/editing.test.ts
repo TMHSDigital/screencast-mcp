@@ -106,6 +106,20 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await streams(fixed)).video).toBeCloseTo(2, 0);
   });
 
+  it("trims and exports a GIF between markers (#402)", async () => {
+    const marked = p("marked.mp4");
+    await runFfmpeg(["-y", "-i", src, "-c", "copy", marked]);
+    writeMarkers(marked, [{ t: 1.5, label: "Open menu" }, { t: 4, label: "Crash" }]);
+    const out = p("between.mp4");
+    await call("trim", { input: marked, startMarker: "open menu", endMarker: "Crash", output: out });
+    expect((await streams(out)).video).toBeCloseTo(2.5, 0);
+    await expect(call("trim", { input: marked, startMarker: "nope", output: p("n.mp4") })).rejects.toThrow(/Markers: "Open menu", "Crash"/);
+    await expect(call("trim", { input: marked, end: 2, output: p("n.mp4") })).rejects.toThrow(/start or startMarker/);
+    const gif = p("between.gif");
+    await call("export_gif", { input: marked, startMarker: "Open menu", endMarker: "Crash", output: gif });
+    expect(statSync(gif).size).toBeGreaterThan(0);
+  });
+
   it("freeze holds one frame and lengthens video and audio (#420)", async () => {
     const out = p("freeze.mp4");
     await call("pipeline", { input: src, output: out, steps: [{ op: "freeze", at: 2, duration: 2 }] });

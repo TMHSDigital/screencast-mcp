@@ -556,14 +556,16 @@ Cut, convert, compress, and redact. A tool that writes a file refuses to replace
 
 **Trim Video** (since v0.2.0)
 
-Cut a video down to one sub-clip by start + (end or duration). For several segments use clip; to combine with other edits use pipeline.
+Cut a video down to one sub-clip by start + (end or duration), or between markers. For several segments use clip; to combine with other edits use pipeline.
 
 Parameters:
 
 - `input` (string; required): Source video path.
-- `start` (number; required, ≥ 0): Start time in seconds.
+- `start` (number; ≥ 0): Start time in seconds.
 - `end` (number; > 0): End time in seconds. Use end OR duration.
 - `duration` (number; > 0): Clip length in seconds. Use end OR duration.
+- `startMarker` (string): Or a marker label.
+- `endMarker` (string): Or a marker label.
 - `exact` (boolean): Re-encode for a frame-exact cut with the removed content really gone (default true). false = fast stream copy that snaps to a keyframe and keeps hidden earlier frames; never use it to remove secrets.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
@@ -571,7 +573,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4","start":0}
+{"input":"recording.mp4"}
 ```
 
 ## concat
@@ -638,6 +640,8 @@ Parameters:
 - `width` (integer; ≥ 64, ≤ 1920): Starting width in px (default 960).
 - `start` (number; ≥ 0): Start second.
 - `duration` (number; > 0): Seconds to export (default: to the end).
+- `startMarker` (string): Or a marker label.
+- `endMarker` (string): Or a marker label.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -1601,6 +1605,9 @@ Parameters:
 - `start` (number; ≥ 0): Clip start s (default: end - clipSec).
 - `end` (number; > 0): Clip end s (default: recording end).
 - `clipSec` (number; > 0, ≤ 600): Clip length without start (default 30).
+- `marker` (string): Clip around this marker (default: the only one).
+- `before` (number; ≥ 0): s before it (default 20).
+- `after` (number; ≥ 0): s after it (default 10).
 - `redact` (boolean): Box out OCR-found secrets in every output (default true; needs Windows OCR).
 - `secretPattern` (string): Secret regex (default: API keys, tokens, password: values).
 - `regions` (object[]): Extra boxes (video px; start/end on the clip clock).

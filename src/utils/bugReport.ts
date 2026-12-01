@@ -8,6 +8,7 @@
  * Everything here is pure, so it is unit-tested without ffmpeg or Windows.
  */
 import { ScreencastError } from "./errors.js";
+import { markerTime, type Marker } from "./chapters.js";
 import { findMatches, normalizeForMatch, type OcrLine } from "./ocr.js";
 import { maskSecrets } from "./secrets.js";
 import type { TimedRect } from "./ocrScan.js";
@@ -35,6 +36,31 @@ export const REPORT_FILES = {
 } as const;
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Seconds kept before and after a marker (#402). */
+export const DEFAULT_MARKER_BEFORE_SEC = 20;
+export const DEFAULT_MARKER_AFTER_SEC = 10;
+
+/** start/end around a marker (#402): the named one, or the recording's only
+ * marker when no window was asked for (with a note saying so). Null leaves
+ * the window to clipWindow. Pure. */
+export function markerWindow(
+  markers: readonly Marker[],
+  opts: { start?: number; end?: number; clipSec?: number; marker?: string; before?: number; after?: number },
+): { start: number; end: number; note?: string } | null {
+  const around = (t: number) => ({
+    start: Math.max(0, t - (opts.before ?? DEFAULT_MARKER_BEFORE_SEC)),
+    end: t + (opts.after ?? DEFAULT_MARKER_AFTER_SEC),
+  });
+  if (opts.marker !== undefined) {
+    if (opts.start !== undefined || opts.end !== undefined) throw new ScreencastError("Give marker or start/end, not both.");
+    return around(markerTime(markers, opts.marker));
+  }
+  if (opts.before !== undefined || opts.after !== undefined) throw new ScreencastError("before and after go with marker.");
+  const only = markers.length === 1 ? markers[0] : undefined;
+  if (!only || opts.start !== undefined || opts.end !== undefined || opts.clipSec !== undefined) return null;
+  return { ...around(only.t), note: `Clipped around the recording's only marker, "${only.label}" at ${r3(only.t)}s; pass start/end for another window.` };
+}
 
 /** The part of the recording the clip keeps: start..end when given, else the
  * last `clipSec` seconds (the failure is usually at the end). Pure. */

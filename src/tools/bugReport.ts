@@ -11,6 +11,7 @@ import { runEditJob } from "../utils/jobs.js";
 import { planPipeline, type PipelineStep } from "../utils/pipeline.js";
 import { exportAnimation } from "../utils/animExport.js";
 import { DEFAULT_MAX_BYTES, type AnimFormat } from "../utils/anim.js";
+import { markersOrChapters } from "../utils/chapters.js";
 import { evenTimes, DEFAULT_SHEET_COUNT, DEFAULT_TILE_WIDTH, renderContactSheet } from "../utils/sheet.js";
 import { scanVideoFrames, scanMatches, type VideoScan, DEFAULT_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
 import { parseEventsJsonl } from "../utils/events.js";
@@ -26,6 +27,9 @@ import {
   REPORT_FILES,
   buildReportMarkdown,
   clipWindow,
+  markerWindow,
+  DEFAULT_MARKER_AFTER_SEC,
+  DEFAULT_MARKER_BEFORE_SEC,
   errorFindings,
   logExcerpt,
   perfLines,
@@ -50,6 +54,9 @@ const inputSchema = {
   start: z.number().nonnegative().optional().describe("Clip start s (default: end - clipSec)."),
   end: z.number().positive().optional().describe("Clip end s (default: recording end)."),
   clipSec: z.number().positive().max(MAX_CLIP_SEC).optional().describe(`Clip length without start (default ${DEFAULT_CLIP_SEC}).`),
+  marker: z.string().min(1).optional().describe("Clip around this marker (default: the only one)."),
+  before: z.number().nonnegative().optional().describe(`s before it (default ${DEFAULT_MARKER_BEFORE_SEC}).`),
+  after: z.number().nonnegative().optional().describe(`s after it (default ${DEFAULT_MARKER_AFTER_SEC}).`),
   redact: z.boolean().optional().describe("Box out OCR-found secrets in every output (default true; needs Windows OCR)."),
   secretPattern: z.string().optional().describe("Secret regex (default: API keys, tokens, password: values)."),
   regions: z.array(redactRegionSchema).optional().describe("Extra boxes (video px; start/end on the clip clock)."),
@@ -107,7 +114,9 @@ export function register(server: McpServer): void {
         if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${source.path}.`);
         const duration = info.videoDurationSec ?? info.durationSec;
         if (duration === null) throw new ScreencastError(`Could not read the duration of ${source.path}.`);
-        const window = clipWindow(duration, args);
+        const needMarkers = args.marker !== undefined || (args.start === undefined && args.end === undefined && args.clipSec === undefined);
+        const marked = needMarkers ? markerWindow((await markersOrChapters(source.path, extra.signal)).markers, args) : null;
+        const window = clipWindow(duration, marked ?? args);
         const clipLen = r3(window.end - window.start);
         const redact = args.redact !== false;
         const secretPattern = args.secretPattern ?? DEFAULT_SECRET_PATTERN;
@@ -137,6 +146,7 @@ export function register(server: McpServer): void {
           createdDir = dir;
         }
         const warnings: string[] = [];
+        if (marked?.note) warnings.push(marked.note);
 
         const work = mkdtempSync(join(tmpdir(), "screencast-bug-"));
         try {

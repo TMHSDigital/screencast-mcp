@@ -142,7 +142,7 @@ Cut, convert, compress, and redact. A tool that writes a file refuses to replace
 
 | Tool | What it does |
 | --- | --- |
-| [`trim`](https://tmhsdigital.github.io/screencast-mcp/tools/trim.html) | Cut a video down to one sub-clip by start + (end or duration). For several segments use clip; to combine with other edits use pipeline. |
+| [`trim`](https://tmhsdigital.github.io/screencast-mcp/tools/trim.html) | Cut a video down to one sub-clip by start + (end or duration), or between markers. For several segments use clip; to combine with other edits use pipeline. |
 | [`concat`](https://tmhsdigital.github.io/screencast-mcp/tools/concat.html) | Join videos end to end with hard cuts: stream copy when they match, else a re-encode (`mode` says which). For transitions use xfade_transition or assemble_highlights. |
 | [`convert`](https://tmhsdigital.github.io/screencast-mcp/tools/convert.html) | Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder). For a size-bounded GIF/WebP prefer export_gif. |
 | [`export_gif`](https://tmhsdigital.github.io/screencast-mcp/tools/export_gif.html) | Export an animated GIF or WebP that fits a size budget (for PRs, issues, READMEs), stepping fps, width, and quality down until it fits. |

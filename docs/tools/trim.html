@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>trim — Screencast MCP</title>
-  <meta name="description" content="Cut a video down to one sub-clip by start + (end or duration).">
+  <meta name="description" content="Cut a video down to one sub-clip by start + (end or duration), or between markers.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/trim.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="trim — Screencast MCP">
-  <meta property="og:description" content="Cut a video down to one sub-clip by start + (end or duration).">
+  <meta property="og:description" content="Cut a video down to one sub-clip by start + (end or duration), or between markers.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/trim.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
       <h1>Trim Video</h1>
       <p class="tool-id"><code>trim</code></p>
-      <p class="lede">Cut a video down to one sub-clip by start + (end or duration). For several segments use clip; to combine with other edits use pipeline.</p>
+      <p class="lede">Cut a video down to one sub-clip by start + (end or duration), or between markers. For several segments use clip; to combine with other edits use pipeline.</p>
       <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.2.0</span></p>
     </section>
 
@@ -56,9 +56,11 @@
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
           <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Source video path.</td></tr>
-          <tr id="p-start"><td><a class="param-link" href="#p-start"><code>start</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td>Start time in seconds. <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-start"><td><a class="param-link" href="#p-start"><code>start</code></a></td><td><code class="type">number</code></td><td>Start time in seconds. <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-end"><td><a class="param-link" href="#p-end"><code>end</code></a></td><td><code class="type">number</code></td><td>End time in seconds. Use end OR duration. <span class="bounds">&gt; 0</span></td></tr>
           <tr id="p-duration"><td><a class="param-link" href="#p-duration"><code>duration</code></a></td><td><code class="type">number</code></td><td>Clip length in seconds. Use end OR duration. <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-startMarker"><td><a class="param-link" href="#p-startMarker"><code>startMarker</code></a></td><td><code class="type">string</code></td><td>Or a marker label.</td></tr>
+          <tr id="p-endMarker"><td><a class="param-link" href="#p-endMarker"><code>endMarker</code></a></td><td><code class="type">string</code></td><td>Or a marker label.</td></tr>
           <tr id="p-exact"><td><a class="param-link" href="#p-exact"><code>exact</code></a></td><td><code class="type">boolean</code></td><td>Re-encode for a frame-exact cut with the removed content really gone (default true). false = fast stream copy that snaps to a keyframe and keeps hidden earlier frames; never use it to remove secrets.</td></tr>
           <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
           <tr id="p-overwrite"><td><a class="param-link" href="#p-overwrite"><code>overwrite</code></a></td><td><code class="type">boolean</code></td><td>Replace an existing output.</td></tr>
@@ -69,7 +71,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>trim { &quot;input&quot;: &quot;recording.mp4&quot;, &quot;start&quot;: 0 }</code></pre>
+      <pre class="copyable"><code>trim { &quot;input&quot;: &quot;recording.mp4&quot; }</code></pre>
       <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
     </section>
 

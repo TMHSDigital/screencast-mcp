@@ -42,7 +42,7 @@ Every tool is an explicit call: nothing records on its own. Tools return file pa
 - [index_recording](https://tmhsdigital.github.io/screencast-mcp/tools/index_recording.html): Build a recording's text timeline (<video>.index.json: OCR per scene, events, markers, transcript) for search_recording.
 - [search_recording](https://tmhsdigital.github.io/screencast-mcp/tools/search_recording.html): Search an index_recording timeline (screen text, events, markers, transcript): timecoded hits, best first, secrets masked.
 - [get_media_info](https://tmhsdigital.github.io/screencast-mcp/tools/get_media_info.html): Probe a media file with ffprobe and return duration, resolution, frame rate, codecs, container format, and size.
-- [trim](https://tmhsdigital.github.io/screencast-mcp/tools/trim.html): Cut a video down to one sub-clip by start + (end or duration).
+- [trim](https://tmhsdigital.github.io/screencast-mcp/tools/trim.html): Cut a video down to one sub-clip by start + (end or duration), or between markers.
 - [concat](https://tmhsdigital.github.io/screencast-mcp/tools/concat.html): Join videos end to end with hard cuts: stream copy when they match, else a re-encode (`mode` says which).
 - [convert](https://tmhsdigital.github.io/screencast-mcp/tools/convert.html): Convert media to mp4, webm, or gif, or re-encode with encode (HEVC, AV1, ProRes, a size target, a GPU encoder).
 - [export_gif](https://tmhsdigital.github.io/screencast-mcp/tools/export_gif.html): Export an animated GIF or WebP that fits a size budget (for PRs, issues, READMEs), stepping fps, width, and quality down until it fits.

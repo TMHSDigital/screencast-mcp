@@ -6,6 +6,7 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { DEFAULT_ANIM_FPS, DEFAULT_ANIM_WIDTH, DEFAULT_MAX_BYTES, type AnimFormat } from "../utils/anim.js";
 import { exportAnimation } from "../utils/animExport.js";
+import { markerSpan } from "../utils/chapters.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -31,6 +32,8 @@ const inputSchema = {
     .describe(`Starting width in px (default ${DEFAULT_ANIM_WIDTH}).`),
   start: z.number().nonnegative().optional().describe("Start second."),
   duration: z.number().positive().optional().describe("Seconds to export (default: to the end)."),
+  startMarker: z.string().min(1).optional().describe("Or a marker label."),
+  endMarker: z.string().min(1).optional().describe("Or a marker label."),
   output: editOutputField,
   overwrite: overwriteField,
 };
@@ -54,11 +57,14 @@ export function register(server: McpServer): void {
         const format: AnimFormat = args.format ?? "gif";
         const maxBytes = args.maxBytes ?? DEFAULT_MAX_BYTES;
         const output = editOutput(args.output, "anim", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+        const marked = await markerSpan(args.input, args, extra.signal);
+        const start = marked.start;
+        const duration = marked.end !== undefined ? marked.end - (start ?? 0) : args.duration;
         return okResponse(
           await exportAnimation(
             args.input,
             output,
-            { format, maxBytes, fps: args.fps, width: args.width, start: args.start, duration: args.duration },
+            { format, maxBytes, fps: args.fps, width: args.width, start, duration },
             extra,
           ),
         );

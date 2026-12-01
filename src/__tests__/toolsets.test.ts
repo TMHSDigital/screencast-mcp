@@ -45,12 +45,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * tracked redaction (#427) to about 119.8 KB,
  * the timeline tool (#417) to about 123.8 KB,
  * the pipeline cut op (#375, in both pipeline and timeline steps) to about 124.2 KB,
- * and pipeline retarget (#403) to about 124.3 KB.
+ * pipeline retarget (#403) to about 124.3 KB,
+ * and marker windows on trim, export_gif and bug_report (#402) to about 124.9 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 124_300;
+const TOOLS_LIST_BUDGET_BYTES = 124_900;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;
