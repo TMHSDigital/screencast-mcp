@@ -14,7 +14,7 @@
  * pure so it is unit-tested without Windows.
  */
 import { errorMessage, ScreencastError } from "./errors.js";
-import { runPowerShell } from "./powershell.js";
+import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
 
 export interface RawWindow {
   title: string;
@@ -267,10 +267,8 @@ export function windowMatchReport(w: WindowBounds): Record<string, unknown> {
 // Bounds come from DWMWA_EXTENDED_FRAME_BOUNDS (9), the visible frame:
 // GetWindowRect includes the invisible resize border (about 8 px on Windows
 // 10/11), so a window: capture also grabbed a strip of whatever was behind it.
-const PS_ENUM = `
-$ErrorActionPreference='Stop'
-Add-Type @"
-using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;
+// The C# is compiled once and cached as a DLL (#393).
+const WIN_SHIM_SRC = `using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;
 public class WinShim{
  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc f,IntPtr l);
  public delegate bool EnumWindowsProc(IntPtr h,IntPtr l);
@@ -298,11 +296,16 @@ public class WinShim{
  public static int SM(int i){return GetSystemMetrics(i);}
  public static uint P(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);return p;}
  public static int[] C(IntPtr h){PT p=new PT();ClientToScreen(h,ref p);return new int[]{p.X,p.Y};}
-}
-"@
-try{[void][WinShim]::SetProcessDpiAwarenessContext([IntPtr](-4))}catch{}
+}`;
+
+/** The enumeration script; the shim DLL lives under `cacheDir`. Pure. */
+export function enumScript(cacheDir: string = shimCacheDir()): string {
+  return `
+$ErrorActionPreference='Stop'
+${addTypeCached(WIN_SHIM_SRC, "WinShim", cacheDir)}try{[void][WinShim]::SetProcessDpiAwarenessContext([IntPtr](-4))}catch{}
 $ws=New-Object System.Collections.ArrayList
 $exes=@{}
+foreach($p in Get-Process){$exes[[uint32]$p.Id]=$p.ProcessName+'.exe'}
 foreach($h in [WinShim]::Z()){
  if(-not [WinShim]::Vis($h)){continue}
  $t=[WinShim]::T($h)
@@ -310,12 +313,13 @@ foreach($h in [WinShim]::Z()){
  $r=[WinShim]::R($h)
  $procId=[WinShim]::P($h)
  $c=[WinShim]::C($h)
- if(-not $exes.ContainsKey($procId)){$exes[$procId]=try{(Get-Process -Id $procId -ErrorAction Stop).ProcessName+'.exe'}catch{''}}
- [void]$ws.Add([pscustomobject]@{title=$t;left=$r[0];top=$r[1];right=$r[2];bottom=$r[3];minimized=[bool][WinShim]::Ic($h);hwnd=[int64]$h;exe=$exes[$procId];pid=$procId;clientX=$c[0];clientY=$c[1];cloaked=[WinShim]::Ck($h)})
+ $exe=if($exes.ContainsKey($procId)){$exes[$procId]}else{''}
+ [void]$ws.Add([pscustomobject]@{title=$t;left=$r[0];top=$r[1];right=$r[2];bottom=$r[3];minimized=[bool][WinShim]::Ic($h);hwnd=[int64]$h;exe=$exe;pid=$procId;clientX=$c[0];clientY=$c[1];cloaked=[WinShim]::Ck($h)})
 }
 $v=[pscustomobject]@{x=[WinShim]::SM(76);y=[WinShim]::SM(77);w=[WinShim]::SM(78);h=[WinShim]::SM(79)}
 [pscustomobject]@{virtual=$v;windows=@($ws)}|ConvertTo-Json -Compress -Depth 4
 `;
+}
 
 /** Enumerate live windows on Windows. Throws on non-Windows or failure. */
 export async function getRawWindows(): Promise<WindowQuery> {
@@ -323,7 +327,7 @@ export async function getRawWindows(): Promise<WindowQuery> {
     throw new ScreencastError("Window capture is implemented for Windows (gdigrab) only.");
   }
   // Not cached: windows move and restack between calls, unlike monitors.
-  const stdout = await runPowerShell(PS_ENUM, "windows");
+  const stdout = await runPowerShell(enumScript(), "windows");
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);

@@ -21,21 +21,20 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeRoot } from "./paths.js";
 import { isAlive } from "./processes.js";
-import { runPowerShell } from "./powershell.js";
+import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
 import type { RawWindow, WindowQuery } from "./windows.js";
 
 /** The user32 calls the scripts below use. */
-const SHIM = `Add-Type @"
-using System;using System.Runtime.InteropServices;
+const SHIM_SRC = `using System;using System.Runtime.InteropServices;
 public class ScWin{
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int cx,int cy,uint f);
  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h,int i);
-}
-"@
-`;
+}`;
+/** Loads ScWin, compiled once and cached (#393). */
+const shim = (): string => addTypeCached(SHIM_SRC, "ScWin", shimCacheDir());
 
 /** ShowWindow: show in the most recent size and position without activating.
  * A window minimized from maximized comes back maximized. */
@@ -53,7 +52,7 @@ function psQuote(s: string): string {
  * captures it there. Prints "restored" or "normal". Pure. */
 export function restoreScript(hwnd: number): string {
   return (
-    SHIM +
+    shim() +
     `$h=[IntPtr]${hwnd}
 if([ScWin]::IsIconic($h)){[void][ScWin]::ShowWindow($h,${SW_SHOWNOACTIVATE});[void][ScWin]::SetWindowPos($h,[IntPtr]1,0,0,0,0,${SWP_KEEP})
 for($i=0;$i -lt 40 -and [ScWin]::IsIconic($h);$i++){Start-Sleep -Milliseconds 50}
@@ -68,7 +67,7 @@ const SW_SHOWMINNOACTIVE = 7;
  * restored it (#387). Prints "minimized" or "already". Pure. */
 export function minimizeScript(hwnd: number): string {
   return (
-    SHIM +
+    shim() +
     `$h=[IntPtr]${hwnd}
 if(-not [ScWin]::IsIconic($h)){[void][ScWin]::ShowWindow($h,${SW_SHOWMINNOACTIVE});'minimized'}else{'already'}`
   );
@@ -80,7 +79,7 @@ if(-not [ScWin]::IsIconic($h)){[void][ScWin]::ShowWindow($h,${SW_SHOWMINNOACTIVE
  * so there is nothing to undo. Unpins in a finally. Pure. */
 export function pinScript(hwnd: number, serverPid: number, flagFile: string, intervalMs = 250): string {
   return (
-    SHIM +
+    shim() +
     `$h=[IntPtr]${hwnd}
 if(([ScWin]::GetWindowLong($h,-20) -band 8) -ne 0){'already';exit}
 $p=Get-Process -Id ${serverPid} -ErrorAction SilentlyContinue
@@ -99,7 +98,7 @@ try{
 
 /** Drop the topmost flag from a window (the boot sweep's undo). Pure. */
 export function unpinScript(hwnd: number): string {
-  return SHIM + `$h=[IntPtr]${hwnd}
+  return shim() + `$h=[IntPtr]${hwnd}
 if([ScWin]::IsWindow($h)){[void][ScWin]::SetWindowPos($h,[IntPtr](-2),0,0,0,0,${SWP_KEEP})}`;
 }
 

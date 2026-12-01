@@ -5,11 +5,12 @@
  * windows, OCR, speech, GPU and process queries.
  */
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
+import { homeRoot } from "./paths.js";
 
 /** Make PowerShell write UTF-8. By default it writes the console's OEM code
  * page (e.g. 437), which turns "é" into a replacement character and maps
@@ -53,6 +54,41 @@ export const MAX_COMMAND_LINE_CHARS = 32_767;
 export function payloadPreamble(path: string): string {
   const b64 = Buffer.from(path, "utf8").toString("base64");
   return `$Payload = [IO.File]::ReadAllText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')), [Text.Encoding]::UTF8)\n`;
+}
+
+/** Script lines that load a C# type from `source`, compiling it only once
+ * (#393). The first run compiles to `<cacheDir>/<name>-<hash>.dll` (a temp
+ * file renamed into place, so two processes racing do not see half a file);
+ * later runs load that DLL, which skips the C# compiler (about 1 s). The hash
+ * covers the source, so editing the shim makes a new DLL. Any failure falls
+ * back to compiling in memory, as before. Pure. */
+export function addTypeCached(source: string, name: string, cacheDir: string, opts: { referencedAssemblies?: string } = {}): string {
+  if (/^"@/m.test(source)) throw new Error("addTypeCached: the source must not contain a here-string terminator");
+  const hash = createHash("sha256").update(`v1\0${opts.referencedAssemblies ?? ""}\0${source}`).digest("hex").slice(0, 12);
+  const b64 = (s: string) => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(s, "utf8").toString("base64")}'))`;
+  const refs = opts.referencedAssemblies ? ` -ReferencedAssemblies ${opts.referencedAssemblies}` : "";
+  return `$__src=@"
+${source}
+"@
+$__dir=${b64(cacheDir)}
+$__dll=Join-Path $__dir '${name}-${hash}.dll'
+if(-not (Test-Path -LiteralPath $__dll)){
+ try{
+  [void](New-Item -ItemType Directory -Force -Path $__dir)
+  $__tmp="$__dll.$PID.tmp"
+  Add-Type -TypeDefinition $__src${refs} -OutputAssembly $__tmp -OutputType Library
+  try{Move-Item -LiteralPath $__tmp -Destination $__dll -ErrorAction Stop}catch{Remove-Item -LiteralPath $__tmp -Force -ErrorAction SilentlyContinue}
+ }catch{}
+}
+$__ok=$false
+if(Test-Path -LiteralPath $__dll){try{Add-Type -LiteralPath $__dll;$__ok=$true}catch{}}
+if(-not $__ok){Add-Type -TypeDefinition $__src${refs}}
+`;
+}
+
+/** Where compiled PowerShell shims are cached. */
+export function shimCacheDir(): string {
+  return join(homeRoot(), "cache");
 }
 
 /** powershell's arguments for a script (plus the payload preamble when the

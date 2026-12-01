@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- `window:` targets are faster: the C# helpers used to list, restore and pin windows are compiled once and cached as DLLs under `SCREENCAST_HOME/cache`, instead of being compiled on every call, and the window list reads every process name in one query. Listing windows went from a median of 443 ms to 344 ms on a test machine; the rest is PowerShell's own start-up (#393).
+
 ## [0.57.0] - 2026-12-01
 
 ### Added
