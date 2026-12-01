@@ -112,4 +112,28 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const g = await rgb(bw, 1);
     expect(Math.abs(g[0]! - g[2]!)).toBeLessThan(12);
   });
+
+  it("transform rotates and mirrors, and enhance renders every filter (#419)", async () => {
+    // Left half white, right half black.
+    const half = p("half.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=black:s=160x120:r=30:d=2",
+      "-vf", "drawbox=x=0:y=0:w=80:h=120:color=white:t=fill", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", half,
+    ]);
+    const out = p("turned.mp4");
+    const r = await call("pipeline", { input: half, output: out, steps: [{ op: "transform", rotate: 90 }] });
+    expect([r.width, r.height]).toEqual([120, 160]);
+    // Turned clockwise, the white left half is now on top.
+    const f = await rgb(out, 1);
+    expect(f[0]!).toBeGreaterThan(200);
+    expect(f.at(-1)!).toBeLessThan(50);
+    const flipped = p("flipped.mp4");
+    await call("pipeline", { input: half, output: flipped, steps: [{ op: "transform", flipH: true, straighten: 3 }] });
+    const g = await rgb(flipped, 1);
+    expect(g[0]!).toBeLessThan(50);
+    expect(g[3 * 7]!).toBeGreaterThan(200);
+    const clean = p("enhanced.mp4");
+    await call("pipeline", { input: src, output: clean, steps: [{ op: "enhance", sharpen: 0.5, denoise: "medium", stabilize: true, deinterlace: true }] });
+    expect((await streams(clean)).video).toBeCloseTo(6, 0);
+  });
 });

@@ -42,6 +42,7 @@ import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { fadeParts, freezeParts, reverseParts } from "./effects.js";
 import { colorParts } from "./color.js";
+import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -180,12 +181,12 @@ export function planPipeline(
     }
   });
   // A zoom moves the content within the frame over time, so a fixed redact
-  // box after it would slide off the secret (#204).
-  const zoomAt = steps.findIndex((s) => s.op === "zoom");
+  // box after it would slide off the secret (#204); stabilizing does too.
+  const zoomAt = steps.findIndex((s) => s.op === "zoom" || (s.op === "enhance" && s.stabilize));
   const lateRedact = zoomAt === -1 ? -1 : steps.findIndex((s, i) => i > zoomAt && s.op === "redact");
   if (lateRedact !== -1) {
     throw new ScreencastError(
-      `step ${lateRedact + 1}: redact comes after zoom (step ${zoomAt + 1}), which moves the content under a fixed box. ` +
+      `step ${lateRedact + 1}: redact comes after ${steps[zoomAt]!.op === "zoom" ? "zoom" : "stabilize"} (step ${zoomAt + 1}), which moves the content under a fixed box. ` +
         "Put redact before zoom, in the source's coordinates.",
     );
   }
@@ -332,7 +333,7 @@ export function planPipeline(
           if (kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
           if (!geo) {
             throw new ScreencastError(
-              `step ${at}: zoom follow "clicks" must come before reframe, backdrop or another zoom; the logged click positions no longer match the frame.`,
+              `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform or another zoom; the logged click positions no longer match the frame.`,
             );
           }
           const g = geo;
@@ -464,7 +465,7 @@ export function planPipeline(
         // the zoom then moves the drawn cursor with everything else.
         if (!geo) {
           throw new ScreencastError(
-            `step ${at}: cursor must come before zoom, reframe or backdrop; the logged positions no longer match the frame after them.`,
+            `step ${at}: cursor must come before zoom, reframe, backdrop or transform; the logged positions no longer match the frame after them.`,
           );
         }
         const c = opts.cursor?.[i];
@@ -488,6 +489,24 @@ export function planPipeline(
         const c = colorParts(co, tag);
         chain(c.video);
         summary.push(c.summary);
+        break;
+      }
+      case "transform": {
+        const { op: _op, ...to } = s;
+        const t = transformParts(to, W, H);
+        chain(t.video);
+        // Logged positions and fixed boxes no longer line up with a turned or mirrored frame.
+        geo = null;
+        W = t.width;
+        H = t.height;
+        summary.push(t.summary);
+        break;
+      }
+      case "enhance": {
+        const { op: _op, ...eo } = s;
+        const e = enhanceParts(eo);
+        chain(e.video);
+        summary.push(e.summary);
         break;
       }
       case "fade": {

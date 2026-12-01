@@ -219,7 +219,7 @@ export function secretsFrame(before: PipelineStepInput[], at: number, src: { wid
       g = { sx: (g.sx * next.width) / W, sy: (g.sy * next.height) / H, ox: (g.ox * next.width) / W, oy: (g.oy * next.height) / H };
       W = next.width;
       H = next.height;
-    } else if (s.op === "reframe" || s.op === "zoom" || s.op === "backdrop") {
+    } else if (s.op === "reframe" || s.op === "zoom" || s.op === "backdrop" || s.op === "transform") {
       throw new ScreencastError(`step ${at}: put a redact with secrets before ${s.op}; it finds boxes in the source's pixels.`);
     }
   }

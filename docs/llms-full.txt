@@ -817,7 +817,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -952,6 +952,14 @@ Parameters:
 - `steps[color].vignette` (number; ≥ 0, ≤ 1)
 - `steps[color].start` (number; ≥ 0)
 - `steps[color].end` (number; > 0)
+- `steps[transform].rotate` (90 | 180 | 270): Clockwise.
+- `steps[transform].flipH` (boolean)
+- `steps[transform].flipV` (boolean)
+- `steps[transform].straighten` (number; ≥ -45, ≤ 45): Degrees clockwise, cropped to fill.
+- `steps[enhance].sharpen` (number; ≥ 0, ≤ 1)
+- `steps[enhance].denoise` ("light" | "medium" | "strong")
+- `steps[enhance].stabilize` (boolean)
+- `steps[enhance].deinterlace` (boolean)
 - `steps[fade].in` (number; ≥ 0)
 - `steps[fade].out` (number; ≥ 0)
 - `steps[fade].at` (number; ≥ 0)

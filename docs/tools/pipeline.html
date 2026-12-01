@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pipeline — Screencast MCP</title>
-  <meta name="description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta name="description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="pipeline — Screencast MCP">
-  <meta property="og:description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta property="og:description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
       <h1>Edit Pipeline</h1>
       <p class="tool-id"><code>pipeline</code></p>
-      <p class="lede">Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
+      <p class="lede">Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
       <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.30.0</span></p>
     </section>
 
@@ -186,6 +186,14 @@
           <tr id="p-steps-color.vignette" class="nested d1"><td><a class="param-link" href="#p-steps-color.vignette"><code>steps[color].vignette</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0, ≤ 1</span></td></tr>
           <tr id="p-steps-color.start" class="nested d1"><td><a class="param-link" href="#p-steps-color.start"><code>steps[color].start</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-color.end" class="nested d1"><td><a class="param-link" href="#p-steps-color.end"><code>steps[color].end</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-steps-transform.rotate" class="nested d1"><td><a class="param-link" href="#p-steps-transform.rotate"><code>steps[transform].rotate</code></a></td><td><code class="type">90 | 180 | 270</code></td><td>Clockwise.</td></tr>
+          <tr id="p-steps-transform.flipH" class="nested d1"><td><a class="param-link" href="#p-steps-transform.flipH"><code>steps[transform].flipH</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-steps-transform.flipV" class="nested d1"><td><a class="param-link" href="#p-steps-transform.flipV"><code>steps[transform].flipV</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-steps-transform.straighten" class="nested d1"><td><a class="param-link" href="#p-steps-transform.straighten"><code>steps[transform].straighten</code></a></td><td><code class="type">number</code></td><td>Degrees clockwise, cropped to fill. <span class="bounds">≥ -45, ≤ 45</span></td></tr>
+          <tr id="p-steps-enhance.sharpen" class="nested d1"><td><a class="param-link" href="#p-steps-enhance.sharpen"><code>steps[enhance].sharpen</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0, ≤ 1</span></td></tr>
+          <tr id="p-steps-enhance.denoise" class="nested d1"><td><a class="param-link" href="#p-steps-enhance.denoise"><code>steps[enhance].denoise</code></a></td><td><code class="type">&quot;light&quot; | &quot;medium&quot; | &quot;strong&quot;</code></td><td></td></tr>
+          <tr id="p-steps-enhance.stabilize" class="nested d1"><td><a class="param-link" href="#p-steps-enhance.stabilize"><code>steps[enhance].stabilize</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-steps-enhance.deinterlace" class="nested d1"><td><a class="param-link" href="#p-steps-enhance.deinterlace"><code>steps[enhance].deinterlace</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
           <tr id="p-steps-fade.in" class="nested d1"><td><a class="param-link" href="#p-steps-fade.in"><code>steps[fade].in</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-fade.out" class="nested d1"><td><a class="param-link" href="#p-steps-fade.out"><code>steps[fade].out</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-fade.at" class="nested d1"><td><a class="param-link" href="#p-steps-fade.at"><code>steps[fade].at</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
