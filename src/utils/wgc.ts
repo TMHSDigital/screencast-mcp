@@ -19,6 +19,7 @@
 import { ScreencastError } from "./errors.js";
 import { buildAudioInputArgs } from "./targets.js";
 import { aacArgs } from "./encode.js";
+import { addTypeCached, shimCacheDir } from "./powershell.js";
 
 export interface WgcRecorderConfig {
   ffmpeg: string;
@@ -169,8 +170,12 @@ export function nudgeScript(hwnd: number, intervalMs: number, parentPid?: number
   const watch = parentPid ? `$p=Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue
 ` : "";
   const alive = parentPid ? ` -and $p -and !$p.HasExited` : "";
-  return `Add-Type @"
-using System;using System.Runtime.InteropServices;
+  return `${addTypeCached(NUDGE_SHIM_SRC, "ScNudge", shimCacheDir())}$r=New-Object ScNudge+RECT;$r.R=1;$r.B=1
+${watch}while([ScNudge]::IsWindow([IntPtr]${hwnd})${alive}){${restore ? RESTORE_STEP(hwnd) : ""}[void][ScNudge]::RedrawWindow([IntPtr]${hwnd},[ref]$r,[IntPtr]::Zero,0x0105);Start-Sleep -Milliseconds ${intervalMs}}`;
+}
+
+/** The nudge's user32 calls, compiled once and cached (#393). */
+const NUDGE_SHIM_SRC = `using System;using System.Runtime.InteropServices;
 public class ScNudge{
  [StructLayout(LayoutKind.Sequential)] public struct RECT{public int L,T,R,B;}
  [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h,ref RECT r,IntPtr g,uint f);
@@ -178,8 +183,4 @@ public class ScNudge{
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int cx,int cy,uint f);
-}
-"@
-$r=New-Object ScNudge+RECT;$r.R=1;$r.B=1
-${watch}while([ScNudge]::IsWindow([IntPtr]${hwnd})${alive}){${restore ? RESTORE_STEP(hwnd) : ""}[void][ScNudge]::RedrawWindow([IntPtr]${hwnd},[ref]$r,[IntPtr]::Zero,0x0105);Start-Sleep -Milliseconds ${intervalMs}}`;
-}
+}`;

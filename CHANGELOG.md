@@ -14,6 +14,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A window recording with `backend` left unset no longer fails when Windows Graphics Capture gets no first frame from the window (an idle Electron or Chromium app may not repaint for WGC): it starts again with gdigrab, the window pinned on top, and `backendNote` in the result says so. With `backend: "wgc"` asked for explicitly it still fails, now with a hint to use gdigrab. The WGC repaint helper also loads its cached shim, so its first repaint comes about 0.9 s sooner (#436).
 - An `output` path in a folder that does not exist yet now works: the folder is created (once the path passes the allowed-folders check) instead of ffmpeg failing with "Could not open file". This applies to every tool that takes `output`, including `screenshot` and `start_recording` (#440).
 
 ## [0.58.0] - 2026-12-01

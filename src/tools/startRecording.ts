@@ -754,6 +754,128 @@ function registerSession(store: SessionStore, record: SessionRecord, child: Chil
   }
 }
 
+/** Said in the result when an unset backend fell back from WGC (#436). */
+export const WGC_FALLBACK_NOTE =
+  "Window capture (wgc) got no frame from the window (an idle window may not repaint), so this records with gdigrab, " +
+  "the window pinned on top until the recording stops.";
+
+/** True when a start failed because WGC never got a first frame and the
+ * caller left backend unset, so gdigrab can take over (#436). Pure. */
+export function wgcFallbackWanted(requested: string | undefined, error: unknown): boolean {
+  if (requested !== undefined) return false;
+  const msg = error instanceof Error ? error.message : String(error);
+  return /window capture/.test(msg) && NO_FRAME.test(msg);
+}
+
+/** The WGC recorder's lines for a window that never gave a frame. */
+const NO_FRAME = /wgc: (the window produced no frame|no frame was captured)/;
+
+/** One attempt at starting: prepare, take resources into `res`, spawn, and
+ * register the session. Throws on failure; the caller releases `res`. */
+async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: StartResources, fallbackNote?: string): Promise<CallToolResult> {
+  const prep = await prepareStart(server, args, extra);
+  const { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable } = prep;
+  // From here on every resource taken is released by one path on failure.
+  res.output = output;
+  res.capture = prep.capture;
+  // A screen capture of a window keeps it on top until the session ends.
+  res.pin = await holdPin(prep.capture);
+  if (webcamDevice) {
+    res.webcamRaw = webcamPartPath(output, 0);
+    mkdirSync(partsDir(output), { recursive: true });
+  }
+  if (replay) {
+    prepareReplayDir(replay);
+    res.replay = replay;
+  }
+  // The event logger starts first so the first frames have events (#118).
+  // A replay session's raw log lives in its buffer; save_replay slices the
+  // window it needs, and the helper rotates it to about the buffer's
+  // length however long the session runs (#258).
+  const keyMode: KeyMode = args.keys ?? DEFAULT_KEY_MODE;
+  const evPaths = args.events ? (replay ? { raw: join(replay.dir, "events.raw"), jsonl: "" } : eventPaths(output)) : null;
+  if (evPaths && !replay) prepareEventPaths(evPaths, args.overwrite);
+  res.evPaths = evPaths;
+  // App logs (#334): note where each file ends now; following starts once
+  // the session exists, and reads from these marks.
+  const tailer = args.logs ? new LogTailer(args.logs) : null;
+  await tailer?.mark();
+  // Hotkeys (#337) act once the session exists; a press before that is ignored.
+  let onHotkey: (action: HotkeyAction) => void = () => {};
+  res.logger = evPaths
+    ? await startEventLogger(evPaths.raw, keyMode, {
+        ...(replay ? { rotateSec: replayEventRotateSec(replay.bufferSec) } : {}),
+        ...(args.focus ? { focus: args.focus } : {}),
+        ...(args.elements ? { elements: true } : {}),
+        ...(args.hotkeys ? { hotkeys: true, onHotkey: (a: HotkeyAction) => onHotkey(a) } : {}),
+      })
+    : null;
+
+  const id = `rec-${stamp()}-${rand(6)}`;
+  const capture = { id, ffmpeg, backend, target, monitors, window, fps, quality, audio, hideCursor, dda, webcamDevice, webcamRaw: res.webcamRaw, output, maxDurationSec, replay };
+  // A hardware encoder that exits during startup is retried once with
+  // libx264, and the result says so (#253).
+  const started = await startWithEncoderFallback(firstPick, (p) => launchCapture(capture, p), {
+    why: (r) => tailLines(r.watch, 3),
+    canFallback: () => ddaUsable({ encoder: "x264", gpuFrames: false }),
+    beforeRetry: () => {
+      if (replay) resetReplaySegments(replay);
+    },
+  });
+  const { run, failure: retried, pick } = started;
+  const { child, watch, spawnedAt, captureOpts, webcam } = run;
+  if (run.settled === "exited") {
+    const tail = tailLines(watch);
+    throw new ScreencastError(
+      `Recording failed to start (${backend === "wgc" ? "window capture" : "ffmpeg"} exited immediately):\n${tail}` +
+        (retried ? `\n(Retried with libx264 after ${retried})` : ""),
+      ...(backend === "wgc" && NO_FRAME.test(tail) ? ['The window may be idle and not repainting; try backend: "gdigrab" with alwaysOnTop: true.'] : []),
+    );
+  }
+  res.child = child;
+  const { startMs, frame, record } = sessionRecordFor(args, prep, { id, child, watch, spawnedAt, captureOpts, webcam, encoder: pick.encoder, evPaths, keyMode, webcamRaw: res.webcamRaw });
+  const store = getStore();
+  registerSession(store, record, child);
+  // The session owns its resources now; finalizers release them.
+  res.handOff();
+  const logger = res.logger;
+  const pin = res.pin;
+  if (pin) trackFinalizer(id, sessionEnded(id).then(() => pin.release()));
+  // A window restored for the recording is minimized again when it ends (#387).
+  if (prep.capture.restored) trackFinalizer(id, sessionEnded(id).then(() => minimizeRestored(prep.capture)));
+  if (backend === "wgc") markRestores(store, id, child);
+  if (logger && evPaths) trackEventLog(store, id, { logger, evPaths, keyMode, startMs, frame, replay, child });
+  // Keep the on-disk record consistent if the child dies on its own: a
+  // crash is "failed" with the stderr tail, a clean exit the cap or the
+  // window closing (#240).
+  attachExitHandler(store, id, child, { backend, maxDurationSec, spawnedAt, watch });
+  if (args.perf) trackPerf(store, id, { output, startMs, window });
+  if (tailer && args.logs) trackLogs(store, id, { tailer, logs: args.logs, output, startMs });
+  if (args.hotkeys) onHotkey = hotkeyHandler(store, id);
+  if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text, backend });
+  if (args.saveWhen) watchSaveWhen(store, id, { target: args.target, exactTitle: args.exactTitle, when: args.saveWhen });
+
+  return okResponse({
+    ...startResult({
+      record,
+      audioDevice: audio?.device,
+      maxDurationSec,
+      encoder: pick.encoder,
+      encoderNote: pick.note,
+      diskNote: prep.diskNote,
+      ...(dda ? { gpuFrames: pick.gpuFrames } : {}),
+      webcamDevice,
+      window,
+      ...(evPaths ? { events: { jsonl: evPaths.jsonl, keys: keyMode } } : {}),
+      ...(args.logs ? { logs: { path: logsPath(output), missing: args.logs.some((l) => !existsSync(l.path)) } } : {}),
+      ...(args.hotkeys ? { hotkeys: { taken: logger ? hotkeysTaken(logger) : [] } } : {}),
+      ...(replay ? { replay: { ...replay, events: !!evPaths } } : {}),
+    }),
+    ...captureReport(prep.capture),
+    ...(fallbackNote ? { backendNote: fallbackNote } : {}),
+  });
+}
+
 export function register(server: McpServer): void {
   const tool: RegisteredTool = server.registerTool(
     "start_recording",
@@ -775,107 +897,22 @@ export function register(server: McpServer): void {
       if (args.startWhen) return armRecording(server, tool, args, extra);
       // Shutdown waits for this call so it can stop what it spawns (#285).
       let release = (): void => {};
-      const res = new StartResources();
+      let res = new StartResources();
       try {
         release = beginStart();
-        const prep = await prepareStart(server, args, extra);
-        const { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable } = prep;
-        // From here on every resource taken is released by one path on failure.
-        res.output = output;
-        res.capture = prep.capture;
-        // A screen capture of a window keeps it on top until the session ends.
-        res.pin = await holdPin(prep.capture);
-        if (webcamDevice) {
-          res.webcamRaw = webcamPartPath(output, 0);
-          mkdirSync(partsDir(output), { recursive: true });
+        try {
+          return await startOnce(server, args, extra, res);
+        } catch (error) {
+          // An idle window can give WGC no first frame (#436). When the caller
+          // did not ask for WGC, record it the other way instead of failing.
+          if (!wgcFallbackWanted(args.backend, error)) throw error;
+          await res.release();
+          res = new StartResources();
+          const retry: StartArgs = { ...args, backend: "gdigrab", alwaysOnTop: true };
+          // The first attempt got past consent for this target; do not ask again.
+          approvedAtArm.add(retry);
+          return await startOnce(server, retry, extra, res, WGC_FALLBACK_NOTE);
         }
-        if (replay) {
-          prepareReplayDir(replay);
-          res.replay = replay;
-        }
-        // The event logger starts first so the first frames have events (#118).
-        // A replay session's raw log lives in its buffer; save_replay slices the
-        // window it needs, and the helper rotates it to about the buffer's
-        // length however long the session runs (#258).
-        const keyMode: KeyMode = args.keys ?? DEFAULT_KEY_MODE;
-        const evPaths = args.events ? (replay ? { raw: join(replay.dir, "events.raw"), jsonl: "" } : eventPaths(output)) : null;
-        if (evPaths && !replay) prepareEventPaths(evPaths, args.overwrite);
-        res.evPaths = evPaths;
-        // App logs (#334): note where each file ends now; following starts once
-        // the session exists, and reads from these marks.
-        const tailer = args.logs ? new LogTailer(args.logs) : null;
-        await tailer?.mark();
-        // Hotkeys (#337) act once the session exists; a press before that is ignored.
-        let onHotkey: (action: HotkeyAction) => void = () => {};
-        res.logger = evPaths
-          ? await startEventLogger(evPaths.raw, keyMode, {
-              ...(replay ? { rotateSec: replayEventRotateSec(replay.bufferSec) } : {}),
-              ...(args.focus ? { focus: args.focus } : {}),
-              ...(args.elements ? { elements: true } : {}),
-              ...(args.hotkeys ? { hotkeys: true, onHotkey: (a: HotkeyAction) => onHotkey(a) } : {}),
-            })
-          : null;
-
-        const id = `rec-${stamp()}-${rand(6)}`;
-        const capture = { id, ffmpeg, backend, target, monitors, window, fps, quality, audio, hideCursor, dda, webcamDevice, webcamRaw: res.webcamRaw, output, maxDurationSec, replay };
-        // A hardware encoder that exits during startup is retried once with
-        // libx264, and the result says so (#253).
-        const started = await startWithEncoderFallback(firstPick, (p) => launchCapture(capture, p), {
-          why: (r) => tailLines(r.watch, 3),
-          canFallback: () => ddaUsable({ encoder: "x264", gpuFrames: false }),
-          beforeRetry: () => {
-            if (replay) resetReplaySegments(replay);
-          },
-        });
-        const { run, failure: retried, pick } = started;
-        const { child, watch, spawnedAt, captureOpts, webcam } = run;
-        if (run.settled === "exited") {
-          throw new ScreencastError(
-            `Recording failed to start (${backend === "wgc" ? "window capture" : "ffmpeg"} exited immediately):\n${tailLines(watch)}` +
-              (retried ? `\n(Retried with libx264 after ${retried})` : ""),
-          );
-        }
-        res.child = child;
-        const { startMs, frame, record } = sessionRecordFor(args, prep, { id, child, watch, spawnedAt, captureOpts, webcam, encoder: pick.encoder, evPaths, keyMode, webcamRaw: res.webcamRaw });
-        const store = getStore();
-        registerSession(store, record, child);
-        // The session owns its resources now; finalizers release them.
-        res.handOff();
-        const logger = res.logger;
-        const pin = res.pin;
-        if (pin) trackFinalizer(id, sessionEnded(id).then(() => pin.release()));
-        // A window restored for the recording is minimized again when it ends (#387).
-        if (prep.capture.restored) trackFinalizer(id, sessionEnded(id).then(() => minimizeRestored(prep.capture)));
-        if (backend === "wgc") markRestores(store, id, child);
-        if (logger && evPaths) trackEventLog(store, id, { logger, evPaths, keyMode, startMs, frame, replay, child });
-        // Keep the on-disk record consistent if the child dies on its own: a
-        // crash is "failed" with the stderr tail, a clean exit the cap or the
-        // window closing (#240).
-        attachExitHandler(store, id, child, { backend, maxDurationSec, spawnedAt, watch });
-        if (args.perf) trackPerf(store, id, { output, startMs, window });
-        if (tailer && args.logs) trackLogs(store, id, { tailer, logs: args.logs, output, startMs });
-        if (args.hotkeys) onHotkey = hotkeyHandler(store, id);
-        if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text, backend });
-        if (args.saveWhen) watchSaveWhen(store, id, { target: args.target, exactTitle: args.exactTitle, when: args.saveWhen });
-
-        return okResponse({
-          ...startResult({
-            record,
-            audioDevice: audio?.device,
-            maxDurationSec,
-            encoder: pick.encoder,
-            encoderNote: pick.note,
-            diskNote: prep.diskNote,
-            ...(dda ? { gpuFrames: pick.gpuFrames } : {}),
-            webcamDevice,
-            window,
-            ...(evPaths ? { events: { jsonl: evPaths.jsonl, keys: keyMode } } : {}),
-            ...(args.logs ? { logs: { path: logsPath(output), missing: args.logs.some((l) => !existsSync(l.path)) } } : {}),
-            ...(args.hotkeys ? { hotkeys: { taken: logger ? hotkeysTaken(logger) : [] } } : {}),
-            ...(replay ? { replay: { ...replay, events: !!evPaths } } : {}),
-          }),
-          ...captureReport(prep.capture),
-        });
       } catch (error) {
         await res.release();
         return errorResponse(error);
