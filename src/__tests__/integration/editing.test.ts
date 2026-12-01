@@ -185,4 +185,23 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(await rms(1.1, 0.3, "c0")).toBeLessThan(-60);
     expect(await rms(1.6, 0.3, "c0")).toBeGreaterThan(-40);
   });
+
+  it("burns word-by-word captions with the tool and in a pipeline (#424)", async () => {
+    const gray = p("gray.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=30:d=3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);
+    const srt = p("words.srt");
+    writeFileSync(srt, "1\n00:00:00,500 --> 00:00:01,000\nHELLO\n\n2\n00:00:01,000 --> 00:00:01,600\nWORLD\n");
+    const out = p("karaoke.mp4");
+    await call("burn_subtitles", { input: gray, subtitles: srt, style: "karaoke", output: out });
+    const full = (f: string, t: number) =>
+      runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "format=gray", "-f", "rawvideo", "-"]);
+    // Gray is ~128 everywhere; drawn white text is not.
+    expect(Math.max(...(await full(out, 0.8)))).toBeGreaterThan(200);
+    expect(Math.max(...(await full(out, 2.8)))).toBeLessThan(160);
+    const piped = p("pop.mp4");
+    const r = await call("pipeline", { input: gray, output: piped, steps: [{ op: "scale", width: 160 }, { op: "burn_subtitles", subtitles: srt, style: "pop", maxWords: 2 }] });
+    expect(r.steps).toEqual(["scale to 160x120", "burn_subtitles from a file, pop word-by-word"]);
+    const at = await full(piped, 1.2);
+    expect(Math.max(...at)).toBeGreaterThan(200);
+  });
 });

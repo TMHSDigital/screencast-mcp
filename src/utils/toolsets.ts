@@ -169,7 +169,7 @@ export function serverInstructions(selection: ToolsetSelection): string {
     lines.push(`Markers: ${marks.filter(Boolean).join(" ")}`);
   }
   if (on.has("audio")) {
-    lines.push("Audio: extract_audio, normalize_audio, denoise, music_bed, narrate (offline voiceover); transcribe makes an SRT for burn_subtitles (words: true for word timing, then cut_by_transcript cuts by quoting it).");
+    lines.push("Audio: extract_audio, normalize_audio, denoise, music_bed, narrate (offline TTS); transcribe makes an SRT for burn_subtitles (words: true for word-by-word captions, or for cut_by_transcript to cut by quote).");
   }
   lines.push(
     "Outputs go under SCREENCAST_HOME unless a call names a path; times are seconds and positions video pixels. " +

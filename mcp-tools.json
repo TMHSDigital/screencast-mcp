@@ -2597,7 +2597,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font.",
+    "description": "Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font, as lines or word by word.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2612,12 +2612,35 @@
           "description": "Path to an .srt (e.g. from transcribe) or .ass subtitle file."
         },
         "style": {
-          "description": "clean (default for .srt): outlined line. social: big bold text on a dark box. .ass keeps its own styling unless set.",
+          "description": "clean (default for .srt): outlined line. social: big bold text on a dark box. Word by word (best from transcribe words: true): karaoke, pop, box, word. .ass keeps its own styling unless set.",
           "type": "string",
           "enum": [
             "clean",
-            "social"
+            "social",
+            "karaoke",
+            "pop",
+            "word",
+            "box"
           ]
+        },
+        "maxWords": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "bottom",
+            "middle",
+            "top"
+          ]
+        },
+        "highlightColor": {
+          "type": "string"
+        },
+        "uppercase": {
+          "type": "boolean"
         },
         "output": {
           "description": "Output path; default SCREENCAST_HOME/edits.",
@@ -4433,8 +4456,31 @@
                     "type": "string",
                     "enum": [
                       "clean",
-                      "social"
+                      "social",
+                      "karaoke",
+                      "pop",
+                      "word",
+                      "box"
                     ]
+                  },
+                  "maxWords": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8
+                  },
+                  "position": {
+                    "type": "string",
+                    "enum": [
+                      "bottom",
+                      "middle",
+                      "top"
+                    ]
+                  },
+                  "highlightColor": {
+                    "type": "string"
+                  },
+                  "uppercase": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

@@ -10,7 +10,8 @@ import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
 import { idleOptionFields, speedRangeSchema, MAX_RANGE_FACTOR } from "./idle.js";
 import { DENOISE_STRENGTHS, loudnessTargetSchema } from "./audio.js";
-import { CAPTION_STYLE_NAMES } from "./captions.js";
+import { BURN_STYLE_NAMES } from "./captions.js";
+import { wordCaptionFields } from "./wordCaptions.js";
 import { backdropOptionsSchema } from "./backdrop.js";
 import { keystrokeOptionsSchema } from "./keystrokes.js";
 import { cursorOptionsSchema } from "./cursor.js";
@@ -80,7 +81,8 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     op: z.literal("burn_subtitles"),
     subtitles: z.string().min(1).optional(),
     transcribe: z.boolean().optional(),
-    style: z.enum(CAPTION_STYLE_NAMES).optional(),
+    style: z.enum(BURN_STYLE_NAMES).optional(),
+    ...wordCaptionFields,
   }),
   z.object({ op: z.literal("backdrop"), ...backdropOptionsSchema }),
   z.object({ op: z.literal("keystroke_overlay"), ...keystrokeOptionsSchema }),

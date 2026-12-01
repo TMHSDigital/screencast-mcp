@@ -25,7 +25,7 @@ import { type ClickPoint, readClicks } from "./zoom.js";
 import { DEFAULT_MIN_IDLE_SEC } from "./idle.js";
 import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor } from "./audio.js";
-import { buildTranscribeArgs, formatSrt, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
+import { buildTranscribeArgs, formatSrt, mergePunctuation, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
 import { bundledFontPath, resolveTextFont } from "./fonts.js";
 import { retimeAss, retimeCues, type Span } from "./timeline.js";
@@ -38,6 +38,7 @@ import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
 import { checkLut } from "./color.js";
+import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -154,6 +155,9 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
         throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
       }
       if (s.subtitles && !existsSync(s.subtitles)) throw new ScreencastError(`step ${i + 1}: subtitles file not found: ${s.subtitles}`);
+      if (isWordStyle(s.style) && s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles)) {
+        throw new ScreencastError(`step ${i + 1}: word-by-word styles need an .srt (word timing), not an .ass file.`);
+      }
       if (s.transcribe) {
         if (!hasFilter("whisper")) throw new ScreencastError(`step ${i + 1}: transcribe needs FFmpeg 8 built with whisper.cpp (no whisper filter here).`);
         resolveWhisperModel(undefined);
@@ -367,7 +371,13 @@ export function makePlanner(
   steps: PipelineStep[],
   req: PipelineRequest,
   assets: PipelineAssets,
-  measured: { idle?: Span[]; clicks: Record<number, ClickPoint[]>; audio: Record<number, AudioMeasurements>; subtitles: Record<number, string> },
+  measured: {
+    idle?: Span[];
+    clicks: Record<number, ClickPoint[]>;
+    audio: Record<number, AudioMeasurements>;
+    subtitles: Record<number, string>;
+    words?: Record<number, { cues: Cue[]; assPath: string }>;
+  },
   target: string,
 ): Planner {
   const fontsDir = dirname(bundledFontPath("regular"));
@@ -380,6 +390,7 @@ export function makePlanner(
       clicks: measured.clicks,
       audio: measured.audio,
       subtitles: measured.subtitles,
+      words: measured.words,
       fontsDir,
       chaptersFile,
     });
@@ -401,7 +412,7 @@ export async function resolvePending(
   steps: readonly PipelineStep[],
   req: PipelineRequest,
   plan: Planner,
-  out: { audio: Record<number, AudioMeasurements>; subtitles: Record<number, string> },
+  out: { audio: Record<number, AudioMeasurements>; subtitles: Record<number, string>; words?: Record<number, { cues: Cue[]; assPath: string }> },
   work: string,
   signal?: AbortSignal,
 ): Promise<{ plan: PipelinePlan; transcript?: Transcript }> {
@@ -433,12 +444,15 @@ export async function resolvePending(
       }
     } else if (p.kind === "transcribe" && s?.op === "burn_subtitles") {
       const raw = join(work, `s${p.step}_raw.srt`);
-      await runFfmpeg(probeArgs(buildTranscribeArgs(req.input, resolveWhisperModel(undefined), raw), p), req.timeoutMs, { signal });
-      const cues = existsSync(raw) ? normalizeCues(parseSrt(readFileSync(raw, "utf8"))) : [];
+      const wordStyle = isWordStyle(s.style) ? s.style : null;
+      await runFfmpeg(probeArgs(buildTranscribeArgs(req.input, resolveWhisperModel(undefined), raw, "auto", !!wordStyle), p), req.timeoutMs, { signal });
+      const parsed = existsSync(raw) ? normalizeCues(parseSrt(readFileSync(raw, "utf8"))) : [];
+      const cues = wordStyle ? mergePunctuation(parsed) : parsed;
       const file = join(work, `s${p.step}.srt`);
       out.subtitles[p.step] = cues.length > 0 ? file : "";
       if (cues.length > 0) {
-        transcript = { cues, opsBefore: p.ops.length };
+        // Word-level cues make a poor sidecar; keep the caption lines instead.
+        transcript = { cues: wordStyle ? buildWordAss(cues, 1920, 1080, wordStyle, s).lines : cues, opsBefore: p.ops.length };
         writeFileSync(file, formatSrt(cues));
       } else req.warnings.push(`Step ${p.step + 1}: no speech was recognised; no captions.`);
     } else if (p.kind === "subtitles" && s?.op === "burn_subtitles" && s.subtitles) {
@@ -454,6 +468,12 @@ export async function resolvePending(
       }
     } else {
       throw new ScreencastError(`Internal: step ${p.step + 1} cannot resolve ${p.kind}.`);
+    }
+    // Word styles read the step's cues back from the file it will burn (#424).
+    const done = out.subtitles[p.step];
+    if (s?.op === "burn_subtitles" && isWordStyle(s.style) && done && (p.kind === "transcribe" || p.kind === "subtitles")) {
+      out.words = out.words ?? {};
+      out.words[p.step] = { cues: normalizeCues(parseSrt(readFileSync(done, "utf8"))), assPath: join(work, `s${p.step}_words.ass`) };
     }
     current = plan();
   }

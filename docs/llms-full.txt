@@ -927,7 +927,11 @@ Parameters:
 - `steps[audio].add[].gain` (number; ≥ -60, ≤ 24)
 - `steps[burn_subtitles].subtitles` (string)
 - `steps[burn_subtitles].transcribe` (boolean)
-- `steps[burn_subtitles].style` ("clean" | "social")
+- `steps[burn_subtitles].style` ("clean" | "social" | "karaoke" | "pop" | "word" | "box")
+- `steps[burn_subtitles].maxWords` (integer; ≥ 1, ≤ 8)
+- `steps[burn_subtitles].position` ("bottom" | "middle" | "top")
+- `steps[burn_subtitles].highlightColor` (string)
+- `steps[burn_subtitles].uppercase` (boolean)
 - `steps[backdrop].preset` ("desktop" | "rec" | "amber" | "light")
 - `steps[backdrop].colors` (string[]; at least 1 items, at most 4 items)
 - `steps[backdrop].image` (string)
@@ -1237,13 +1241,17 @@ Minimal call:
 
 **Burn In Subtitles** (since v0.25.0)
 
-Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font.
+Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font, as lines or word by word.
 
 Parameters:
 
 - `input` (string; required): Source video path.
 - `subtitles` (string; required): Path to an .srt (e.g. from transcribe) or .ass subtitle file.
-- `style` ("clean" | "social"): clean (default for .srt): outlined line. social: big bold text on a dark box. .ass keeps its own styling unless set.
+- `style` ("clean" | "social" | "karaoke" | "pop" | "word" | "box"): clean (default for .srt): outlined line. social: big bold text on a dark box. Word by word (best from transcribe words: true): karaoke, pop, box, word. .ass keeps its own styling unless set.
+- `maxWords` (integer; ≥ 1, ≤ 8)
+- `position` ("bottom" | "middle" | "top")
+- `highlightColor` (string)
+- `uppercase` (boolean)
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 

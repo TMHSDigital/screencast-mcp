@@ -62,7 +62,7 @@ Every tool is an explicit call: nothing records on its own. Tools return file pa
 - [normalize_audio](https://tmhsdigital.github.io/screencast-mcp/tools/normalize_audio.html): Normalize loudness to a delivery target (two-pass EBU R128 loudnorm); video is copied.
 - [denoise](https://tmhsdigital.github.io/screencast-mcp/tools/denoise.html): Reduce steady background noise (fan, hum, hiss) in a recording's audio with an adaptive FFT denoiser.
 - [transcribe](https://tmhsdigital.github.io/screencast-mcp/tools/transcribe.html): Transcribe a recording's speech to an SRT subtitle file, locally, with FFmpeg 8's whisper filter (needs a whisper.cpp model file).
-- [burn_subtitles](https://tmhsdigital.github.io/screencast-mcp/tools/burn_subtitles.html): Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font.
+- [burn_subtitles](https://tmhsdigital.github.io/screencast-mcp/tools/burn_subtitles.html): Burn SRT/ASS subtitles (e.g. from transcribe) into a video in the bundled font, as lines or word by word.
 - [chapters](https://tmhsdigital.github.io/screencast-mcp/tools/chapters.html): Write chapters (markers, scene changes, transcript, or a list) into an mp4/mkv/mov copy without re-encoding; returns YouTube chapter text.
 - [clip](https://tmhsdigital.github.io/screencast-mcp/tools/clip.html): Extract several frame-exact segments, each to its own file.
 - [cut_idle](https://tmhsdigital.github.io/screencast-mcp/tools/cut_idle.html): Remove dead air: cut stretches where the screen is frozen (and silent), keeping a short pad.

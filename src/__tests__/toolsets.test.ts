@@ -34,12 +34,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * color (#418) to about 109.7 KB,
  * transform and enhance (#419) to about 110.4 KB,
  * speed ramps, interpolation and fps (#421) to about 111 KB,
- * audio mixing (#426) to about 112.1 KB.
+ * audio mixing (#426) to about 112.1 KB,
+ * word-by-word captions (#424) to about 112.6 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 112_200;
+const TOOLS_LIST_BUDGET_BYTES = 112_700;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

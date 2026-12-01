@@ -43,6 +43,7 @@ import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { fadeParts, fpsFilter, freezeParts, reverseParts } from "./effects.js";
 import { colorParts } from "./color.js";
 import { mixFilters, mixInParts } from "./mix.js";
+import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
@@ -116,6 +117,8 @@ export interface PipelineOptions {
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
   titles?: Record<number, { textFile: string; fontFile: string }>;
+  /** Word-style captions (#424): the step's cues and where its .ass goes. */
+  words?: Record<number, { cues: Cue[]; assPath: string }>;
 }
 
 export interface PipelinePlan {
@@ -464,8 +467,17 @@ export function planPipeline(
         if (file === undefined) pend(s.transcribe ? "transcribe" : "subtitles");
         const ass = !!s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles);
         const style = s.style ?? (ass ? null : "clean");
+        const from = s.transcribe ? "from a transcript" : "from a file";
+        if (isWordStyle(style)) {
+          // The .ass is written from the cues at this step's frame size (#424).
+          const w = opts.words?.[i];
+          if (w) files.push({ path: w.assPath, content: buildWordAss(w.cues, W, H, style, s).ass });
+          chain(subtitlesFilter(w?.assPath ?? "<words.ass>", opts.fontsDir ?? "<fonts>", null));
+          summary.push(`burn_subtitles ${from}, ${style} word-by-word`);
+          break;
+        }
         chain(subtitlesFilter(file ?? "<subtitles.srt>", opts.fontsDir ?? "<fonts>", style));
-        summary.push(`burn_subtitles ${s.transcribe ? "from a transcript" : "from a file"}, ${style ?? "file"} style`);
+        summary.push(`burn_subtitles ${from}, ${style ?? "file"} style`);
         break;
       }
       case "backdrop": {

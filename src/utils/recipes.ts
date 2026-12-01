@@ -32,7 +32,7 @@ export function recipeSteps(recipe: Recipe, ctx: RecipeContext): { steps: Pipeli
   const steps: PipelineStepInput[] = [{ op: "cut_idle" }];
   if (ctx.hasClicks) steps.push({ op: "zoom", follow: "clicks" });
   else notes.push("zoom left out: no event log with clicks (record with start_recording events: true).");
-  const captions = (style: "clean" | "social") => {
+  const captions = (style: "clean" | "pop") => {
     if (!ctx.hasAudio) return;
     if (ctx.transcribeBlocker) notes.push(`captions left out: ${ctx.transcribeBlocker}`);
     else steps.push({ op: "burn_subtitles", transcribe: true, style });
@@ -51,7 +51,8 @@ export function recipeSteps(recipe: Recipe, ctx: RecipeContext): { steps: Pipeli
       if (ctx.hasAudio) steps.push({ op: "audio", normalize: "youtube" });
       // Captions go on the vertical canvas, so they sit in the bar under the footage.
       steps.push({ op: "reframe", aspect: "9:16" });
-      captions("social");
+      // Word-by-word captions, as short-form viewers expect (#424).
+      captions("pop");
       steps.push({ op: "export_preset", platform: "instagram_reel" });
       break;
     default:
