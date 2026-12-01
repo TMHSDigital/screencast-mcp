@@ -3309,7 +3309,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Generate a title card clip (centered text on a solid background, silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.",
+    "description": "Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3358,6 +3358,31 @@
         "bold": {
           "description": "Use the bold weight (default true).",
           "type": "boolean"
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "animation": {
+          "type": "string",
+          "enum": [
+            "none",
+            "fade",
+            "slide_up",
+            "slide_left",
+            "pop",
+            "typewriter",
+            "word_by_word"
+          ]
+        },
+        "bgTo": {
+          "description": "Gradient: bg at the top to this at the bottom.",
+          "type": "string"
+        },
+        "bgImage": {
+          "description": "Background image file, filling the card.",
+          "type": "string",
+          "minLength": 1
         },
         "fontFile": {
           "description": "Font: .ttf/.otf/.ttc path or C:\\Windows\\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.",
@@ -3681,7 +3706,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
+    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4678,11 +4703,119 @@
                     "description": "Font: .ttf/.otf/.ttc path or C:\\Windows\\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.",
                     "type": "string",
                     "minLength": 1
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "animation": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "fade",
+                      "slide_up",
+                      "slide_left",
+                      "pop",
+                      "typewriter",
+                      "word_by_word"
+                    ]
+                  },
+                  "bgTo": {
+                    "description": "Gradient: bg at the top to this at the bottom.",
+                    "type": "string"
+                  },
+                  "bgImage": {
+                    "description": "Background image file, filling the card.",
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [
                   "op",
                   "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "text"
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "subtitle": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "lower_third",
+                            "caption_bar",
+                            "badge",
+                            "big_center",
+                            "plain"
+                          ]
+                        },
+                        "from": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "to": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "animation": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "fade",
+                            "slide_up",
+                            "slide_left",
+                            "pop",
+                            "typewriter",
+                            "word_by_word"
+                          ]
+                        },
+                        "color": {
+                          "type": "string"
+                        },
+                        "bg": {
+                          "description": "Box color, #rrggbb or #rrggbbaa; none for no box.",
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "op",
+                  "items"
                 ]
               },
               {

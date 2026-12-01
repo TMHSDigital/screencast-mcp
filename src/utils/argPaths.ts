@@ -14,7 +14,7 @@ import { assertInputAllowed, assertLocalPath } from "./paths.js";
 export const INPUT_KEYS = new Set([
   "input", "inputs", "inputA", "inputB", "clips", "a", "b", "image", "overlay",
   "music", "video", "subtitles", "srt", "transcript", "events",
-  "path", "file", "perf", "fromEdit", "lut",
+  "path", "file", "perf", "fromEdit", "lut", "bgImage",
 ]);
 
 /** Paths the server writes: only the network check here; the tools confine

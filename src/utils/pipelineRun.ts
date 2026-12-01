@@ -170,6 +170,10 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
         if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`);
         throw err;
       }
+    } else if (s.op === "title_card" && s.bgImage && !existsSync(s.bgImage)) {
+      throw new ScreencastError(`step ${i + 1}: background image not found: ${s.bgImage}`);
+    } else if (s.op === "text" && !hasFilter("subtitles")) {
+      throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass) for text.", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
     } else if (s.op === "overlay") {
       for (const l of s.layers) if (!existsSync(l.file)) throw new ScreencastError(`step ${i + 1}: overlay file not found: ${l.file}`);
     } else if (s.op === "audio" && (s.add || s.replace)) {
@@ -315,7 +319,8 @@ export interface PipelineAssets {
   fallbackFonts: Array<{ step: number; item: number; fontFile: string }>;
   keystrokes: Record<number, KeystrokeStepAssets>;
   cursor: Record<number, CursorStepAssets>;
-  titles: Record<number, { textFile: string; fontFile: string }>;
+  titles: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
+  texts: Record<number, string>;
   layers: Record<number, LayerMedia[]>;
 }
 
@@ -327,7 +332,7 @@ const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerC
  * planned on the source's clock; planPipeline moves them through earlier
  * timing changes, crops and scales. */
 export async function prepareAssets(steps: readonly PipelineStep[], req: PipelineRequest, work: string, dryRun: boolean): Promise<PipelineAssets> {
-  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, layers: {} };
+  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, layers: {} };
   for (const [i, s] of steps.entries()) {
     if (s.op === "callout") {
       const c = dryRun
@@ -353,6 +358,8 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
         sprite: cursorSpritePath(),
         commandsFile: dryRun ? `<cursor ${i}.cmd>` : join(work, `s${i}_cursor.cmd`),
       };
+    } else if (s.op === "text") {
+      a.texts[i] = dryRun ? `<text ${i}.ass>` : join(work, `s${i}_text.ass`);
     } else if (s.op === "overlay") {
       // Layer sizes, so slides, pops and blends know their extent (#422).
       a.layers[i] = await Promise.all(
@@ -367,7 +374,8 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
       const font = resolveTextFont(s.text, { weight: "bold", fontFile: s.fontFile });
       const textFile = dryRun ? `<title ${i}.txt>` : join(work, `s${i}_title.txt`);
       if (!dryRun) writeFileSync(textFile, s.text);
-      a.titles[i] = { textFile, fontFile: font.fontFile };
+      const styled = !!(s.subtitle || (s.animation && s.animation !== "none"));
+      a.titles[i] = { textFile, fontFile: font.fontFile, ...(styled && { assFile: dryRun ? `<title ${i}.ass>` : join(work, `s${i}_title.ass`) }) };
       if (font.fallback) a.fallbackFonts.push({ step: i, item: 0, fontFile: font.fontFile });
       if (font.warning) req.warnings.push(stepWarning(i, font.warning));
     }
@@ -400,6 +408,7 @@ export function makePlanner(
       cursor: assets.cursor,
       titles: assets.titles,
       layers: assets.layers,
+      texts: assets.texts,
       idle: measured.idle,
       clicks: measured.clicks,
       audio: measured.audio,

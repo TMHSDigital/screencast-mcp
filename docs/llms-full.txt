@@ -819,7 +819,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -962,6 +962,22 @@ Parameters:
 - `steps[title_card].fontColor` (string)
 - `steps[title_card].fontSize` (integer; > 0, ≤ 9007199254740991)
 - `steps[title_card].fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
+- `steps[title_card].subtitle` (string; at most 300 characters)
+- `steps[title_card].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
+- `steps[title_card].bgTo` (string): Gradient: bg at the top to this at the bottom.
+- `steps[title_card].bgImage` (string): Background image file, filling the card.
+- `steps[text].items` (object[]; required, at least 1 items, at most 30 items)
+- `steps[text].items[].text` (string; required, at most 500 characters)
+- `steps[text].items[].subtitle` (string; at most 300 characters)
+- `steps[text].items[].preset` ("lower_third" | "caption_bar" | "badge" | "big_center" | "plain")
+- `steps[text].items[].from` (number; ≥ 0)
+- `steps[text].items[].to` (number; > 0)
+- `steps[text].items[].x` (number)
+- `steps[text].items[].y` (number)
+- `steps[text].items[].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
+- `steps[text].items[].color` (string)
+- `steps[text].items[].bg` (string): Box color, #rrggbb or #rrggbbaa; none for no box.
+- `steps[text].items[].size` (integer; > 0, ≤ 9007199254740991)
 - `steps[music].music` (string; required)
 - `steps[music].musicVolume` (number; ≥ 0)
 - `steps[music].fadeIn` (number; ≥ 0)
@@ -1376,7 +1392,7 @@ Minimal call:
 
 **Title Card** (since v0.7.0)
 
-Generate a title card clip (centered text on a solid background, silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.
+Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.
 
 Parameters:
 
@@ -1389,6 +1405,10 @@ Parameters:
 - `fontColor` (string): Text color (default white).
 - `fontSize` (integer; > 0, ≤ 9007199254740991): Text size in px (default 96).
 - `bold` (boolean): Use the bold weight (default true).
+- `subtitle` (string; at most 300 characters)
+- `animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
+- `bgTo` (string): Gradient: bg at the top to this at the bottom.
+- `bgImage` (string): Background image file, filling the card.
 - `fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.

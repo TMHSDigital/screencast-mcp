@@ -11,6 +11,8 @@ import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, FASTSTART } from "./encode.js";
 import { escapeFilterPath } from "./fonts.js";
+import { subtitlesFilter } from "./captions.js";
+import { titleAss, type TextAnimation } from "./textScene.js";
 import {
   validateTransition,
   validateColor,
@@ -243,6 +245,19 @@ export interface TitleCardOptions {
   fontColor?: string;
   fontSize?: number;
   quality?: Quality;
+  /** The title text itself, for the .ass path (a subtitle or animation). */
+  text?: string;
+  /** A smaller second line (#423). */
+  subtitle?: string;
+  /** How the text comes in (#423); with a subtitle, default fade. */
+  animation?: TextAnimation;
+  /** Gradient from bg (top) to this color (bottom) (#423). */
+  bgTo?: string;
+  /** An image filling the card behind the text (#423). */
+  bgImage?: string;
+  /** Where the caller writes the .ass a subtitle or animation needs, and the bundled fonts. */
+  assFile?: string;
+  fontsDir?: string;
 }
 
 /** Generate a standalone title clip: a solid background with centered text from
@@ -257,9 +272,20 @@ export function buildTitleCardArgs(
   output: string,
   opts: TitleCardOptions = {},
 ): string[] {
+  return buildTitleCard(textFile, fontFile, output, opts).args;
+}
+
+/** The title card's ffmpeg args, and the .ass the caller writes to
+ * opts.assFile first when the card has a subtitle or animation (#423). */
+export function buildTitleCard(
+  textFile: string,
+  fontFile: string,
+  output: string,
+  opts: TitleCardOptions = {},
+): { args: string[]; ass?: string } {
   const { w, h } = producedDims(opts);
   const card = titleCardParts(textFile, fontFile, { ...opts, width: w, height: h, fps: opts.fps ?? DEFAULT_PRODUCE_FPS, fontSize: opts.fontSize ?? 96 });
-  return [
+  const args = [
     "-y",
     "-f", "lavfi", "-i", card.color,
     "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
@@ -268,6 +294,7 @@ export function buildTitleCardArgs(
     ...encodeTail({ quality: opts.quality ?? DEFAULT_QUALITY, audio: "aac", faststart: true }),
     output,
   ];
+  return { args, ...(card.ass && { ass: card.ass }) };
 }
 
 /** A title card's two filters: the `color` source (size, length, rate, and
@@ -277,9 +304,10 @@ export function titleCardParts(
   textFile: string,
   fontFile: string,
   opts: TitleCardOptions & { width: number; height: number; fps: number; fontSize: number },
-): { color: string; draw: string; duration: number } {
+): { color: string; draw: string; duration: number; ass?: string } {
   const dur = opts.duration ?? DEFAULT_TITLE_DURATION;
   const bg = validateColor(opts.bg ?? "black", "bg");
+  const bgTo = opts.bgTo === undefined ? null : validateColor(opts.bgTo, "bgTo");
   const fontColor = validateColor(opts.fontColor ?? "white", "fontColor");
   if (!Number.isFinite(dur) || dur <= 0) {
     throw new ScreencastError("title duration must be a positive number.");
@@ -293,7 +321,32 @@ export function titleCardParts(
     `fontcolor=${fontColor}:fontsize=${opts.fontSize}:` +
     `x=(w-text_w)/2:y=(h-text_h)/2:` +
     `shadowcolor=black@0.5:shadowx=2:shadowy=2`;
-  return { color: `color=c=${bg}:s=${opts.width}x${opts.height}:d=${dur}:r=${opts.fps}`, draw, duration: dur };
+  const size = `${opts.width}x${opts.height}`;
+  // The background: an image filling the card, a top-to-bottom gradient, or a color (#423).
+  const color = opts.bgImage
+    ? `movie=filename=${escapeFilterPath(opts.bgImage)},scale=${opts.width}:${opts.height}:force_original_aspect_ratio=increase,` +
+      `crop=${opts.width}:${opts.height},setsar=1,loop=loop=-1:size=1,trim=duration=${dur},fps=${opts.fps},format=yuv420p`
+    : bgTo
+      ? `gradients=s=${size}:c0=${bg}:c1=${bgTo}:x0=0:y0=0:x1=0:y1=${opts.height}:nb_colors=2:speed=0:d=${dur}:r=${opts.fps}`
+      : `color=c=${bg}:s=${size}:d=${dur}:r=${opts.fps}`;
+  if (opts.subtitle || (opts.animation && opts.animation !== "none")) {
+    // Drawn by libass from an .ass the caller writes: two lines, animated.
+    const ass = titleAss(
+      { text: readTitleText(opts), ...(opts.subtitle && { subtitle: opts.subtitle }), ...(opts.animation && { animation: opts.animation }), ...(opts.fontColor && { fontColor: opts.fontColor }), fontSize: opts.fontSize },
+      opts.width,
+      opts.height,
+      dur,
+    );
+    const file = opts.assFile ?? "<title.ass>";
+    return { color, draw: subtitlesFilter(file, opts.fontsDir ?? "<fonts>", null), duration: dur, ass };
+  }
+  return { color, draw, duration: dur };
+}
+
+/** The card's text for the .ass path: given inline, since it is escaped there. */
+function readTitleText(opts: { text?: string }): string {
+  if (!opts.text) throw new ScreencastError("Internal: a subtitled or animated title card needs its text.");
+  return opts.text;
 }
 
 export interface MusicBedOptions {

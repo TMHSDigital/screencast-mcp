@@ -45,6 +45,7 @@ import { colorParts } from "./color.js";
 import { mixFilters, mixInParts } from "./mix.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { layerSteps, type LayerMedia } from "./layers.js";
+import { buildTextAss } from "./textScene.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
@@ -117,7 +118,9 @@ export interface PipelineOptions {
   /** Where libass finds the bundled fonts. */
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
-  titles?: Record<number, { textFile: string; fontFile: string }>;
+  titles?: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
+  /** Where each text step's .ass goes (#423). */
+  texts?: Record<number, string>;
   /** Each overlay step's layer sizes (#422), probed from the files. */
   layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
@@ -554,6 +557,14 @@ export function planPipeline(
         summary.push(lp.summary);
         break;
       }
+      case "text": {
+        // Drawn by libass from an .ass written at this frame's size (#423).
+        const path = opts.texts?.[i] ?? "<text.ass>";
+        files.push({ path, content: buildTextAss(s.items, W, H, dur) });
+        chain(subtitlesFilter(path, opts.fontsDir ?? "<fonts>", null));
+        summary.push(`text ${s.items.length} item(s)`);
+        break;
+      }
       case "transform": {
         const { op: _op, ...to } = s;
         const t = transformParts(to, W, H);
@@ -617,7 +628,16 @@ export function planPipeline(
         const intro = (s.at ?? "intro") === "intro";
         // title_card's 96 px at 1080p, kept in proportion to this frame.
         const fontSize = s.fontSize ?? Math.max(8, Math.round((H * 96) / 1080));
-        const card = titleCardParts(a.textFile, a.fontFile, { ...s, width: W, height: H, fps: r3(fps), fontSize });
+        const card = titleCardParts(a.textFile, a.fontFile, {
+          ...s,
+          width: W,
+          height: H,
+          fps: r3(fps),
+          fontSize,
+          ...(a.assFile && { assFile: a.assFile }),
+          ...(opts.fontsDir && { fontsDir: opts.fontsDir }),
+        });
+        if (card.ass && a.assFile) files.push({ path: a.assFile, content: card.ass });
         graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${cur}setsar=1,format=yuv420p[${tag}v]`);
         const [first, second] = intro ? ["c", "v"] : ["v", "c"];
         if (src.hasAudio) {

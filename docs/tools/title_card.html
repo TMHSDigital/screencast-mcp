@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>title_card — Screencast MCP</title>
-  <meta name="description" content="Generate a title card clip (centered text on a solid background, silent audio track) to stitch in with assemble_highlights.">
+  <meta name="description" content="Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/title_card.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="title_card — Screencast MCP">
-  <meta property="og:description" content="Generate a title card clip (centered text on a solid background, silent audio track) to stitch in with assemble_highlights.">
+  <meta property="og:description" content="Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/title_card.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / PRODUCE</p>
       <h1>Title Card</h1>
       <p class="tool-id"><code>title_card</code></p>
-      <p class="lede">Generate a title card clip (centered text on a solid background, silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.</p>
+      <p class="lede">Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.</p>
       <p class="chips"><span class="chip set">produce</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.7.0</span></p>
     </section>
 
@@ -64,6 +64,10 @@
           <tr id="p-fontColor"><td><a class="param-link" href="#p-fontColor"><code>fontColor</code></a></td><td><code class="type">string</code></td><td>Text color (default white).</td></tr>
           <tr id="p-fontSize"><td><a class="param-link" href="#p-fontSize"><code>fontSize</code></a></td><td><code class="type">integer</code></td><td>Text size in px (default 96). <span class="bounds">&gt; 0, ≤ 9007199254740991</span></td></tr>
           <tr id="p-bold"><td><a class="param-link" href="#p-bold"><code>bold</code></a></td><td><code class="type">boolean</code></td><td>Use the bold weight (default true).</td></tr>
+          <tr id="p-subtitle"><td><a class="param-link" href="#p-subtitle"><code>subtitle</code></a></td><td><code class="type">string</code></td><td> <span class="bounds">at most 300 characters</span></td></tr>
+          <tr id="p-animation"><td><a class="param-link" href="#p-animation"><code>animation</code></a></td><td><code class="type">&quot;none&quot; | &quot;fade&quot; | &quot;slide_up&quot; | &quot;slide_left&quot; | &quot;pop&quot; | &quot;typewriter&quot; | &quot;word_by_word&quot;</code></td><td></td></tr>
+          <tr id="p-bgTo"><td><a class="param-link" href="#p-bgTo"><code>bgTo</code></a></td><td><code class="type">string</code></td><td>Gradient: bg at the top to this at the bottom.</td></tr>
+          <tr id="p-bgImage"><td><a class="param-link" href="#p-bgImage"><code>bgImage</code></a></td><td><code class="type">string</code></td><td>Background image file, filling the card.</td></tr>
           <tr id="p-fontFile"><td><a class="param-link" href="#p-fontFile"><code>fontFile</code></a></td><td><code class="type">string</code></td><td>Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.</td></tr>
           <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
           <tr id="p-overwrite"><td><a class="param-link" href="#p-overwrite"><code>overwrite</code></a></td><td><code class="type">boolean</code></td><td>Replace an existing output.</td></tr>
@@ -80,7 +84,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:10</span><span>WHAT COMES BACK</span></div>
-      <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
+      <p>Structured content (<code>structuredContent</code>), alongside a text summary and any inline images:</p>
       <div class="table-scroll">
       <table class="params">
         <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>

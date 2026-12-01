@@ -283,4 +283,38 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await px(230, 116))[2]).toBeGreaterThan(180);
     expect((await px(190, 160))[1]).toBeGreaterThan(150);
   });
+
+  it("text items and richer title cards render (#423)", async () => {
+    const gray = p("gray4.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);
+    const out = p("text.mp4");
+    const r = await call("pipeline", {
+      input: gray,
+      output: out,
+      steps: [
+        { op: "text", items: [{ text: "Ada Lovelace", subtitle: "Engineer", preset: "lower_third", from: 0.5, to: 3.5 }, { text: "LIVE", preset: "badge" }] },
+        { op: "title_card", text: "The end", subtitle: "thanks for watching", at: "outro", duration: 1, bg: "#101020", bgTo: "#2040a0", animation: "fade" },
+      ],
+    });
+    expect(r.durationSec).toBeCloseTo(5, 0);
+    const region = async (t: number, crop: string) =>
+      runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", out, "-frames:v", "1", "-vf", `crop=${crop},format=rgb24`, "-f", "rawvideo", "-"]);
+    // The lower third's blue box sits bottom left once it has slid in.
+    const lt = await region(2, "200:40:40:300");
+    let blue = 0;
+    for (let i = 0; i < lt.length; i += 3) if (lt[i + 2]! > lt[i]! + 60) blue++;
+    expect(blue).toBeGreaterThan(200);
+    // The outro card has a gradient: darker at the top than the bottom.
+    const top = await region(4.6, "640:20:0:0");
+    const bottom = await region(4.6, "640:20:0:340");
+    expect(mean(bottom)).toBeGreaterThan(mean(top) + 10);
+    // The title_card tool with an image background and a typewriter subtitle.
+    const bg = p("bg.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=200x100", "-frames:v", "1", bg]);
+    const card = p("card.mp4");
+    await call("title_card", { text: "Hello", subtitle: "world", animation: "typewriter", bgImage: bg, width: 320, height: 180, duration: 2, output: card });
+    const c = await runFfmpegBuffer(["-v", "error", "-ss", "1.5", "-i", card, "-frames:v", "1", "-vf", "crop=4:4:2:2,format=rgb24", "-f", "rawvideo", "-"]);
+    expect(c[0]!).toBeGreaterThan(180);
+    expect(c[1]!).toBeLessThan(80);
+  });
 });

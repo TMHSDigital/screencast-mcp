@@ -19,6 +19,7 @@ import { FPS_METHODS, MAX_FREEZE_SEC } from "./effects.js";
 import { colorOptionsSchema } from "./color.js";
 import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
+import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
 
 const aspect = z.enum(ASPECTS);
@@ -97,7 +98,9 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     fontColor: z.string().optional(),
     fontSize: z.number().int().positive().optional(),
     fontFile: fontFileSchema,
+    ...titleCardExtras,
   }),
+  z.object({ op: z.literal("text"), items: z.array(textItemSchema).min(1).max(MAX_TEXT_ITEMS) }),
   z.object({
     op: z.literal("music"),
     music: z.string().min(1),
