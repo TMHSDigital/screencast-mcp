@@ -39,7 +39,7 @@ export function mapTime(t: number, ops: readonly TimeOp[]): number | null {
       if (v < op.start || v >= op.end) return null;
       v -= op.start;
     } else if (op.op === "speed") v /= op.factor;
-    else if (op.op === "shift") v += op.sec;
+    else if (op.op === "shift") v += v >= (op.at ?? 0) ? op.sec : 0;
     else v -= cutShift(v, op.spans);
   }
   return v;
@@ -57,8 +57,9 @@ export function mapWindow(from: number, to: number, ops: readonly TimeOp[]): [nu
       a /= op.factor;
       b /= op.factor;
     } else if (op.op === "shift") {
-      a += op.sec;
-      b += op.sec;
+      const from = op.at ?? 0;
+      if (a >= from) a += op.sec;
+      if (b > from) b += op.sec;
     } else {
       a -= cutShift(a, op.spans);
       b -= cutShift(b, op.spans);

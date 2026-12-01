@@ -45,8 +45,9 @@ export type TimeOp =
   | { op: "speed"; factor: number }
   /** Spans removed, or with `factor`, played faster (#320). */
   | { op: "cut"; spans: Array<{ start: number; end: number; factor?: number }> }
-  /** Everything moved later by `sec` (an intro title card put in front, #367). */
-  | { op: "shift"; sec: number };
+  /** Everything from `at` (default 0) moved later by `sec`: an intro title
+   * card put in front (#367), or a freeze frame inserted at `at` (#420). */
+  | { op: "shift"; sec: number; at?: number };
 
 export const MAX_MARKERS = 500;
 export const MAX_LABEL = 200;
@@ -142,7 +143,7 @@ export function retimeMarkers(markers: readonly Marker[], ops: readonly TimeOp[]
       continue;
     }
     if (op.op === "shift") {
-      cur = cur.map((m) => ({ ...m, t: r3(m.t + op.sec) }));
+      cur = cur.map((m) => (m.t >= (op.at ?? 0) ? { ...m, t: r3(m.t + op.sec) } : m));
       continue;
     }
     const inside = cur.filter((m) => m.t >= op.start && m.t < op.end).map((m) => ({ ...m, t: r3(m.t - op.start) }));

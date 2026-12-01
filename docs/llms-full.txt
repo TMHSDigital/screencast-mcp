@@ -817,7 +817,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -940,6 +940,17 @@ Parameters:
 - `steps[music].fadeIn` (number; ≥ 0)
 - `steps[music].fadeOut` (number; ≥ 0)
 - `steps[music].duck` (boolean)
+- `steps[fade].in` (number; ≥ 0)
+- `steps[fade].out` (number; ≥ 0)
+- `steps[fade].at` (number; ≥ 0)
+- `steps[fade].duration` (number; > 0)
+- `steps[fade].color` (string)
+- `steps[fade].audio` (boolean)
+- `steps[freeze].at` (number; required, ≥ 0)
+- `steps[freeze].duration` (number; required, > 0, ≤ 60)
+- `steps[reverse].start` (number; required, ≥ 0)
+- `steps[reverse].end` (number; required, > 0)
+- `steps[reverse].mode` ("replace" | "boomerang")
 - `steps[export_preset].platform` ("youtube" | "instagram_reel" | "tiktok" | "x" | "square" | "steam_trailer" | "vertical_reel"; required)
 - `steps[export_preset].fit` ("pad" | "crop")
 - `steps[export_gif].format` ("gif" | "webp")

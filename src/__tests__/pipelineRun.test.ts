@@ -47,7 +47,7 @@ describe("resolveSecrets", () => {
 
   it("refuses a secret scan after speed or cut_idle (it scans the source's clock)", async () => {
     const req = request([{ op: "speed", factor: 2 }, { op: "redact", secrets: true }]);
-    await expect(resolveSecrets(req, true)).rejects.toThrow("step 2: put a redact with secrets before speed and cut_idle");
+    await expect(resolveSecrets(req, true)).rejects.toThrow("step 2: put a redact with secrets before speed, cut_idle");
   });
 
   it("a dry run skips the scan, warns, and keeps the redact with a placeholder region (#384)", async () => {

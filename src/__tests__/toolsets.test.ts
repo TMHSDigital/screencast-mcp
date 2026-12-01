@@ -29,11 +29,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * 0.51's perf_overlay tool to about 106.3 KB, and the pipeline title_card
  * step (#367) to about 107.2 KB, and alwaysOnTop with automatic window
  * backends on four capture tools to about 107.7 KB, and stop_recording's
- * preview (#414) to about 108.1 KB. Raise it only deliberately,
+ * preview (#414) to about 108.1 KB. The editing-parity ops (#417-#430)
+ * grow it on purpose: fade, freeze and reverse (#420) to about 108.9 KB.
+ * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 108_200;
+const TOOLS_LIST_BUDGET_BYTES = 109_000;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

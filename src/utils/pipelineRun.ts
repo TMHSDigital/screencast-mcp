@@ -250,8 +250,8 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     const regions = [...(s.regions ?? [])];
     if (s.secrets) {
       const before = req.steps.slice(0, i);
-      if (before.some((x) => x.op === "speed" || x.op === "cut_idle")) {
-        throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed and cut_idle; it scans the source's clock.`);
+      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
+        throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed, cut_idle, freeze and reverse; it scans the source's clock.`);
       }
       const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });

@@ -1,0 +1,94 @@
+/**
+ * The editing-parity ops (#417-#430) against real ffmpeg: each renders, keeps
+ * video and audio the same length, and does what it says to the pixels.
+ */
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
+
+const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
+const AVAILABLE = binaryWorks(FFMPEG) && binaryWorks(FFPROBE);
+
+const home = mkdtempSync(join(tmpdir(), "sc-editing-it-"));
+process.env.SCREENCAST_HOME = home;
+const p = (name: string) => join(home, name);
+
+export async function streams(f: string): Promise<{ video: number; audio?: number }> {
+  const r = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", f]);
+  const s = JSON.parse(r.stdout).streams as Array<{ codec_type: string; duration: string }>;
+  return Object.fromEntries(s.map((x) => [x.codec_type, Number(x.duration)])) as { video: number; audio?: number };
+}
+
+/** The frame at `t`, scaled to 32x24 gray. */
+const frame = (f: string, t: number) =>
+  runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=32:24,format=gray", "-f", "rawvideo", "-"]);
+/** The frame at `t`, scaled to 8x6 RGB. */
+export const rgb = (f: string, t: number) =>
+  runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:6,format=rgb24", "-f", "rawvideo", "-"]);
+const mean = (b: Buffer) => b.reduce((s, v) => s + v, 0) / b.length;
+const meanDiff = (a: Buffer, b: Buffer) => a.reduce((s, v, i) => s + Math.abs(v - (b[i] ?? 0)), 0) / a.length;
+
+describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_000 }, () => {
+  const src = p("src.mp4"); // 6 s moving test pattern with a tone
+  let client: Client;
+
+  beforeAll(async () => {
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=6", "-f", "lavfi", "-i", "sine=f=440:d=6:r=48000",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", src,
+    ]);
+    const { createServer } = await import("../../server.js");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(serverSide);
+    client = new Client({ name: "editing-it", version: "0.0.0" });
+    await client.connect(clientSide);
+  }, 120_000);
+
+  afterAll(async () => {
+    await client?.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  async function call(name: string, args: Record<string, unknown>) {
+    const res = await client.callTool({ name, arguments: args });
+    const text = (res.content as Array<{ type: string; text?: string }>).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    if (res.isError) throw new Error(text);
+    return JSON.parse(text) as Record<string, unknown>;
+  }
+
+  it("fade dips to black mid-video and fades the ends (#420)", async () => {
+    const out = p("fade.mp4");
+    await call("pipeline", { input: src, output: out, steps: [{ op: "fade", in: 0.5, out: 0.5 }, { op: "fade", at: 3, duration: 1 }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(6, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+    expect(mean(await frame(out, 3))).toBeLessThan(25);
+    expect(mean(await frame(out, 0))).toBeLessThan(25);
+    expect(mean(await frame(out, 1.5))).toBeGreaterThan(60);
+  });
+
+  it("freeze holds one frame and lengthens video and audio (#420)", async () => {
+    const out = p("freeze.mp4");
+    await call("pipeline", { input: src, output: out, steps: [{ op: "freeze", at: 2, duration: 2 }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(8, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+    expect(meanDiff(await frame(out, 2.3), await frame(out, 3.6))).toBeLessThan(2);
+    expect(meanDiff(await frame(out, 4.5), await frame(src, 2.5))).toBeLessThan(6);
+  });
+
+  it("reverse plays a range backwards in place (#420)", async () => {
+    const out = p("reverse.mp4");
+    await call("pipeline", { input: src, output: out, steps: [{ op: "reverse", start: 1, end: 3 }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(6, 0);
+    // 1.5 s into the output is 2.5 s into the source.
+    expect(meanDiff(await frame(out, 1.5), await frame(src, 2.5))).toBeLessThan(6);
+    expect(meanDiff(await frame(out, 4.5), await frame(src, 4.5))).toBeLessThan(6);
+  });
+});

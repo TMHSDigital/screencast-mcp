@@ -143,8 +143,8 @@ export function serverInstructions(selection: ToolsetSelection): string {
   }
   if (on.has("edit")) {
     lines.push(
-      "Edit: prefer one pipeline call (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, reframe, zoom, backdrop, " +
-        "audio, burn_subtitles, then export_preset or export_gif) over chaining single-edit tools; each tool call re-encodes. " +
+      "Edit: prefer one pipeline call (its steps cover trim, crop, speed, cut_idle, redact, callout, zoom, cursor, audio, captions, " +
+        "fades and more, then export_preset or export_gif) over chaining single-edit tools; each tool call re-encodes. " +
         "To polish a raw recording, start from pipeline recipe pr_demo, tutorial or social_reel (dryRun shows its steps). trim = one " +
         "segment, clip = several files; export_gif for size-bounded GIF/WebP, compress for a smaller mp4.",
     );

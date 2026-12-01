@@ -14,6 +14,7 @@ import { CAPTION_STYLE_NAMES } from "./captions.js";
 import { backdropOptionsSchema } from "./backdrop.js";
 import { keystrokeOptionsSchema } from "./keystrokes.js";
 import { cursorOptionsSchema } from "./cursor.js";
+import { MAX_FREEZE_SEC } from "./effects.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
@@ -91,6 +92,22 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     fadeIn: z.number().nonnegative().optional(),
     fadeOut: z.number().nonnegative().optional(),
     duck: z.boolean().optional(),
+  }),
+  z.object({
+    op: z.literal("fade"),
+    in: z.number().nonnegative().optional(),
+    out: z.number().nonnegative().optional(),
+    at: z.number().nonnegative().optional(),
+    duration: z.number().positive().optional(),
+    color: z.string().optional(),
+    audio: z.boolean().optional(),
+  }),
+  z.object({ op: z.literal("freeze"), at: z.number().nonnegative(), duration: z.number().positive().max(MAX_FREEZE_SEC) }),
+  z.object({
+    op: z.literal("reverse"),
+    start: z.number().nonnegative(),
+    end: z.number().positive(),
+    mode: z.enum(["replace", "boomerang"]).optional(),
   }),
   z.object({ op: z.literal("export_preset"), platform: z.enum(PLATFORMS), fit }),
   z.object({

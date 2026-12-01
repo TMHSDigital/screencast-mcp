@@ -40,6 +40,7 @@ import { subtitlesFilter, type Cue } from "./captions.js";
 import { mapSpans, mapTime, retimeCues, type Span } from "./timeline.js";
 import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
+import { fadeParts, freezeParts, reverseParts } from "./effects.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -479,6 +480,39 @@ export function planPipeline(
         cur = o;
         files.push({ path: c.commandsFile, content: commands });
         summary.push(`cursor ${moved.path.length} segment(s), ${moved.clicks.length} click(s)${s.spotlight ? ", spotlight" : ""}`);
+        break;
+      }
+      case "fade": {
+        const f = fadeParts(s, { width: W, height: H, fps }, dur, tag);
+        chain(f.video);
+        if (src.hasAudio && f.audio.length > 0) {
+          audio.push(...f.audio);
+          audioReencode = true;
+        }
+        summary.push(f.summary);
+        break;
+      }
+      case "freeze": {
+        const f = freezeParts(s.at, s.duration, dur, tag);
+        chain(f.video);
+        audio.push(f.audio);
+        audioReencode = true;
+        if (dur !== null) dur += s.duration;
+        timeOps.push({ op: "shift", sec: s.duration, at: s.at });
+        summary.push(`freeze ${s.duration}s at ${s.at}s`);
+        break;
+      }
+      case "reverse": {
+        const mode = s.mode ?? "replace";
+        const f = reverseParts(s.start, s.end, mode, dur, tag);
+        chain(f.video);
+        audio.push(f.audio);
+        audioReencode = true;
+        if (f.addedSec > 0) {
+          timeOps.push({ op: "shift", sec: f.addedSec, at: Math.min(s.end, dur ?? s.end) });
+          if (dur !== null) dur += f.addedSec;
+        }
+        summary.push(`reverse ${s.start}-${s.end}s${mode === "boomerang" ? " (boomerang)" : ""}`);
         break;
       }
       case "title_card": {

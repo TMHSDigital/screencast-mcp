@@ -43,6 +43,8 @@ const KNOWN: Record<string, string> = {
   // In a step, keyframes is either given (non-empty) or replaced by follow.
   "zoom.keyframes": "a step's keyframes list may not be empty",
 };
+/** Steps with no standalone tool to match (#420 onward). */
+const PIPELINE_ONLY = ["audio", "fade", "freeze", "reverse"];
 /** The audio step bundles two tools' options. */
 const AUDIO: Record<string, [string, string]> = { normalize: ["normalize_audio", "target"], denoise: ["denoise", "strength"] };
 
@@ -74,7 +76,7 @@ describe("pipeline steps match their tools' schemas (#309)", () => {
 
   it("covers every step op", () => {
     const ops = steps.map((s) => ((s.properties as Json).op as Json).const as string).sort();
-    expect(ops).toEqual([...Object.keys(PAIRS), "audio"].sort());
+    expect(ops).toEqual([...Object.keys(PAIRS), ...PIPELINE_ONLY].sort());
   });
 
   it("gives every shared option the same schema", () => {
@@ -84,6 +86,7 @@ describe("pipeline steps match their tools' schemas (#309)", () => {
       const op = (props.op as Json).const as string;
       for (const [name, schema] of Object.entries(props)) {
         if (name === "op") continue;
+        if (op !== "audio" && PIPELINE_ONLY.includes(op)) continue;
         const [tool, option] = op === "audio" ? AUDIO[name]! : [PAIRS[op]!.tool, PAIRS[op]!.rename?.[name] ?? name];
         const toolProp = (tools.get(tool)?.properties as Json | undefined)?.[option];
         if (toolProp === undefined || KNOWN[`${op}.${name}`]) continue;
