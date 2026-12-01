@@ -44,7 +44,7 @@ const KNOWN: Record<string, string> = {
   "zoom.keyframes": "a step's keyframes list may not be empty",
 };
 /** Steps with no standalone tool to match (#420 onward). */
-const PIPELINE_ONLY = ["audio", "fade", "freeze", "reverse", "color", "transform", "enhance"];
+const PIPELINE_ONLY = ["audio", "fade", "freeze", "reverse", "color", "transform", "enhance", "fps"];
 /** The audio step bundles two tools' options. */
 const AUDIO: Record<string, [string, string]> = { normalize: ["normalize_audio", "target"], denoise: ["denoise", "strength"] };
 

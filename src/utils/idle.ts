@@ -10,6 +10,7 @@ import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
 import { encodeTail } from "./encode.js";
 import { sumExpr } from "./expr.js";
+import { spanSaved } from "./timeline.js";
 
 export interface Interval {
   start: number;
@@ -164,13 +165,20 @@ export function cutFilters(cuts: Interval[]): { video: string; audio: string } {
 export interface SpeedRange extends Interval {
   /** How many times faster the range plays (> 1). */
   factor: number;
+  /** Seconds to ramp into and out of the factor (#421). */
+  ease?: number;
 }
 
 /** Fastest a range may play. */
 export const MAX_RANGE_FACTOR = 100;
 
 /** One fast-forward range, as speed and pipeline take it (#320). */
-export const speedRangeSchema = z.object({ start: z.number().min(0), end: z.number().positive(), factor: z.number().gt(1).max(MAX_RANGE_FACTOR) });
+export const speedRangeSchema = z.object({
+  start: z.number().min(0),
+  end: z.number().positive(),
+  factor: z.number().gt(1).max(MAX_RANGE_FACTOR),
+  ease: z.number().min(0).max(10).optional(),
+});
 
 /** cut_idle's fast-forward default. */
 export const DEFAULT_IDLE_FACTOR = 8;
@@ -183,7 +191,7 @@ export function checkSpeedRanges(ranges: SpeedRange[], durationSec: number | nul
   if (ranges.length > MAX_CUTS) throw new ScreencastError(`Too many ranges (${ranges.length}); at most ${MAX_CUTS}.`);
   const out = [...ranges]
     .sort((a, b) => a.start - b.start)
-    .map((r) => ({ start: Number(r.start.toFixed(3)), end: Number(r.end.toFixed(3)), factor: r.factor }));
+    .map((r) => ({ start: Number(r.start.toFixed(3)), end: Number(r.end.toFixed(3)), factor: r.factor, ...(r.ease ? { ease: r.ease } : {}) }));
   out.forEach((r, i) => {
     if (!(r.end > r.start) || r.start < 0) throw new ScreencastError(`Range ${r.start}-${r.end}s: end must be after start, from 0.`);
     if (!(r.factor > 1) || r.factor > MAX_RANGE_FACTOR) {
@@ -200,7 +208,24 @@ export function checkSpeedRanges(ranges: SpeedRange[], durationSec: number | nul
 
 /** Seconds ranged speed changes save. Pure. */
 export function rangesSavedSec(ranges: readonly SpeedRange[]): number {
-  return ranges.reduce((s, r) => s + (r.end - r.start) * (1 - 1 / r.factor), 0);
+  return ranges.reduce((s, r) => s + spanSaved(r, r.end - r.start), 0);
+}
+
+const n6 = (v: number) => Number(v.toFixed(6));
+
+/** One range's saved-time term for setpts: linear, or with eased ends (#421),
+ * the same integral spanSaved computes, written as an ffmpeg expression. */
+function shiftTerm(r: SpeedRange): string {
+  const L = r.end - r.start;
+  const d = Math.min(r.ease ?? 0, L / 2);
+  const kf = n6(1 - 1 / r.factor);
+  if (d <= 0) return `clip(T-${r.start},0,${Number(L.toFixed(3))})*${kf}`;
+  const k = r.factor - 1;
+  const t1 = `clip(T-${r.start},0,${n6(d)})`;
+  const t2 = `clip(T-${n6(r.start + d)},0,${n6(L - 2 * d)})`;
+  const t3 = `clip(T-${n6(r.end - d)},0,${n6(d)})`;
+  const A = n6(d / k);
+  return `(${t1}-${A}*log(1+${n6(k / d)}*${t1})+${t2}*${kf}+${t3}+${A}*log(1-${n6(k / (r.factor * d))}*${t3}))`;
 }
 
 /**
@@ -213,9 +238,8 @@ export function rangesSavedSec(ranges: readonly SpeedRange[]): number {
  */
 export function speedRangeFilters(ranges: readonly SpeedRange[], fps: number | null): { video: string; audio: string } {
   if (ranges.length === 0) throw new ScreencastError("Nothing to speed up.");
-  const k = (r: SpeedRange) => Number((1 - 1 / r.factor).toFixed(6));
-  const shift = sumExpr(ranges.map((r) => `clip(T-${r.start},0,${Number((r.end - r.start).toFixed(3))})*${k(r)}`));
-  const kept = (r: SpeedRange) => Number((r.start + (r.end - r.start) / r.factor).toFixed(3));
+  const shift = sumExpr(ranges.map(shiftTerm));
+  const kept = (r: SpeedRange) => Number((r.end - spanSaved(r, r.end - r.start)).toFixed(3));
   const drop = sumExpr(ranges.map((r) => `between(t,${kept(r)},${r.end})`));
   return {
     video: `setpts='(T-(${shift}))/TB'` + (fps ? `,fps=${Number(fps.toFixed(3))}` : ""),

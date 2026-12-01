@@ -138,3 +138,24 @@ export function reverseParts(
   };
   return { video: build(false), audio: build(true), addedSec: mode === "boomerang" ? r3(e - start) : 0 };
 }
+
+/** Ways to change the frame rate (#421): drop or repeat frames, blend
+ * neighbours, or synthesize in-betweens by motion estimation (slow). */
+export const FPS_METHODS = ["drop", "blend", "motion"] as const;
+export type FpsMethod = (typeof FPS_METHODS)[number];
+
+/** Motion interpolation is slow; past this much output, blend instead. */
+export const MAX_MOTION_SEC = 120;
+
+/** A filter that makes the stream `fps` frames per second by `method`.
+ * `outSec` (the stream's length) caps motion interpolation. */
+export function fpsFilter(fps: number, method: FpsMethod, outSec: number | null): string {
+  if (!(fps > 0) || fps > 240) throw new ScreencastError("fps must be in (0, 240].");
+  const f = Number(fps.toFixed(3));
+  if (method === "drop") return `fps=${f}`;
+  if (method === "blend") return `framerate=fps=${f}`;
+  if (outSec !== null && outSec > MAX_MOTION_SEC) {
+    throw new ScreencastError(`motion interpolation is limited to ${MAX_MOTION_SEC}s of output (this is ${Math.round(outSec)}s); use "blend", or trim first.`);
+  }
+  return `minterpolate=fps=${f}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`;
+}

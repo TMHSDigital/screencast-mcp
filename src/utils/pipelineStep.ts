@@ -14,7 +14,7 @@ import { CAPTION_STYLE_NAMES } from "./captions.js";
 import { backdropOptionsSchema } from "./backdrop.js";
 import { keystrokeOptionsSchema } from "./keystrokes.js";
 import { cursorOptionsSchema } from "./cursor.js";
-import { MAX_FREEZE_SEC } from "./effects.js";
+import { FPS_METHODS, MAX_FREEZE_SEC } from "./effects.js";
 import { colorOptionsSchema } from "./color.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
 
@@ -36,7 +36,13 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     height: z.number().int().positive(),
   }),
   z.object({ op: z.literal("scale"), width: z.number().int().positive().optional(), height: z.number().int().positive().optional() }),
-  z.object({ op: z.literal("speed"), factor: z.number().positive().optional(), segments: z.array(speedRangeSchema).min(1).optional() }),
+  z.object({
+    op: z.literal("speed"),
+    factor: z.number().positive().optional(),
+    segments: z.array(speedRangeSchema).min(1).optional(),
+    interpolate: z.enum(["blend", "motion"]).optional(),
+  }),
+  z.object({ op: z.literal("fps"), fps: z.number().positive().max(240), method: z.enum(FPS_METHODS).optional() }),
   z.object({
     op: z.literal("redact"),
     regions: z.array(redactRegionSchema).min(1).optional(),

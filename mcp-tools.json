@@ -1583,7 +1583,7 @@
           "exclusiveMinimum": 0
         },
         "segments": {
-          "description": "Or fast-forward just these ranges (audio shortened, not pitched).",
+          "description": "Or fast-forward just these ranges (audio shortened, not pitched); ease ramps in/out over that many seconds.",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -1601,6 +1601,11 @@
                 "type": "number",
                 "exclusiveMinimum": 1,
                 "maximum": 100
+              },
+              "ease": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
               }
             },
             "required": [
@@ -1609,6 +1614,14 @@
               "factor"
             ]
           }
+        },
+        "interpolate": {
+          "description": "Slow motion (factor < 1): blend or motion-synthesize frames.",
+          "type": "string",
+          "enum": [
+            "blend",
+            "motion"
+          ]
         },
         "output": {
           "description": "Output path; default SCREENCAST_HOME/edits.",
@@ -3645,7 +3658,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
+    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3777,6 +3790,11 @@
                           "type": "number",
                           "exclusiveMinimum": 1,
                           "maximum": 100
+                        },
+                        "ease": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10
                         }
                       },
                       "required": [
@@ -3785,10 +3803,43 @@
                         "factor"
                       ]
                     }
+                  },
+                  "interpolate": {
+                    "type": "string",
+                    "enum": [
+                      "blend",
+                      "motion"
+                    ]
                   }
                 },
                 "required": [
                   "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "fps"
+                  },
+                  "fps": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 240
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "drop",
+                      "blend",
+                      "motion"
+                    ]
+                  }
+                },
+                "required": [
+                  "op",
+                  "fps"
                 ]
               },
               {

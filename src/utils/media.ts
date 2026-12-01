@@ -593,11 +593,12 @@ export function buildSpeedArgs(
   factor: number,
   hasAudio: boolean,
   quality: Quality = DEFAULT_EDIT_QUALITY,
+  interpolate?: { filter: string } | undefined,
 ): string[] {
   if (!Number.isFinite(factor) || factor <= 0) {
     throw new ScreencastError("speed factor must be a positive number.");
   }
-  const args = ["-y", "-i", input, "-filter:v", `setpts=PTS/${factor}`];
+  const args = ["-y", "-i", input, "-filter:v", `setpts=PTS/${factor}${interpolate ? `,${interpolate.filter}` : ""}`];
   if (hasAudio) args.push("-filter:a", atempoChain(factor));
   args.push(...encodeTail({ quality, audio: hasAudio ? "aac" : "none", bitrate: null }), output);
   return args;

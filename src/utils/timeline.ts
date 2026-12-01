@@ -15,9 +15,32 @@ export interface Span {
   end: number;
   /** A span played this many times faster instead of removed (#320). */
   factor?: number;
+  /** Seconds at each end of a sped-up span over which the rate ramps
+   * linearly between 1 and factor (#421). */
+  ease?: number;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Seconds a span saves over its first `tau` seconds: all of them for a
+ * removed span, 1 - 1/factor of each for a sped-up one, and for an eased one
+ * the integral of 1 - 1/rate while the rate ramps 1 -> factor -> 1 (#421).
+ */
+export function spanSaved(s: Span, tau: number): number {
+  const L = s.end - s.start;
+  const x = clamp(tau, 0, L);
+  if (!s.factor) return x;
+  const f = s.factor;
+  const d = Math.min(s.ease ?? 0, L / 2);
+  if (d <= 0 || f <= 1) return x * (1 - 1 / f);
+  const k = f - 1;
+  const t1 = Math.min(x, d);
+  const t2 = clamp(x - d, 0, L - 2 * d);
+  const t3 = clamp(x - (L - d), 0, d);
+  return t1 - (d / k) * Math.log(1 + (k * t1) / d) + t2 * (1 - 1 / f) + t3 + (d / k) * Math.log(1 - (k * t3) / (f * d));
+}
 
 /** Seconds that sorted spans take out before time t: all of a removed span,
  * and 1 - 1/factor of a sped-up one, so a time inside a sped-up span lands
@@ -26,7 +49,7 @@ export function cutShift(t: number, spans: readonly Span[]): number {
   let removed = 0;
   for (const s of spans) {
     if (t <= s.start) break;
-    removed += (Math.min(t, s.end) - s.start) * (s.factor ? 1 - 1 / s.factor : 1);
+    removed += spanSaved(s, t - s.start);
   }
   return removed;
 }

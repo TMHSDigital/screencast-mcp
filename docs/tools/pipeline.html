@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pipeline — Screencast MCP</title>
-  <meta name="description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta name="description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="pipeline — Screencast MCP">
-  <meta property="og:description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta property="og:description" content="Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
       <h1>Edit Pipeline</h1>
       <p class="tool-id"><code>pipeline</code></p>
-      <p class="lede">Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
+      <p class="lede">Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
       <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.30.0</span></p>
     </section>
 
@@ -72,6 +72,10 @@
           <tr id="p-steps-speed.segments.start" class="nested d2"><td><a class="param-link" href="#p-steps-speed.segments.start"><code>steps[speed].segments[].start</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-speed.segments.end" class="nested d2"><td><a class="param-link" href="#p-steps-speed.segments.end"><code>steps[speed].segments[].end</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
           <tr id="p-steps-speed.segments.factor" class="nested d2"><td><a class="param-link" href="#p-steps-speed.segments.factor"><code>steps[speed].segments[].factor</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 1, ≤ 100</span></td></tr>
+          <tr id="p-steps-speed.segments.ease" class="nested d2"><td><a class="param-link" href="#p-steps-speed.segments.ease"><code>steps[speed].segments[].ease</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0, ≤ 10</span></td></tr>
+          <tr id="p-steps-speed.interpolate" class="nested d1"><td><a class="param-link" href="#p-steps-speed.interpolate"><code>steps[speed].interpolate</code></a></td><td><code class="type">&quot;blend&quot; | &quot;motion&quot;</code></td><td></td></tr>
+          <tr id="p-steps-fps.fps" class="nested d1"><td><a class="param-link" href="#p-steps-fps.fps"><code>steps[fps].fps</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0, ≤ 240</span></td></tr>
+          <tr id="p-steps-fps.method" class="nested d1"><td><a class="param-link" href="#p-steps-fps.method"><code>steps[fps].method</code></a></td><td><code class="type">&quot;drop&quot; | &quot;blend&quot; | &quot;motion&quot;</code></td><td></td></tr>
           <tr id="p-steps-redact.regions" class="nested d1"><td><a class="param-link" href="#p-steps-redact.regions"><code>steps[redact].regions</code></a></td><td><code class="type">object[]</code></td><td> <span class="bounds">at least 1 items</span></td></tr>
           <tr id="p-steps-redact.regions.x" class="nested d2"><td><a class="param-link" href="#p-steps-redact.regions.x"><code>steps[redact].regions[].x</code></a> <span class="req">required</span></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ 0, ≤ 9007199254740991</span></td></tr>
           <tr id="p-steps-redact.regions.y" class="nested d2"><td><a class="param-link" href="#p-steps-redact.regions.y"><code>steps[redact].regions[].y</code></a> <span class="req">required</span></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ 0, ≤ 9007199254740991</span></td></tr>

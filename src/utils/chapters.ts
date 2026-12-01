@@ -44,7 +44,7 @@ export type TimeOp =
   | { op: "trim"; start: number; end: number }
   | { op: "speed"; factor: number }
   /** Spans removed, or with `factor`, played faster (#320). */
-  | { op: "cut"; spans: Array<{ start: number; end: number; factor?: number }> }
+  | { op: "cut"; spans: Array<{ start: number; end: number; factor?: number; ease?: number }> }
   /** Everything from `at` (default 0) moved later by `sec`: an intro title
    * card put in front (#367), or a freeze frame inserted at `at` (#420). */
   | { op: "shift"; sec: number; at?: number };

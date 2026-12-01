@@ -136,4 +136,20 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     await call("pipeline", { input: src, output: clean, steps: [{ op: "enhance", sharpen: 0.5, denoise: "medium", stabilize: true, deinterlace: true }] });
     expect((await streams(clean)).video).toBeCloseTo(6, 0);
   });
+
+  it("eases a fast-forward, slows down with blended frames, and converts fps (#421)", async () => {
+    const out = p("ramp.mp4");
+    const r = await call("pipeline", { input: src, output: out, steps: [{ op: "speed", segments: [{ start: 1, end: 5, factor: 4, ease: 1 }] }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(r.durationSec as number, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.2);
+    expect(s.video).toBeGreaterThan(3); // sharp 4x would give 3 s; easing keeps more
+    expect(s.video).toBeLessThan(5);
+    const slow = p("slow.mp4");
+    await call("pipeline", { input: src, output: slow, steps: [{ op: "trim", start: 0, end: 2 }, { op: "speed", factor: 0.5, interpolate: "blend" }, { op: "fps", fps: 24 }] });
+    const probe = await runCapture(FFPROBE, ["-v", "error", "-select_streams", "v", "-count_frames", "-show_entries", "stream=nb_read_frames,r_frame_rate", "-of", "csv=p=0", slow]);
+    const [rate, frames] = probe.stdout.trim().split(",");
+    expect(rate).toBe("24/1");
+    expect(Number(frames)).toBeGreaterThan(90);
+  });
 });

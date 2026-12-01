@@ -40,7 +40,7 @@ import { subtitlesFilter, type Cue } from "./captions.js";
 import { mapSpans, mapTime, retimeCues, type Span } from "./timeline.js";
 import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
-import { fadeParts, freezeParts, reverseParts } from "./effects.js";
+import { fadeParts, fpsFilter, freezeParts, reverseParts } from "./effects.js";
 import { colorParts } from "./color.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
@@ -289,12 +289,21 @@ export function planPipeline(
         }
         const factor = s.factor!;
         if (!Number.isFinite(factor) || factor <= 0) throw new ScreencastError(`step ${at}: speed factor must be positive.`);
-        chain(`setpts=PTS/${factor}`);
+        if (s.interpolate && factor >= 1) throw new ScreencastError(`step ${at}: interpolate is for slow motion (factor below 1).`);
+        if (dur !== null) dur /= factor;
+        // Slow motion fills the stretched gaps with blended or synthesized frames (#421).
+        chain(`setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(fps, s.interpolate, dur)}` : ""}`);
         audio.push(atempoChain(factor));
         audioReencode = true;
-        if (dur !== null) dur /= factor;
         timeOps.push({ op: "speed", factor });
-        summary.push(`speed x${factor}`);
+        summary.push(`speed x${factor}${s.interpolate ? `, ${s.interpolate} interpolated` : ""}`);
+        break;
+      }
+      case "fps": {
+        const method = s.method ?? "drop";
+        chain(fpsFilter(s.fps, method, dur));
+        fps = s.fps;
+        summary.push(`fps ${s.fps} (${method})`);
         break;
       }
       case "redact": {

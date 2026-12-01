@@ -32,12 +32,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * preview (#414) to about 108.1 KB. The editing-parity ops (#417-#430)
  * grow it on purpose: fade, freeze and reverse (#420) to about 108.9 KB,
  * color (#418) to about 109.7 KB,
- * transform and enhance (#419) to about 110.4 KB.
+ * transform and enhance (#419) to about 110.4 KB,
+ * speed ramps, interpolation and fps (#421) to about 111 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 110_500;
+const TOOLS_LIST_BUDGET_BYTES = 111_000;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

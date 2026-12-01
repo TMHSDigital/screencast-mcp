@@ -678,10 +678,12 @@ Parameters:
 
 - `input` (string; required): Source video path.
 - `factor` (number; > 0): Whole clip: >1 faster, <1 slower.
-- `segments` (object[]; at least 1 items): Or fast-forward just these ranges (audio shortened, not pitched).
+- `segments` (object[]; at least 1 items): Or fast-forward just these ranges (audio shortened, not pitched); ease ramps in/out over that many seconds.
 - `segments[].start` (number; required, ≥ 0)
 - `segments[].end` (number; required, > 0)
 - `segments[].factor` (number; required, > 1, ≤ 100)
+- `segments[].ease` (number; ≥ 0, ≤ 10)
+- `interpolate` ("blend" | "motion"): Slow motion (factor < 1): blend or motion-synthesize frames.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -817,7 +819,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -838,6 +840,10 @@ Parameters:
 - `steps[speed].segments[].start` (number; required, ≥ 0)
 - `steps[speed].segments[].end` (number; required, > 0)
 - `steps[speed].segments[].factor` (number; required, > 1, ≤ 100)
+- `steps[speed].segments[].ease` (number; ≥ 0, ≤ 10)
+- `steps[speed].interpolate` ("blend" | "motion")
+- `steps[fps].fps` (number; required, > 0, ≤ 240)
+- `steps[fps].method` ("drop" | "blend" | "motion")
 - `steps[redact].regions` (object[]; at least 1 items)
 - `steps[redact].regions[].x` (integer; required, ≥ 0, ≤ 9007199254740991)
 - `steps[redact].regions[].y` (integer; required, ≥ 0, ≤ 9007199254740991)

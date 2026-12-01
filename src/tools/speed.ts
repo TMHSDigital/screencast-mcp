@@ -7,6 +7,7 @@ import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildSpeedArgs, editOutputExt } from "../utils/media.js";
 import { buildSpeedRangesArgs, checkSpeedRanges, rangesSavedSec, speedRangeSchema } from "../utils/idle.js";
+import { fpsFilter } from "../utils/effects.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -15,7 +16,8 @@ const inputSchema = {
     .array(speedRangeSchema)
     .min(1)
     .optional()
-    .describe("Or fast-forward just these ranges (audio shortened, not pitched)."),
+    .describe("Or fast-forward just these ranges (audio shortened, not pitched); ease ramps in/out over that many seconds."),
+  interpolate: z.enum(["blend", "motion"]).optional().describe("Slow motion (factor < 1): blend or motion-synthesize frames."),
   output: editOutputField,
   overwrite: overwriteField,
 };
@@ -54,7 +56,10 @@ export function register(server: McpServer): void {
           return okResponse({ outputPath: output, segments: ranges, savedSec: Number(saved.toFixed(2)), audio: hasAudio });
         }
         const factor = args.factor!;
-        const ffArgs = buildSpeedArgs(args.input, output, factor, hasAudio);
+        if (args.interpolate && factor >= 1) throw new ScreencastError("interpolate is for slow motion (factor below 1).");
+        const ffArgs = buildSpeedArgs(args.input, output, factor, hasAudio, undefined, args.interpolate && {
+          filter: fpsFilter(fps ?? 30, args.interpolate, durationSec !== null ? durationSec / factor : null),
+        });
         // Progress follows the output; the timeout follows the input ffmpeg decodes (#237).
         await runEditJob(ffArgs, {
           output,
