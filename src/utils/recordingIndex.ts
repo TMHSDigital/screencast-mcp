@@ -14,7 +14,7 @@
  * tradeoff: a regex search for a secret's shape no longer finds it in screen
  * text. Search results are masked again on the way out (transcript, events,
  * and markers are stored as they are). Everything here is pure except
- * fingerprintFile, readIndex, findIndex, writeIndex, and resolveRecording. The segment/attach helpers are generic
+ * fingerprintFile, readIndex, findIndex, and writeIndex. The segment/attach helpers are generic
  * enough to reuse for any other timeline built from the same sources.
  */
 import { createHash } from "node:crypto";
@@ -24,13 +24,11 @@ import { ScreencastError } from "./errors.js";
 import { pickSceneFrames, type SceneChange } from "./media.js";
 import { normalizeForMatch, regexRanges, MAX_QUERY_LENGTH } from "./ocr.js";
 import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
-import { eventPaths, type InputEvent } from "./events.js";
-import { whenFinalized } from "./finalizers.js";
+import type { InputEvent } from "./events.js";
 import { roleWords } from "./steps.js";
-import { readMarkers, type Marker } from "./chapters.js";
+import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { assertOutputAllowed } from "./paths.js";
-import { getStore } from "../context.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -612,32 +610,4 @@ export function searchLibrary(
   recordings.sort((a, b) => b.best - a.best || b.total - a.total);
   hits.sort((a, b) => b.score - a.score);
   return { hits: hits.slice(0, limit), total, recordings: recordings.slice(0, MAX_LIBRARY_RECORDINGS), searched: newest.size };
-}
-
-export interface RecordingSource {
-  path: string;
-  eventsPath: string | null;
-  markers: Marker[];
-}
-
-/** A recording from a sessionId (stopped, finalized) or a file path, with its
- * event log and markers when there are any. */
-export async function resolveRecording(args: { input?: string; sessionId?: string }): Promise<RecordingSource> {
-  if ((args.input === undefined) === (args.sessionId === undefined)) {
-    throw new ScreencastError("Provide exactly one of: input (a recording path) or sessionId.");
-  }
-  if (args.sessionId !== undefined) {
-    const record = getStore().get(args.sessionId);
-    if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-    if (record.status === "recording" || record.status === "paused") throw new ScreencastError("The recording is still running; stop_recording it first.");
-    await whenFinalized(record.id);
-    if (!existsSync(record.outputPath)) throw new ScreencastError(`The session's recording is missing: ${record.outputPath}`);
-    const events = record.events?.path;
-    const markers = record.markers?.length ? record.markers : readMarkers(record.outputPath);
-    return { path: record.outputPath, eventsPath: events && existsSync(events) ? events : null, markers };
-  }
-  const path = args.input!;
-  if (!existsSync(path)) throw new ScreencastError(`Input file not found: ${path}`);
-  const { jsonl } = eventPaths(path);
-  return { path, eventsPath: existsSync(jsonl) ? jsonl : null, markers: readMarkers(path) };
 }

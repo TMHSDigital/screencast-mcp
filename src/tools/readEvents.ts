@@ -11,7 +11,7 @@ import {
   summarizeEvents,
   eventGaps,
 } from "../utils/events.js";
-import { getStore } from "../context.js";
+import { resolveSession } from "../utils/sessionSource.js";
 
 /** Events returned per call unless the caller asks for more. */
 export const DEFAULT_EVENT_LIMIT = 200;
@@ -64,16 +64,13 @@ export function register(server: McpServer): void {
       try {
         let path: string;
         if (args.sessionId) {
-          const record = getStore().get(args.sessionId);
-          if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
+          // Waits for the event log to finish converting (#395).
+          const record = await resolveSession(args.sessionId);
           if (!record.events) {
             throw new ScreencastError(
               `Session "${args.sessionId}" was recorded without an event log. ` +
                 "Start the recording with events: true.",
             );
-          }
-          if (record.status === "recording" || record.status === "paused") {
-            throw new ScreencastError("The recording is still running; its event log is written when it stops.");
           }
           path = record.events.path;
         } else if (args.input) {

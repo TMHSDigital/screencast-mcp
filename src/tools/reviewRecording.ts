@@ -23,8 +23,8 @@ import {
   PLAYER_TOOL_META,
   PLAYER_URI,
 } from "../utils/player.js";
-import { getStore } from "../context.js";
-import { markersOrChapters, readMarkers } from "../utils/chapters.js";
+import { markersOrChapters } from "../utils/chapters.js";
+import { resolveSessionMedia } from "../utils/sessionSource.js";
 
 const uiAsset = (name: string) => readFileSync(assetPath("ui", name), "utf8");
 
@@ -35,17 +35,6 @@ export function playerHtml(): string {
   const js = uiAsset("player.js");
   if (/<\/script/i.test(js)) throw new ScreencastError("player.js must not contain a closing script tag.");
   return uiAsset("player.html").replace('<script src="player.js"></script>', () => `<script>\n${js}</script>`);
-}
-
-function resolveInput(args: { input?: string; sessionId?: string }): string {
-  if (args.sessionId) {
-    const record = getStore().get(args.sessionId);
-    if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-    if (record.status === "recording" || record.status === "paused") throw new ScreencastError("The recording is still running; stop it first.");
-    return record.outputPath;
-  }
-  if (args.input) return args.input;
-  throw new ScreencastError("Pass input or sessionId.");
 }
 
 /** The markers to report, as { t, label }, or nothing when there are none. */
@@ -93,7 +82,7 @@ export function register(server: McpServer): void {
     async (args) => {
       try {
         requireFfmpeg();
-        const input = resolveInput(args);
+        const { path: input, markers } = await resolveSessionMedia(args);
         requireInput(input);
         const info = await probeMedia(input);
         return okResponse({
@@ -103,7 +92,7 @@ export function register(server: McpServer): void {
           height: info.height,
           fps: info.fps,
           hasAudio: info.audioCodec !== null,
-          ...markersField(args.sessionId ? getStore().get(args.sessionId)?.markers ?? readMarkers(input) : readMarkers(input)),
+          ...markersField(markers),
           note:
             "Clients with MCP Apps show an inline review player for this result. Without it, " +
             "look with contact_sheet or sample_frames, then trim and redact with pipeline.",

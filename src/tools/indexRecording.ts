@@ -37,13 +37,13 @@ import {
   mergeSegments,
   planKeyframes,
   readIndex,
-  resolveRecording,
   segmentsFrom,
   writeIndex,
   type IndexSegment,
   type RecordingIndex,
   type TimedText,
 } from "../utils/recordingIndex.js";
+import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { mapPool } from "../utils/pool.js";
 
 /** Keyframes per OCR run: the job checks for cancellation between batches. */
@@ -74,7 +74,7 @@ export function register(server: McpServer): void {
       const work = mkdtempSync(join(tmpdir(), "screencast-index-"));
       try {
         const { ffmpeg } = requireFfmpeg();
-        const source = await resolveRecording(args);
+        const source = await resolveSessionMedia(args);
         const info = await probeMedia(source.path);
         const duration = info.videoDurationSec ?? info.durationSec;
         if (!info.width || duration === null || !(duration > 0)) {

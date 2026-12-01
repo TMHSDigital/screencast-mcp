@@ -26,7 +26,7 @@ import {
   type SubtitleTrack,
   MAX_SUBTITLE_TRACKS,
 } from "../utils/chapters.js";
-import { getStore } from "../context.js";
+import { resolveSessionMedia } from "../utils/sessionSource.js";
 
 const CONTAINERS = new Set<string>([".mp4", ".mkv", ".mov"]);
 /** Most chapters from: scenes picks, the opening one included. */
@@ -82,16 +82,11 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       try {
         requireFfmpeg();
-        let input = args.input;
-        let sessionMarkers: Marker[] | undefined;
-        if (args.sessionId) {
-          const record = getStore().get(args.sessionId);
-          if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-          if (record.status === "recording" || record.status === "paused") throw new ScreencastError("The recording is still running; stop it first.");
-          input ??= record.outputPath;
-          sessionMarkers = record.markers;
-        }
-        if (!input) throw new ScreencastError("Pass input or sessionId.");
+        // input may name an edit of the session's recording; the session still
+        // supplies its markers.
+        const media = await resolveSessionMedia(args, { allowBoth: true });
+        const input = media.path;
+        const sessionMarkers: Marker[] | undefined = media.record?.markers;
         requireInput(input);
         if (args.subtitles && args.subtitleTracks) throw new ScreencastError("Pass subtitles or subtitleTracks, not both.");
         const tracks: SubtitleTrack[] =

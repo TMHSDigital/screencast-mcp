@@ -1,0 +1,78 @@
+/**
+ * The shared { input?, sessionId? } resolver (#395): every tool that takes a
+ * sessionId waits for the session's finalizers, checks the file exists, and
+ * fails with the same wording. The session store is a fake.
+ */
+import { describe, it, expect, afterAll, beforeEach, vi } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { SessionRecord } from "../utils/sessions.js";
+
+const sessions = new Map<string, Partial<SessionRecord>>();
+vi.mock("../context.js", () => ({ getStore: () => ({ get: (id: string) => sessions.get(id) }) }));
+
+const { resolveSession, resolveSessionMedia } = await import("../utils/sessionSource.js");
+const { trackFinalizer } = await import("../utils/finalizers.js");
+
+const dir = mkdtempSync(join(tmpdir(), "sessionsource-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const video = join(dir, "take.mp4");
+const events = join(dir, "take.events.jsonl");
+writeFileSync(video, "");
+
+function add(id: string, rec: Partial<SessionRecord>): void {
+  sessions.set(id, { id, status: "stopped", outputPath: video, ...rec });
+}
+
+beforeEach(() => sessions.clear());
+
+describe("resolveSessionMedia (#395)", () => {
+  it("needs input or sessionId, and only one unless allowBoth", async () => {
+    await expect(resolveSessionMedia({})).rejects.toThrow("Provide input (a recording path) or sessionId.");
+    add("s", {});
+    await expect(resolveSessionMedia({ input: video, sessionId: "s" })).rejects.toThrow(
+      "Provide exactly one of: input (a recording path) or sessionId.",
+    );
+    const both = await resolveSessionMedia({ input: video, sessionId: "s" }, { allowBoth: true });
+    expect(both.path).toBe(video);
+    expect(both.record?.id).toBe("s");
+  });
+
+  it("refuses an unknown, live, or paused session, and one whose file is gone", async () => {
+    await expect(resolveSessionMedia({ sessionId: "nope" })).rejects.toThrow('No session with id "nope".');
+    add("live", { status: "recording" });
+    await expect(resolveSessionMedia({ sessionId: "live" })).rejects.toThrow("The recording is still running; stop_recording it first.");
+    add("paused", { status: "paused" });
+    await expect(resolveSession("paused")).rejects.toThrow("stop_recording it first");
+    const gone = join(dir, "gone.mp4");
+    add("gone", { outputPath: gone });
+    await expect(resolveSessionMedia({ sessionId: "gone" })).rejects.toThrow(`The session's recording is missing: ${gone}`);
+    await expect(resolveSessionMedia({ input: gone })).rejects.toThrow(`Input file not found: ${gone}`);
+  });
+
+  it("waits for the session's finalizers before returning", async () => {
+    add("fin", { events: { path: events } as SessionRecord["events"] });
+    let finish!: () => void;
+    // The event log only appears once the finalizer runs, as after ffmpeg exits.
+    trackFinalizer("fin", new Promise<void>((r) => (finish = r)).then(() => writeFileSync(events, "")));
+    let settled = false;
+    const pending = resolveSessionMedia({ sessionId: "fin" }).then((m) => {
+      settled = true;
+      return m;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+    finish();
+    const media = await pending;
+    expect(media.eventsPath).toBe(events);
+    rmSync(events);
+  });
+
+  it("prefers the session's markers, else the sidecar's", async () => {
+    add("m", { markers: [{ t: 1, label: "a" }] as SessionRecord["markers"] });
+    expect((await resolveSessionMedia({ sessionId: "m" })).markers).toEqual([{ t: 1, label: "a" }]);
+    add("none", {});
+    expect((await resolveSessionMedia({ sessionId: "none" })).markers).toEqual([]);
+  });
+});

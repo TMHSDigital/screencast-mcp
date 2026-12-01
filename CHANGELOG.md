@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `read_events`, `chapters`, and `review_recording` given a `sessionId` now wait for the session's sidecars (event log, app logs, perf samples) to finish converting and check the recording exists, as `bug_report`, `step_guide`, `index_recording`, and `search_recording` already did. Called right after a recording ends on its own (max duration, closed window, `stopWhen`, a hotkey), they could read a missing or partial event log. All seven now share one resolver and the same error wording; `review_recording` takes exactly one of `input` or `sessionId` (#395).
+
 ## [0.56.0] - 2026-11-29
 
 ### Added
