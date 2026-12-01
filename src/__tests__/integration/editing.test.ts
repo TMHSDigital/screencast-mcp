@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
+import { hasEncoder } from "../../utils/export.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -291,15 +292,22 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const size = statSync(out).size;
     expect(size).toBeLessThanOrEqual(400_000 * 1.05);
     expect(size).toBeGreaterThan(400_000 * 0.6);
-    const hevc = p("hevc.mkv");
-    const c = await call("convert", { input: src, encode: { codec: "hevc", container: "mkv", crf: 30 }, output: hevc });
-    expect(c.encode).toMatch(/^hevc via libx265/);
-    const codec = await runCapture(FFPROBE, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_name", "-of", "csv=p=0", hevc]);
-    expect(codec.stdout.trim()).toBe("hevc");
-    const webm = p("vp9.webm");
-    await call("convert", { input: src, encode: { codec: "vp9" }, output: webm });
-    const a = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", webm]);
-    expect(a.stdout.trim().split(/\s+/)).toEqual(["vp9", "opus"]);
+    // Some builds (the pinned windows-arm64 one) lack an encoder; skip what is missing.
+    if (hasEncoder("libx265")) {
+      const hevc = p("hevc.mkv");
+      const c = await call("convert", { input: src, encode: { codec: "hevc", container: "mkv", crf: 30 }, output: hevc });
+      expect(c.encode).toMatch(/^hevc via libx265/);
+      const codec = await runCapture(FFPROBE, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_name", "-of", "csv=p=0", hevc]);
+      expect(codec.stdout.trim()).toBe("hevc");
+    }
+    if (hasEncoder("libvpx-vp9") && hasEncoder("libopus")) {
+      const webm = p("vp9.webm");
+      await call("convert", { input: src, encode: { codec: "vp9" }, output: webm });
+      const a = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", webm]);
+      expect(a.stdout.trim().split(/\s+/)).toEqual(["vp9", "opus"]);
+    } else {
+      await expect(call("convert", { input: src, encode: { codec: "vp9" } })).rejects.toThrow(/no libvpx-vp9 encoder/);
+    }
   });
 
   it("preview renders small and fast, and frames shows the edit boundaries (#430)", async () => {
