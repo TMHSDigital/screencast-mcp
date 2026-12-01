@@ -3857,6 +3857,14 @@
           "type": "string",
           "minLength": 1
         },
+        "retarget": {
+          "description": "Use fromEdit on a new input; style drops timed steps.",
+          "type": "string",
+          "enum": [
+            "all",
+            "style"
+          ]
+        },
         "steps": {
           "description": "Edits in order, each { op, ...its tool's options }; export_preset/export_gif only last. Times and pixels are relative to the video as it is at that step (after earlier trims, speed, crops). zoom follow:\"clicks\" plans from the event log; burn_subtitles takes subtitles or transcribe:true.",
           "maxItems": 30,

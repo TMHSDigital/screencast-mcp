@@ -847,6 +847,7 @@ Parameters:
 
 - `input` (string): Source video path.
 - `fromEdit` (string): Re-render an .edit.json; steps replace same-op steps.
+- `retarget` ("all" | "style"): Use fromEdit on a new input; style drops timed steps.
 - `steps` (object[]; at most 30 items): Edits in order, each { op, ...its tool's options }; export_preset/export_gif only last. Times and pixels are relative to the video as it is at that step (after earlier trims, speed, crops). zoom follow:"clicks" plans from the event log; burn_subtitles takes subtitles or transcribe:true.
 - `steps[trim].start` (number; required, ≥ 0)
 - `steps[trim].end` (number; > 0)

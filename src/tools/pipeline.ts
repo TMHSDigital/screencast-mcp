@@ -8,10 +8,12 @@ import { RECIPES } from "../utils/recipes.js";
 import { overwriteField, editOutputField } from "../utils/editTool.js";
 import { exportSchema } from "../utils/export.js";
 import { executePipeline } from "../utils/pipelineExec.js";
+import { RETARGET_MODES } from "../utils/editSpec.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Source video path."),
   fromEdit: z.string().min(1).optional().describe("Re-render an .edit.json; steps replace same-op steps."),
+  retarget: z.enum(RETARGET_MODES).optional().describe("Use fromEdit on a new input; style drops timed steps."),
   steps: z
     .array(pipelineStepSchema)
     .max(MAX_PIPELINE_STEPS)

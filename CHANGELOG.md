@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Cut stretches out of the middle of a recording: the pipeline `cut` op takes `ranges` (`[{ start, end }]`, in seconds on that step's input; unsorted and overlapping ranges are merged) and removes them from video and audio together, with the same short audio dip at each join as `cut_idle`; markers, the event log and the edit spec are re-timed. In the review player, set IN and OUT around a mistake and press **Cut selection** (or `X`): the range is shaded on the timeline and listed, can be undone from the list (or with Delete), and the export sends one `cut` step after the redaction and before the trim (#375).
+- Re-apply a saved edit to a new take: `pipeline { fromEdit, input, retarget }` uses an `.edit.json` on a different recording. `retarget: "all"` copies every step, then checks the times and boxes that still refer to the source against the new take's length and frame and fails with the step that does not fit; given `steps` replace the spec's same-op steps first, so they can fix it. `retarget: "style"` keeps only the house style and leaves out the steps tied to the first take (trims, cuts, callouts, boxed redactions, keyframed zooms, freezes, reverses, text, timed fades and speed ranges), and says which. Without `retarget`, a spec for another file is refused with a pointer to it (#403).
 
 ### Changed
 

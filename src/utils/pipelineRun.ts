@@ -31,7 +31,7 @@ import { eventPaths } from "./events.js";
 import { bundledFontPath, resolveTextFont } from "./fonts.js";
 import { retimeAss, retimeCues, type Span } from "./timeline.js";
 import { applyOverrides, recipeSteps, type Recipe } from "./recipes.js";
-import { readEditSpec, sourceChange } from "./editSpec.js";
+import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
 import { samePath } from "./recordingIndex.js";
 import { assertArgPaths } from "./argPaths.js";
 import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
@@ -46,6 +46,8 @@ import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./expor
 export interface PipelineArgs {
   input?: string;
   fromEdit?: string;
+  /** Apply fromEdit to `input`, a different take (#403). */
+  retarget?: RetargetMode;
   steps?: PipelineStepInput[];
   recipe?: Recipe;
   quality?: Quality;
@@ -103,9 +105,18 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     // check ran: hold them to the same rules.
     assertArgPaths({ input: spec.source.path, steps: spec.steps });
     if (args.recipe) throw new ScreencastError("fromEdit already has its steps; leave recipe out.");
-    if (args.input && !samePath(args.input, spec.source.path)) throw new ScreencastError(`The spec is for ${spec.source.path}, not ${args.input}.`);
-    const changed = sourceChange(spec);
-    if (changed) throw new ScreencastError(`Cannot re-render ${args.fromEdit}: ${changed}.`, "Run pipeline on the source again with steps instead.");
+    if (args.retarget) {
+      // A new take: its own source, so the stamp check does not apply (#403).
+      if (!args.input) throw new ScreencastError("retarget needs input: the new take to apply the edit to.");
+    } else {
+      if (args.input && !samePath(args.input, spec.source.path)) {
+        throw new ScreencastError(`The spec is for ${spec.source.path}, not ${args.input}.`, 'To apply it to another take, add retarget: "all" (or "style").');
+      }
+      const changed = sourceChange(spec);
+      if (changed) throw new ScreencastError(`Cannot re-render ${args.fromEdit}: ${changed}.`, 'Run pipeline on the source again with steps, or apply the spec to a new take with retarget.');
+    }
+  } else if (args.retarget) {
+    throw new ScreencastError("retarget applies an edit spec: pass fromEdit too.");
   }
   const input = args.input ?? spec?.source.path;
   if (!input) throw new ScreencastError("Pass input (or fromEdit).");
@@ -114,7 +125,14 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   const hasAudio = info.audioCodec !== null;
   const warnings: string[] = [];
   let steps = args.steps ?? [];
-  if (spec) steps = applyOverrides(spec.steps, steps);
+  if (spec && args.retarget) {
+    const geo = { durationSec: info.durationSec, width: info.width ?? 0, height: info.height ?? 0 };
+    const base = args.retarget === "style" ? retargetSteps(spec.steps, "style", geo) : { steps: spec.steps, warnings: [] };
+    // Given steps replace the spec's first, so they can fix what does not fit.
+    const checked = retargetSteps(applyOverrides(base.steps, steps), "all", geo);
+    steps = checked.steps;
+    warnings.push(...base.warnings, ...(args.retarget === "all" ? checked.warnings : []));
+  } else if (spec) steps = applyOverrides(spec.steps, steps);
   if (args.recipe) {
     const logged = readClicks(eventPaths(input).jsonl);
     const r = recipeSteps(args.recipe, {

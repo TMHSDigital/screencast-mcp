@@ -84,6 +84,28 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(meanDiff(await frame(out, 1.5), await frame(src, 3.5))).toBeLessThan(6);
   });
 
+  it("applies a saved edit to a new take with retarget (#403)", async () => {
+    const take2 = p("take2.mp4"); // a second, shorter take
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=4", "-f", "lavfi", "-i", "sine=f=330:d=4:r=48000",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", take2,
+    ]);
+    const first = p("take1-edit.mp4");
+    await call("pipeline", { input: src, output: first, steps: [{ op: "trim", start: 1, end: 5 }, { op: "color", preset: "warm" }] });
+    const spec = `${first}.edit.json`;
+    await expect(call("pipeline", { fromEdit: spec, input: take2, output: p("x.mp4") })).rejects.toThrow(/retarget/);
+    // The trim ends past the new take: all refuses, style keeps the grade.
+    await expect(call("pipeline", { fromEdit: spec, input: take2, retarget: "all", output: p("x.mp4") })).rejects.toThrow(/past the end of the new source/);
+    const styled = p("take2-style.mp4");
+    const r = await call("pipeline", { fromEdit: spec, input: take2, retarget: "style", output: styled });
+    expect(JSON.stringify(r.warnings)).toContain("left out the steps tied to the first take: trim");
+    expect((await streams(styled)).video).toBeCloseTo(4, 0);
+    // Given steps fix what does not fit, before the check.
+    const fixed = p("take2-all.mp4");
+    await call("pipeline", { fromEdit: spec, input: take2, retarget: "all", steps: [{ op: "trim", start: 1, end: 3 }], output: fixed });
+    expect((await streams(fixed)).video).toBeCloseTo(2, 0);
+  });
+
   it("freeze holds one frame and lengthens video and audio (#420)", async () => {
     const out = p("freeze.mp4");
     await call("pipeline", { input: src, output: out, steps: [{ op: "freeze", at: 2, duration: 2 }] });

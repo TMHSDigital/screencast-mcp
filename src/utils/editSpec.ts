@@ -87,3 +87,85 @@ export function writeEditSpec(output: string, spec: Omit<EditSpec, "version" | "
   writeFileSync(path, JSON.stringify(full, null, 2) + "\n");
   return path;
 }
+
+/** How a spec is applied to a different source (#403): every step as it is,
+ * or only the "house style" (steps not tied to a moment or a spot of the
+ * first take). */
+export const RETARGET_MODES = ["all", "style"] as const;
+export type RetargetMode = (typeof RETARGET_MODES)[number];
+
+/** Steps tied to moments or pixels of the take they were made for. */
+function timeBound(s: PipelineStepInput): boolean {
+  switch (s.op) {
+    case "trim":
+    case "cut":
+    case "callout":
+    case "freeze":
+    case "reverse":
+    case "text":
+      return true;
+    case "redact":
+      return (s.regions?.length ?? 0) > 0;
+    case "zoom":
+      return s.follow !== "clicks";
+    case "speed":
+      return s.segments !== undefined;
+    case "fade":
+      return s.at !== undefined;
+    default:
+      return false;
+  }
+}
+
+/** Steps that change the clock or the frame, after which a step's numbers
+ * no longer refer to the source's seconds or pixels. */
+const CLOCK_OPS = new Set(["speed", "freeze", "reverse", "cut_idle", "title_card", "fps"]);
+const FRAME_OPS = new Set(["crop", "scale", "reframe", "zoom", "backdrop", "transform", "export_preset", "export_gif"]);
+
+/** The spec's steps for a new source: all of them, checked against its
+ * length and size, or the style ones only. Pure. */
+export function retargetSteps(
+  steps: readonly PipelineStepInput[],
+  mode: RetargetMode,
+  src: { durationSec: number | null; width: number; height: number },
+): { steps: PipelineStepInput[]; warnings: string[] } {
+  if (mode === "style") {
+    const dropped = steps.filter(timeBound).map((s) => s.op);
+    const kept = steps.filter((s) => !timeBound(s));
+    const warnings = dropped.length > 0 ? [`retarget style left out the steps tied to the first take: ${[...new Set(dropped)].join(", ")}.`] : [];
+    return { steps: kept, warnings };
+  }
+  // Check the numbers that still refer to the source: times until the clock
+  // changes, rectangles until the frame does.
+  let clock = true;
+  let frame = true;
+  steps.forEach((s, i) => {
+    const at = `step ${i + 1} (${s.op})`;
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) return v.forEach(walk);
+      if (!v || typeof v !== "object") return;
+      const o = v as Record<string, unknown>;
+      const dur = src.durationSec;
+      if (clock && dur !== null) {
+        for (const k of ["start", "end", "at"]) {
+          const t = o[k];
+          if (typeof t === "number" && t > dur + 0.05) {
+            throw new ScreencastError(`${at} uses ${k} ${t}s, past the end of the new source (${dur}s).`, "Fix that step (pass it in steps to replace it), or use retarget: \"style\".");
+          }
+        }
+      }
+      if (frame && [o.x, o.y, o.width, o.height].every((n) => typeof n === "number")) {
+        const x = o.x as number, y = o.y as number, w = o.width as number, h = o.height as number;
+        if (x + w > src.width || y + h > src.height) {
+          throw new ScreencastError(`${at} has a ${w}x${h} box at ${x},${y}, outside the new source's ${src.width}x${src.height} frame.`, "Fix that step (pass it in steps to replace it), or use retarget: \"style\".");
+        }
+      }
+      Object.values(o).forEach(walk);
+    };
+    walk(s);
+    if (CLOCK_OPS.has(s.op)) clock = false;
+    if (FRAME_OPS.has(s.op)) frame = false;
+  });
+  const warnings = steps.some(timeBound) ? ["retarget copied the steps' times and positions as they are; check that they fit the new take."] : [];
+  return { steps: [...steps], warnings };
+}
