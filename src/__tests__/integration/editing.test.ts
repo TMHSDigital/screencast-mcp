@@ -247,4 +247,40 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await px(3.5, 40, 190))[1]).toBeLessThan(80);
     expect((await px(3.5, 200, 30))[1]).toBeLessThan(80);
   });
+
+  it("webcam framing: chroma key, rounded corners, border and shadow (#425)", async () => {
+    const base = p("white.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", base]);
+    // A presenter (red square) on a green screen.
+    const cam = p("greenscreen.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=0x00ff00:s=100x80:r=30:d=2", "-vf", "drawbox=x=30:y=20:w=40:h=40:color=red:t=fill",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", cam,
+    ]);
+    const out = p("framed.mp4");
+    await call("pipeline", {
+      input: base,
+      output: out,
+      steps: [{
+        op: "overlay",
+        layers: [
+          { file: cam, x: 10, y: 10, key: { color: "#00ff00" }, shadow: true },
+          { file: cam, x: 180, y: 120, shape: "rounded", radius: 20, border: { width: 6, color: "#0000ff" } },
+        ],
+      }],
+    });
+    const px = async (x: number, y: number) => {
+      const b = await runFfmpegBuffer(["-v", "error", "-ss", "1", "-i", out, "-frames:v", "1", "-vf", `crop=2:2:${x}:${y},format=rgb24`, "-f", "rawvideo", "-"]);
+      return [b[0]!, b[1]!, b[2]!];
+    };
+    // Keyed: the green is gone (white shows), the presenter stays red.
+    const keyed = await px(15, 15);
+    expect(keyed[1]).toBeGreaterThan(200);
+    expect(keyed[0]).toBeGreaterThan(200);
+    expect((await px(55, 45))[1]).toBeLessThan(80);
+    // Rounded corner is see-through; the border is blue; the inside is green.
+    expect((await px(176, 116))[1]).toBeGreaterThan(200);
+    expect((await px(230, 116))[2]).toBeGreaterThan(180);
+    expect((await px(190, 160))[1]).toBeGreaterThan(150);
+  });
 });

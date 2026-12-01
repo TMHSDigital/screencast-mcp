@@ -36,12 +36,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * speed ramps, interpolation and fps (#421) to about 111 KB,
  * audio mixing (#426) to about 112.1 KB,
  * word-by-word captions (#424) to about 112.6 KB,
- * overlay layers with keyframes (#422) to about 114.7 KB.
+ * overlay layers with keyframes (#422) to about 114.7 KB,
+ * webcam framing (#425) to about 115.3 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 114_800;
+const TOOLS_LIST_BUDGET_BYTES = 115_400;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

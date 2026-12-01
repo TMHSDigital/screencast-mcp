@@ -1,6 +1,6 @@
 /** #422: keyframed overlay layers. */
 import { describe, it, expect } from "vitest";
-import { easeExpr, keyframeExpr, layerSize, layerSteps, isStillPath, type Layer, type LayerMedia } from "../utils/layers.js";
+import { decorParts, easeExpr, keyframeExpr, layerSize, layerSteps, isStillPath, type Layer, type LayerMedia } from "../utils/layers.js";
 import { planPipeline } from "../utils/pipeline.js";
 
 const FRAME = { width: 1280, height: 720, fps: 30 };
@@ -73,5 +73,35 @@ describe("layerSteps", () => {
       { width: 1280, height: 720, fps: 30, durationSec: 10, hasAudio: false }, {}, "standard", { layers: { 0: [IMG] } });
     expect(p.args.filter((a) => a === "-i")).toHaveLength(2);
     expect(p.summary[0]).toBe("overlay image 400x200");
+  });
+});
+
+describe("webcam framing (#425)", () => {
+  it("keys a green screen and despills it", () => {
+    const d = decorParts({ file: "cam.mp4", key: { color: "#00ff00" } }, 320, 240, "t");
+    expect(d.fragment).toBe("colorkey=color=0x00ff00:similarity=0.3:blend=0.1,despill=type=green");
+    expect(d.outset).toBe(0);
+  });
+  it("rounds corners, puts a border plate behind, and grows for a shadow", () => {
+    const d = decorParts({ file: "cam.mp4", shape: "rounded", radius: 20, border: { width: 4, color: "#ffffff" }, shadow: true }, 320, 240, "t");
+    expect(d.fragment).toContain("a='if(lte(hypot(max(0,abs(X-W/2)-(W/2-20)),max(0,abs(Y-H/2)-(H/2-20))),20),alpha(X,Y),0)'");
+    expect(d.fragment).toContain("color=c=0xffffff:s=328x248,format=rgba,geq=");
+    expect(d.fragment).toContain("[tbp][tbc]overlay=4:4:shortest=1");
+    expect(d.fragment).toContain("colorchannelmixer=rr=0:gg=0:bb=0:aa=0.5,pad=iw+60:ih+60:30:38:color=black@0,boxblur=15:1");
+    expect(d.outset).toBe(34);
+    expect([d.w, d.h]).toEqual([388, 308]);
+  });
+  it("crops a circle to its centre square", () => {
+    const d = decorParts({ file: "cam.mp4", shape: "circle", border: { width: 2 } }, 320, 240, "t");
+    expect(d.fragment).toMatch(/^crop=240:240,geq=/);
+    expect([d.w, d.h]).toEqual([244, 244]);
+  });
+  it("refuses a border on a keyed layer, and decorations on a changing size", () => {
+    expect(() => decorParts({ file: "c.mp4", key: { color: "green" }, border: { width: 2 } }, 100, 100, "t")).toThrow(/border does not combine with key/);
+    expect(() => layerSteps([{ file: "c.mp4", shadow: true, enter: "pop" }], [VID], FRAME, 10, "[0:v]", 1, "p0")).toThrow(/fixed size/);
+  });
+  it("moves the layer out by the border and shadow so the picture stays put", () => {
+    const p = layerSteps([{ file: "c.mp4", x: 100, y: 50, width: 320, border: { width: 4 } }], [VID], FRAME, 10, "[0:v]", 1, "p0");
+    expect(p.steps[1]).toContain("overlay=x='100-4':y='50-4'");
   });
 });

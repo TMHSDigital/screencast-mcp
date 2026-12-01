@@ -10,6 +10,7 @@ import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { sumExpr } from "./expr.js";
 import { CIRCLE_MASK } from "./media.js";
+import { filterColor } from "./effects.js";
 
 export const LAYER_ANIMS = ["fade", "slide_left", "slide_right", "slide_up", "slide_down", "pop"] as const;
 export const EASES = ["linear", "in", "out", "inOut"] as const;
@@ -27,7 +28,14 @@ export const layerSchema = z.object({
   y: z.number().optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
-  shape: z.enum(["rect", "circle"]).optional(),
+  shape: z.enum(["rect", "circle", "rounded"]).optional(),
+  radius: z.number().int().nonnegative().optional(),
+  border: z.object({ width: z.number().int().positive().max(64), color: z.string().optional() }).optional(),
+  shadow: z.union([z.boolean(), z.number().min(0).max(1)]).optional(),
+  key: z
+    .object({ color: z.string(), similarity: z.number().min(0.01).max(1).optional(), blend: z.number().min(0).max(1).optional() })
+    .optional()
+    .describe("Green screen: make this color transparent."),
   opacity: z.number().min(0).max(1).optional(),
   blend: z.enum(BLENDS).optional(),
   start: z.number().nonnegative().optional(),
@@ -137,6 +145,64 @@ export function layerSize(l: Layer, m: LayerMedia): { w: number; h: number } {
   return { w: even(m.width), h: even(m.height) };
 }
 
+/** Keep the pixels inside a rounded rectangle of corner radius r (a box
+ * signed-distance test), on an rgba stream. */
+export const roundedMask = (r: number, keep = "alpha(X,Y)") =>
+  `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(max(0,abs(X-W/2)-(W/2-${r})),max(0,abs(Y-H/2)-(H/2-${r}))),${r}),${keep},0)'`;
+
+/**
+ * Webcam framing (#425): chroma key, a rounded or circle mask, a border
+ * plate behind it, and a soft drop shadow, as one fragment on an rgba
+ * stream of w x h. Returns the fragment and how far the layer's top-left
+ * moves out so the picture itself stays at the layer's x, y.
+ */
+export function decorParts(l: Layer, w: number, h: number, tag: string): { fragment: string; outset: number; w: number; h: number } {
+  const f: string[] = [];
+  let W = w;
+  let H = h;
+  if (l.key) {
+    const c = filterColor(l.key.color);
+    f.push(`colorkey=color=${c}:similarity=${l.key.similarity ?? 0.3}:blend=${l.key.blend ?? 0.1}`);
+    // Green or blue spill on the edges goes grey.
+    if (/^0x(00ff00|00b140)$/i.test(c) || c === "green" || c === "lime") f.push("despill=type=green");
+    else if (/^0x0000ff$/i.test(c) || c === "blue") f.push("despill=type=blue");
+  }
+  const shape = l.shape ?? "rect";
+  const side = Math.min(W, H);
+  const r = shape === "circle" ? Math.floor(side / 2) : shape === "rounded" ? (l.radius ?? Math.round(side * 0.12)) : 0;
+  if (shape === "circle") {
+    f.push(`crop=${side}:${side}`, roundedMask(r));
+    W = H = side;
+  } else if (r > 0) f.push(roundedMask(r));
+  let frag = f.join(",");
+  let outset = 0;
+  if (l.border) {
+    if (l.key) throw new ScreencastError("border does not combine with key: the plate behind would show through the keyed color.");
+    const b = l.border.width;
+    const color = filterColor(l.border.color, "white");
+    const W2 = W + 2 * b;
+    const H2 = H + 2 * b;
+    const plate = `color=c=${color}:s=${W2}x${H2},format=rgba${r > 0 ? `,${roundedMask(r + b, "255")}` : ""}`;
+    frag = `${frag ? `${frag},` : ""}null[${tag}bc];${plate}[${tag}bp];[${tag}bp][${tag}bc]overlay=${b}:${b}:shortest=1:format=auto`;
+    W = W2;
+    H = H2;
+    outset += b;
+  }
+  if (l.shadow) {
+    const strength = l.shadow === true ? 0.5 : l.shadow;
+    const s = Math.max(2, Math.round(Math.min(W, H) * 0.06));
+    const dy = Math.round(s / 2);
+    frag =
+      `${frag ? `${frag},` : ""}split[${tag}s1][${tag}s2];` +
+      `[${tag}s2]colorchannelmixer=rr=0:gg=0:bb=0:aa=${strength},pad=iw+${4 * s}:ih+${4 * s}:${2 * s}:${2 * s + dy}:color=black@0,boxblur=${s}:1[${tag}s3];` +
+      `[${tag}s3][${tag}s1]overlay=${2 * s}:${2 * s}:shortest=1:format=auto`;
+    W += 4 * s;
+    H += 4 * s;
+    outset += 2 * s;
+  }
+  return { fragment: frag, outset, w: W, h: H };
+}
+
 export interface LayerPlan {
   /** Inputs to add: args for `-i` (with -loop for stills). */
   inputs: string[];
@@ -174,8 +240,8 @@ export function layerSteps(
     if (l.kenBurns && !m.still) throw new ScreencastError(`layer ${k + 1}: kenBurns is for still images.`);
     const animated = !!(l.keyframes || l.enter || l.exit);
     const blend = l.blend ?? "normal";
-    if (blend !== "normal" && (animated || l.shape === "circle")) {
-      throw new ScreencastError(`layer ${k + 1}: blend modes work on a still, rectangular layer (no keyframes, enter/exit or circle).`);
+    if (blend !== "normal" && (animated || (l.shape ?? "rect") !== "rect" || l.border || l.shadow || l.key)) {
+      throw new ScreencastError(`layer ${k + 1}: blend modes work on a still, plain rectangular layer (no keyframes, enter/exit, shape, border, shadow or key).`);
     }
     const length = (end ?? start + 10) - start;
     const input = firstInput + k;
@@ -215,7 +281,15 @@ export function layerSteps(
     if (!l.kenBurns) {
       chain.push(dynamicWidth ? `scale=w='max(2,trunc((${widthExpr})/2)*2)':h=-2:eval=frame` : `scale=${w}:${h}`);
     } else if (dynamicWidth) chain.push(`scale=w='max(2,trunc((${widthExpr})/2)*2)':h=-2:eval=frame`);
-    if (l.shape === "circle") chain.push(CIRCLE_MASK);
+    const decorated = !!(l.key || l.border || l.shadow || l.shape === "rounded");
+    let outset = 0;
+    if (decorated) {
+      if (dynamicWidth) throw new ScreencastError(`layer ${k + 1}: rounded, border, shadow and key need a fixed size (no width keyframes or pop).`);
+      chain.push("format=rgba");
+      const dec = decorParts(l, w, h, lt);
+      if (dec.fragment) chain.push(dec.fragment);
+      outset = dec.outset;
+    } else if (l.shape === "circle") chain.push(CIRCLE_MASK);
     chain.push("format=rgba");
     const opTrack = track(l, "opacity", start, 1);
     if (opTrack) chain.push(`geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(${keyframeExpr(opTrack, "T")},0,1)'`);
@@ -230,8 +304,8 @@ export function layerSteps(
     let x = xt ? keyframeExpr(xt) : n(l.x ?? 0);
     let y = yt ? keyframeExpr(yt) : n(l.y ?? 0);
     const centre = (axis: string, size: number) => (dynamicWidth && !widthTrack ? `+(${n(size)}-${axis})/2` : "");
-    x = `${x}${centre("w", w)}`;
-    y = `${y}${centre("h", h)}`;
+    x = `${x}${centre("w", w)}${outset ? `-${outset}` : ""}`;
+    y = `${y}${centre("h", h)}${outset ? `-${outset}` : ""}`;
     const slide = (a: Anim | undefined, s: string) => {
       const p = `(1-${easeExpr("out", s)})`;
       if (a === "slide_left") x = `${x}-(${x}+w)*${p}`;
@@ -258,7 +332,17 @@ export function layerSteps(
       );
     }
     base = out;
-    const anim = [l.enter && `in ${l.enter}`, l.exit && `out ${l.exit}`, l.keyframes && `${l.keyframes.length} keyframe(s)`, l.kenBurns && "ken burns", blend !== "normal" && blend]
+    const anim = [
+      l.enter && `in ${l.enter}`,
+      l.exit && `out ${l.exit}`,
+      l.keyframes && `${l.keyframes.length} keyframe(s)`,
+      l.kenBurns && "ken burns",
+      blend !== "normal" && blend,
+      l.key && "keyed",
+      l.shape && l.shape !== "rect" && l.shape,
+      l.border && "border",
+      l.shadow && "shadow",
+    ]
       .filter(Boolean)
       .join(", ");
     did.push(`${m.still ? "image" : "video"} ${w}x${h}${anim ? ` (${anim})` : ""}`);
