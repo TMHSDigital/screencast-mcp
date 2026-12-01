@@ -11,6 +11,7 @@ import { type Quality } from "./targets.js";
 import { encodeTail } from "./encode.js";
 import { sumExpr } from "./expr.js";
 import { spanSaved } from "./timeline.js";
+import { joinFadesFilter } from "./mix.js";
 
 export interface Interval {
   start: number;
@@ -154,11 +155,19 @@ export function cutFilters(cuts: Interval[]): { video: string; audio: string } {
   // renumbered at a constant rate, so variable-frame-rate video stays as long
   // as its audio (#186).
   const removed = sumExpr(cuts.map((c) => `clip(T-${c.start},0,${Number((c.end - c.start).toFixed(3))})`));
+  // Where the pieces meet in the output: a short dip there stops a click (#426).
+  let gone = 0;
+  const joins = cuts.map((c) => {
+    const j = c.start - gone;
+    gone += c.end - c.start;
+    return j;
+  }).filter((j) => j > 0.02);
+  const fades = joinFadesFilter(joins);
   return {
     video: `select='not(${drop})',setpts='(T-(${removed}))/TB'`,
     // aselect keeps or drops whole frames (1024 samples, ~21 ms, for AAC), so
     // small frames keep each cut within a few ms of the video's (#244).
-    audio: `asetnsamples=n=256:p=0,aselect='not(${drop})',asetpts=N/SR/TB`,
+    audio: `asetnsamples=n=256:p=0,aselect='not(${drop})',asetpts=N/SR/TB${fades ? `,${fades}` : ""}`,
   };
 }
 

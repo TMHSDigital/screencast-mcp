@@ -16,6 +16,7 @@ import { keystrokeOptionsSchema } from "./keystrokes.js";
 import { cursorOptionsSchema } from "./cursor.js";
 import { FPS_METHODS, MAX_FREEZE_SEC } from "./effects.js";
 import { colorOptionsSchema } from "./color.js";
+import { audioMixFields } from "./mix.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
 
 const aspect = z.enum(ASPECTS);
@@ -73,6 +74,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     op: z.literal("audio"),
     normalize: loudnessTargetSchema.optional(),
     denoise: z.enum(DENOISE_STRENGTHS).optional(),
+    ...audioMixFields,
   }),
   z.object({
     op: z.literal("burn_subtitles"),

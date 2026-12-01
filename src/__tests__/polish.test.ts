@@ -110,7 +110,7 @@ describe("pipeline audio and burn_subtitles (#244)", () => {
     const p = plan.pending[0]!;
     const args = probeArgs(buildLoudnessMeasureArgs("in.mp4", loudnessTarget("youtube")), p);
     expect(args.slice(args.indexOf("-ss"), args.indexOf("-i") + 2)).toEqual(["-ss", "3", "-t", "6", "-i", "in.mp4"]);
-    expect(args[args.indexOf("-af") + 1]).toMatch(/^asetnsamples=n=256:p=0,aselect=.*,asetpts=N\/SR\/TB,loudnorm=I=-14/);
+    expect(args[args.indexOf("-af") + 1]).toMatch(/^asetnsamples=n=256:p=0,aselect=.*,asetpts=N\/SR\/TB,volume=.*,loudnorm=I=-14/);
   });
   it("burns subtitles from a prepared file, keeps .ass styling, and skips an empty transcript", () => {
     const plan = planPipeline("in.mp4", "o.mp4", [{ op: "burn_subtitles", transcribe: true, style: "social" }], SRC);

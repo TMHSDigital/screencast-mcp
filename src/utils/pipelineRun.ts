@@ -165,6 +165,10 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
         if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`);
         throw err;
       }
+    } else if (s.op === "audio" && (s.add || s.replace)) {
+      for (const f of [...(s.add ?? []).map((a) => a.file), ...(s.replace ? [s.replace.file] : [])]) {
+        if (!existsSync(f)) throw new ScreencastError(`step ${i + 1}: audio file not found: ${f}`);
+      }
     } else if (s.op === "music" && !existsSync(s.music)) {
       throw new ScreencastError(`step ${i + 1}: music file not found: ${s.music}`);
     } else if (s.op === "backdrop" && s.image && !existsSync(s.image)) {

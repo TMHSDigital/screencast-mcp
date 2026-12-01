@@ -908,6 +908,23 @@ Parameters:
 - `steps[cut_idle].basis` ("screen" | "events" | "both")
 - `steps[audio].normalize` ("youtube" | "podcast" | "broadcast" | number)
 - `steps[audio].denoise` ("light" | "medium" | "strong")
+- `steps[audio].enhance` ("voice")
+- `steps[audio].channels` ("left" | "right" | "mix"): left/right: copy that channel to both.
+- `steps[audio].offset` (number; ≥ -10, ≤ 10): Seconds; positive delays the audio.
+- `steps[audio].volume` (object[]; at least 1 items, at most 50 items): Gain keyframes in dB, ramped between.
+- `steps[audio].volume[].t` (number; required, ≥ 0)
+- `steps[audio].volume[].gain` (number; required, ≥ -60, ≤ 24)
+- `steps[audio].mute` (object[]; at least 1 items, at most 50 items)
+- `steps[audio].mute[].start` (number; required, ≥ 0)
+- `steps[audio].mute[].end` (number; required, > 0)
+- `steps[audio].replace` (object)
+- `steps[audio].replace.file` (string; required)
+- `steps[audio].replace.start` (number; ≥ 0)
+- `steps[audio].replace.end` (number; > 0)
+- `steps[audio].add` (object[]; at least 1 items, at most 10 items)
+- `steps[audio].add[].file` (string; required)
+- `steps[audio].add[].at` (number; required, ≥ 0)
+- `steps[audio].add[].gain` (number; ≥ -60, ≤ 24)
 - `steps[burn_subtitles].subtitles` (string)
 - `steps[burn_subtitles].transcribe` (boolean)
 - `steps[burn_subtitles].style` ("clean" | "social")

@@ -86,7 +86,7 @@ describe("pipeline steps match their tools' schemas (#309)", () => {
       const op = (props.op as Json).const as string;
       for (const [name, schema] of Object.entries(props)) {
         if (name === "op") continue;
-        if (op !== "audio" && PIPELINE_ONLY.includes(op)) continue;
+        if (op === "audio" ? !AUDIO[name] : PIPELINE_ONLY.includes(op)) continue;
         const [tool, option] = op === "audio" ? AUDIO[name]! : [PAIRS[op]!.tool, PAIRS[op]!.rename?.[name] ?? name];
         const toolProp = (tools.get(tool)?.properties as Json | undefined)?.[option];
         if (toolProp === undefined || KNOWN[`${op}.${name}`]) continue;

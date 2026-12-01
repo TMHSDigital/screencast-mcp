@@ -4297,6 +4297,118 @@
                       "medium",
                       "strong"
                     ]
+                  },
+                  "enhance": {
+                    "type": "string",
+                    "const": "voice"
+                  },
+                  "channels": {
+                    "description": "left/right: copy that channel to both.",
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "mix"
+                    ]
+                  },
+                  "offset": {
+                    "description": "Seconds; positive delays the audio.",
+                    "type": "number",
+                    "minimum": -10,
+                    "maximum": 10
+                  },
+                  "volume": {
+                    "description": "Gain keyframes in dB, ramped between.",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "t": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "gain": {
+                          "type": "number",
+                          "minimum": -60,
+                          "maximum": 24
+                        }
+                      },
+                      "required": [
+                        "t",
+                        "gain"
+                      ]
+                    }
+                  },
+                  "mute": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "end": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ]
+                    }
+                  },
+                  "replace": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "start": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "end": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  "add": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "at": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "gain": {
+                          "type": "number",
+                          "minimum": -60,
+                          "maximum": 24
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "at"
+                      ]
+                    }
                   }
                 },
                 "required": [

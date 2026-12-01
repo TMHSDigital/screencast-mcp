@@ -33,12 +33,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * grow it on purpose: fade, freeze and reverse (#420) to about 108.9 KB,
  * color (#418) to about 109.7 KB,
  * transform and enhance (#419) to about 110.4 KB,
- * speed ramps, interpolation and fps (#421) to about 111 KB.
+ * speed ramps, interpolation and fps (#421) to about 111 KB,
+ * audio mixing (#426) to about 112.1 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 111_000;
+const TOOLS_LIST_BUDGET_BYTES = 112_200;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

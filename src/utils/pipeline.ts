@@ -42,6 +42,7 @@ import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { fadeParts, fpsFilter, freezeParts, reverseParts } from "./effects.js";
 import { colorParts } from "./color.js";
+import { mixFilters, mixInParts } from "./mix.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
@@ -216,6 +217,9 @@ export function planPipeline(
   const timeOps: TimeOp[] = [];
   const pending: PipelinePending[] = [];
   const files: PipelinePlan["files"] = [];
+  // An audio step that mixed in other files (#426): a later probe cannot
+  // rebuild that audio, which needs those inputs.
+  let mixedInAt = 0;
   // Source pixels -> current pixels (x * sx + ox), while only crops and scales
   // have changed the frame; null once a zoom, reframe or backdrop has.
   let geo: { sx: number; sy: number; ox: number; oy: number } | null = { sx: 1, sy: 1, ox: 0, oy: 0 };
@@ -238,8 +242,12 @@ export function planPipeline(
       graph.push(`${cur}${filter}${out}`);
       cur = out;
     };
-    const pend = (kind: PipelinePending["kind"]) =>
+    const pend = (kind: PipelinePending["kind"]) => {
+      if (mixedInAt) {
+        throw new ScreencastError(`step ${at}: measures the audio, so it must come before the audio add/replace in step ${mixedInAt}.`);
+      }
       pending.push({ step: i, kind, seek: [...inputArgs], audio: [...audio], ops: [...timeOps] });
+    };
     switch (s.op) {
       case "trim": {
         const { start, end } = trimRange(s, at);
@@ -401,18 +409,29 @@ export function planPipeline(
         break;
       }
       case "audio": {
-        if (s.normalize === undefined && s.denoise === undefined) throw new ScreencastError(`step ${at}: audio needs normalize and/or denoise.`);
+        const { op: _op, normalize: _n, denoise: _d, add: _a, replace: _r, ...mo } = s;
+        const mixing = s.add !== undefined || s.replace !== undefined;
+        if (s.normalize === undefined && s.denoise === undefined && !mixing && Object.values(mo).every((v) => v === undefined)) {
+          throw new ScreencastError(`step ${at}: audio needs at least one option (normalize, denoise, enhance, volume, mute, add, ...).`);
+        }
         if (!src.hasAudio) {
           summary.push("audio: the input has no audio; skipped");
           break;
         }
         const m = opts.audio?.[i];
         const did: string[] = [];
+        // Channels and sync first, so everything after hears the fixed audio.
+        const fixes = mixFilters({ channels: s.channels, offset: s.offset }, dur);
+        audio.push(...fixes.filters);
+        did.push(...fixes.did);
         if (s.denoise !== undefined) {
           if (m?.floorDb === undefined) pend("noisefloor");
           audio.push(denoiseFilter(s.denoise, m?.floorDb ?? null));
           did.push(`denoise ${s.denoise}`);
         }
+        const shaped = mixFilters({ enhance: s.enhance, mute: s.mute, volume: s.volume }, dur);
+        audio.push(...shaped.filters);
+        did.push(...shaped.did);
         if (s.normalize !== undefined && m?.silent) did.push("silent, not normalized");
         else if (s.normalize !== undefined) {
           const t = loudnessTarget(s.normalize);
@@ -420,6 +439,15 @@ export function planPipeline(
           // loudnorm works at 192 kHz internally; set the rate back.
           audio.push(loudnormFilter(t, m?.loudness), "aresample=48000");
           did.push(`normalize to ${t.i} LUFS${m?.loudness ? ` (measured ${m.loudness.input_i})` : ""}`);
+        }
+        // Files mixed in go last: the probes above cannot open extra inputs.
+        const mixIn = mixInParts(s, nextInput, dur, tag);
+        if (mixIn) {
+          audio.push(mixIn.fragment);
+          extraInputs.push(...mixIn.inputs);
+          nextInput += mixIn.inputs.length / 2;
+          did.push(...mixIn.did);
+          mixedInAt = at;
         }
         audioReencode = true;
         summary.push(`audio: ${did.join(", ")}`);

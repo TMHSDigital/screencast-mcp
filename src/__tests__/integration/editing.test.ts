@@ -152,4 +152,37 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(rate).toBe("24/1");
     expect(Number(frames)).toBeGreaterThan(90);
   });
+
+  it("mixes audio: channel fix, mute, envelope, added file, replacement, offset (#426)", async () => {
+    // A tone on the left channel only.
+    const left = p("left.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=6", "-f", "lavfi", "-i", "sine=f=440:d=6:r=48000",
+      "-filter_complex", "[1:a]pan=stereo|c0=c0|c1=0*c0[a]", "-map", "0:v", "-map", "[a]",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", left,
+    ]);
+    const fx = p("fx.wav");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=f=1000:d=1:r=48000", fx]);
+    const out = p("mixed.mp4");
+    await call("pipeline", {
+      input: left,
+      output: out,
+      steps: [{
+        op: "audio", channels: "left", offset: 0.1, enhance: "voice",
+        mute: [{ start: 1, end: 2 }], volume: [{ t: 0, gain: 0 }, { t: 4, gain: -6 }],
+        add: [{ file: fx, at: 1.5 }], replace: { file: fx, start: 5, end: 5.5 },
+      }],
+    });
+    const s = await streams(out);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+    // Per-channel RMS in a window: the right channel now carries the tone; the muted second only has the added file.
+    const rms = async (from: number, dur: number, ch: string) => {
+      const r = await runCapture(FFMPEG, ["-v", "info", "-ss", String(from), "-t", String(dur), "-i", out, "-af", `pan=mono|c0=${ch},astats=metadata=0:reset=0`, "-f", "null", "-"]);
+      const v = /RMS level dB:\s*(-?[\d.]+|-inf)/.exec(r.stderr)?.[1];
+      return v === undefined || v === "-inf" ? -200 : Number(v);
+    };
+    expect(await rms(0.3, 0.5, "c1")).toBeGreaterThan(-40);
+    expect(await rms(1.1, 0.3, "c0")).toBeLessThan(-60);
+    expect(await rms(1.6, 0.3, "c0")).toBeGreaterThan(-40);
+  });
 });
