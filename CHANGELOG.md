@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A registry write that finds the session lock held unchanged now gives up after 2 s instead of 15 s. The wait blocks the whole server, so a lock left by a crashed instance whose pid was recycled stalled every request; the failed write keeps its changes for the next one. A lock that keeps changing hands (several servers writing) is still waited on for up to 15 s. A lock whose content cannot be written (a full disk) is now closed and removed instead of left empty, where it blocked every registry write for 30 s (#409).
 - `read_events`, `chapters`, and `review_recording` given a `sessionId` now wait for the session's sidecars (event log, app logs, perf samples) to finish converting and check the recording exists, as `bug_report`, `step_guide`, `index_recording`, and `search_recording` already did. Called right after a recording ends on its own (max duration, closed window, `stopWhen`, a hotkey), they could read a missing or partial event log. All seven now share one resolver and the same error wording; `review_recording` takes exactly one of `input` or `sessionId` (#395).
 
 ## [0.56.0] - 2026-11-29

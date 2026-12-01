@@ -11,9 +11,16 @@ import { isAlive } from "./processes.js";
  * looks alive is taken over only past this age, since pids are recycled; a
  * read-merge-write takes milliseconds, so no live holder gets near it. */
 export const LOCK_STALE_MS = 30_000;
-/** How long a write waits for the lock before failing with an error. It never
- * writes without the lock: that is how records were lost (#235). */
+/** How long a write waits for the lock while it keeps changing hands (several
+ * instances queueing) before failing with an error. It never writes without
+ * the lock: that is how records were lost (#235). */
 export const LOCK_WAIT_MS = 15_000;
+/** How long the same lock may sit unchanged before a write gives up (#409). A
+ * live holder releases within milliseconds; one that does not (a crashed
+ * instance whose pid was recycled) would otherwise block the whole server,
+ * since the wait is synchronous, until LOCK_STALE_MS. A failed persist()
+ * keeps its changes pending for the next write. */
+export const LOCK_STUCK_MS = 2_000;
 
 /** True when a registry lock can be taken over: it is older than
  * LOCK_STALE_MS, or it names a holder pid that is no longer alive. A lock with
@@ -85,18 +92,35 @@ export function breakStaleLock(lock: string, raw: string): boolean {
  * server instances cannot interleave a read-merge-write. The lock is an
  * O_EXCL-created file holding the owner's pid, a timestamp, and a nonce; a
  * stale lock (dead owner, or older than LOCK_STALE_MS) is taken over. A busy
- * lock is waited on with backoff for up to `waitMs`, then the call fails: it
- * never runs `fn` unlocked (#235). */
+ * lock is waited on with backoff for up to `waitMs`, or LOCK_STUCK_MS while it
+ * stays unchanged, then the call fails: it never runs `fn` unlocked (#235). */
 export function withRegistryLock<T>(registry: string, fn: () => T, waitMs = LOCK_WAIT_MS): T {
   const lock = `${registry}.lock`;
   const deadline = Date.now() + waitMs;
   let holderPid: number | undefined;
+  let stuck = null as { raw: string; since: number } | null;
   let mine: string;
   for (let attempt = 0; ; attempt++) {
     try {
       const fd = openSync(lock, "wx");
       mine = JSON.stringify({ pid: process.pid, at: Date.now(), nonce: Math.random().toString(36).slice(2) });
-      writeFileSync(fd, mine);
+      try {
+        writeFileSync(fd, mine);
+      } catch (writeErr) {
+        // A failed write (a full disk) would leave an empty lock that blocks
+        // every registry write until it ages out (#409): take it back.
+        try {
+          closeSync(fd);
+        } catch {
+          /* best effort */
+        }
+        try {
+          unlinkSync(lock);
+        } catch {
+          /* best effort */
+        }
+        throw writeErr;
+      }
       closeSync(fd);
       break;
     } catch (err) {
@@ -131,11 +155,17 @@ export function withRegistryLock<T>(registry: string, fn: () => T, waitMs = LOCK
           ) {
             continue;
           }
+          // A lock that changes hands is a queue; one that sits unchanged is
+          // stuck (#409).
+          if (stuck?.raw !== seen.raw) stuck = { raw: seen.raw, since: Date.now() };
         }
       }
-      if (Date.now() >= deadline) {
+      const now = Date.now();
+      const stuckFor = stuck ? now - stuck.since : 0;
+      if (now >= deadline || stuckFor >= LOCK_STUCK_MS) {
+        const why = now >= deadline ? `could not take ${lock} within ${waitMs / 1000} s` : `${lock} has not been released for ${LOCK_STUCK_MS / 1000} s`;
         throw new ScreencastError(
-          `The session registry is busy: could not take ${lock} within ${waitMs / 1000} s` +
+          `The session registry is busy: ${why}` +
             `${holderPid !== undefined ? ` (held by process ${holderPid})` : ""}. Nothing was written.`,
           "Another screencast-mcp server is writing to the same registry. Retry; if no other server is running, delete the .lock file.",
         );
