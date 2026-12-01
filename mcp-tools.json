@@ -3681,7 +3681,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
+    "description": "Run several edits (trim, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4790,6 +4790,221 @@
                 },
                 "required": [
                   "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "overlay"
+                  },
+                  "layers": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "width": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "height": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shape": {
+                          "type": "string",
+                          "enum": [
+                            "rect",
+                            "circle"
+                          ]
+                        },
+                        "opacity": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "blend": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "multiply",
+                            "screen",
+                            "overlay",
+                            "darken",
+                            "lighten",
+                            "difference"
+                          ]
+                        },
+                        "start": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "end": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "enter": {
+                          "type": "string",
+                          "enum": [
+                            "fade",
+                            "slide_left",
+                            "slide_right",
+                            "slide_up",
+                            "slide_down",
+                            "pop"
+                          ]
+                        },
+                        "exit": {
+                          "type": "string",
+                          "enum": [
+                            "fade",
+                            "slide_left",
+                            "slide_right",
+                            "slide_up",
+                            "slide_down",
+                            "pop"
+                          ]
+                        },
+                        "transition": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 5
+                        },
+                        "keyframes": {
+                          "description": "Times on the video's clock; values ease from the keyframe before.",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "t": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "opacity": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "ease": {
+                                "type": "string",
+                                "enum": [
+                                  "linear",
+                                  "in",
+                                  "out",
+                                  "inOut"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "t"
+                            ]
+                          }
+                        },
+                        "kenBurns": {
+                          "description": "Still images: pan/zoom between two crops of it.",
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "y": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "width": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "height": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y",
+                                "width",
+                                "height"
+                              ]
+                            },
+                            "to": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "y": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "width": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "height": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y",
+                                "width",
+                                "height"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to"
+                          ]
+                        },
+                        "loop": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "file"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "op",
+                  "layers"
                 ]
               },
               {

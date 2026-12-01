@@ -1,0 +1,77 @@
+/** #422: keyframed overlay layers. */
+import { describe, it, expect } from "vitest";
+import { easeExpr, keyframeExpr, layerSize, layerSteps, isStillPath, type Layer, type LayerMedia } from "../utils/layers.js";
+import { planPipeline } from "../utils/pipeline.js";
+
+const FRAME = { width: 1280, height: 720, fps: 30 };
+const IMG: LayerMedia = { width: 400, height: 200, still: true };
+const VID: LayerMedia = { width: 640, height: 480, still: false };
+const plan = (layers: Layer[], media: LayerMedia[]) => layerSteps(layers, media, FRAME, 10, "[0:v]", 1, "p0");
+
+describe("keyframe expressions", () => {
+  it("eases each change across the gap from the keyframe before", () => {
+    expect(easeExpr("linear", "s")).toBe("s");
+    expect(easeExpr("inOut", "s")).toBe("s*s*(3-2*s)");
+    expect(keyframeExpr([{ t: 2, v: 100 }, { t: 0, v: 0, ease: "in" }, { t: 4, v: 100 }])).toBe("0+(100)*(clip((t-0)/2,0,1)*clip((t-0)/2,0,1)*(3-2*clip((t-0)/2,0,1)))");
+  });
+});
+
+describe("layerSize", () => {
+  it("keeps the aspect when one side is given, and evens sizes", () => {
+    expect(layerSize({ file: "a.png", width: 201 }, IMG)).toEqual({ w: 202, h: 100 });
+    expect(layerSize({ file: "a.png" }, IMG)).toEqual({ w: 400, h: 200 });
+    expect(layerSize({ file: "a.png", height: 100, kenBurns: { from: { x: 0, y: 0, width: 200, height: 200 }, to: { x: 0, y: 0, width: 100, height: 100 } } }, IMG)).toEqual({ w: 100, h: 100 });
+  });
+  it("knows stills by extension", () => {
+    expect(isStillPath("C:/x/logo.PNG")).toBe(true);
+    expect(isStillPath("cam.mp4")).toBe(false);
+  });
+});
+
+describe("layerSteps", () => {
+  it("places a still at a fixed spot with opacity and fades", () => {
+    const p = plan([{ file: "logo.png", x: 40, y: 30, width: 200, opacity: 0.5, start: 1, end: 5, enter: "fade", exit: "fade" }], [IMG]);
+    expect(p.inputs).toEqual(["-loop", "1", "-framerate", "30", "-t", "5", "-i", "logo.png"]);
+    expect(p.steps[0]).toBe(
+      "[1:v]setpts=PTS-STARTPTS+1/TB,scale=200:100,format=rgba,colorchannelmixer=aa=0.5,fade=t=in:st=1:d=0.4:alpha=1,fade=t=out:st=4.6:d=0.4:alpha=1[p0l0]",
+    );
+    expect(p.steps[1]).toBe("[0:v][p0l0]overlay=x='40':y='30':eval=frame:enable='between(t,1,5)'[p0o0]");
+    expect(p.out).toBe("[p0o0]");
+  });
+  it("animates position and width from keyframes and slides in", () => {
+    const p = plan([{ file: "cam.mp4", width: 320, x: 900, y: 500, keyframes: [{ t: 4, x: 900 }, { t: 5, x: 40, ease: "out" }], enter: "slide_right" }], [VID]);
+    expect(p.inputs).toEqual(["-i", "cam.mp4"]);
+    expect(p.steps[0]).toContain("scale=320:240");
+    expect(p.steps[1]).toContain("overlay=x='900+(-860)*(clip((t-4)/1,0,1)*(2-clip((t-4)/1,0,1)))+(W-(900+(-860)");
+  });
+  it("scales a pop from half size, kept centred", () => {
+    const p = plan([{ file: "badge.png", x: 100, y: 100, enter: "pop" }], [IMG]);
+    expect(p.steps[0]).toContain("scale=w='max(2,trunc(((400)*(0.5+0.5*");
+    expect(p.steps[1]).toContain("x='100+(400-w)/2'");
+  });
+  it("pans and zooms a still with zoompan before the time shift", () => {
+    const p = plan([{ file: "shot.png", start: 2, end: 6, kenBurns: { from: { x: 0, y: 0, width: 400, height: 200 }, to: { x: 100, y: 50, width: 200, height: 100 } } }], [IMG]);
+    expect(p.steps[0]).toMatch(/^\[1:v\]scale=800:400,zoompan=z='400\/\(400\+\(-200\)\*.*:s=400x200:fps=30,setpts=PTS-STARTPTS\+2\/TB/);
+    expect(() => plan([{ file: "a.mp4", kenBurns: { from: { x: 0, y: 0, width: 10, height: 10 }, to: { x: 0, y: 0, width: 10, height: 10 } } }], [VID])).toThrow(/still images/);
+    expect(() => plan([{ file: "a.png", kenBurns: { from: { x: 300, y: 0, width: 200, height: 10 }, to: { x: 0, y: 0, width: 10, height: 10 } } }], [IMG])).toThrow(/outside the 400x200/);
+  });
+  it("blends a still rectangle in RGB, and refuses blends on animated layers", () => {
+    const p = plan([{ file: "tex.png", x: 10, y: 20, width: 100, blend: "multiply" }], [IMG]);
+    expect(p.steps.at(-1)).toBe(
+      "[p0d0][p0c0]blend=all_expr='if(between(X,10,109)*between(Y,20,69)*between(T,0,10),A*B/255,A)',format=yuv420p[p0o0]",
+    );
+    expect(() => plan([{ file: "a.png", blend: "screen", enter: "fade" }], [IMG])).toThrow(/blend modes/);
+  });
+  it("chains several layers and limits how many", () => {
+    const p = plan([{ file: "a.png" }, { file: "b.mp4", loop: true }], [IMG, VID]);
+    expect(p.inputs).toContain("-stream_loop");
+    expect(p.steps.at(-1)).toMatch(/^\[p0o0\]\[p0l1\]overlay/);
+    expect(() => plan(Array.from({ length: 9 }, () => ({ file: "a.png" })), Array(9).fill(IMG))).toThrow(/At most 8/);
+  });
+  it("is a pipeline step that adds one input per layer", () => {
+    const p = planPipeline("in.mp4", "out.mp4", [{ op: "overlay", layers: [{ file: "logo.png", x: 10, y: 10 }] }, { op: "scale", width: 640 }],
+      { width: 1280, height: 720, fps: 30, durationSec: 10, hasAudio: false }, {}, "standard", { layers: { 0: [IMG] } });
+    expect(p.args.filter((a) => a === "-i")).toHaveLength(2);
+    expect(p.summary[0]).toBe("overlay image 400x200");
+  });
+});

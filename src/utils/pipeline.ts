@@ -44,6 +44,7 @@ import { fadeParts, fpsFilter, freezeParts, reverseParts } from "./effects.js";
 import { colorParts } from "./color.js";
 import { mixFilters, mixInParts } from "./mix.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
+import { layerSteps, type LayerMedia } from "./layers.js";
 import { enhanceParts, transformParts } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
@@ -117,6 +118,8 @@ export interface PipelineOptions {
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
   titles?: Record<number, { textFile: string; fontFile: string }>;
+  /** Each overlay step's layer sizes (#422), probed from the files. */
+  layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
   words?: Record<number, { cues: Cue[]; assPath: string }>;
 }
@@ -538,6 +541,17 @@ export function planPipeline(
         const c = colorParts(co, tag);
         chain(c.video);
         summary.push(c.summary);
+        break;
+      }
+      case "overlay": {
+        const media = opts.layers?.[i];
+        if (!media) throw new ScreencastError(`Internal: missing layer sizes for step ${at}.`);
+        const lp = layerSteps(s.layers, media, { width: W, height: H, fps }, dur, cur, nextInput, tag);
+        graph.push(...lp.steps);
+        extraInputs.push(...lp.inputs);
+        nextInput += s.layers.length;
+        cur = lp.out;
+        summary.push(lp.summary);
         break;
       }
       case "transform": {

@@ -204,4 +204,47 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const at = await full(piped, 1.2);
     expect(Math.max(...at)).toBeGreaterThan(200);
   });
+
+  it("overlay layers: placed, faded, keyframed, popped, ken burns and blended, in one pass (#422)", async () => {
+    const base = p("base.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", base]);
+    const red = p("red.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=80x60", "-frames:v", "1", red]);
+    const clip = p("blue.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=blue:s=64x48:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", clip]);
+    const out = p("layers.mp4");
+    const r = await call("pipeline", {
+      input: base,
+      output: out,
+      steps: [{
+        op: "overlay",
+        layers: [
+          { file: red, x: 0, y: 0, start: 1, end: 3, enter: "fade" },
+          { file: clip, x: 200, y: 100, keyframes: [{ t: 0, x: 200 }, { t: 2, x: 20, ease: "linear" }] },
+          { file: red, x: 160, y: 0, enter: "pop", transition: 0.5 },
+          { file: red, x: 0, y: 160, width: 80, kenBurns: { from: { x: 0, y: 0, width: 80, height: 60 }, to: { x: 20, y: 15, width: 40, height: 30 } } },
+          { file: red, x: 240, y: 160, blend: "multiply" },
+        ],
+      }],
+    });
+    expect(r.durationSec).toBeCloseTo(4, 0);
+    expect((await streams(out)).video).toBeCloseTo(4, 0);
+    const px = async (t: number, x: number, y: number) => {
+      const b = await runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", out, "-frames:v", "1", "-vf", `crop=2:2:${x}:${y},format=rgb24`, "-f", "rawvideo", "-"]);
+      return [b[0]!, b[1]!, b[2]!];
+    };
+    // The faded layer is absent before its start and red after the fade.
+    expect((await px(0.5, 40, 30))[1]).toBeGreaterThan(200);
+    expect((await px(2, 40, 30))[1]).toBeLessThan(80);
+    // The blue clip moved left: at 3 s it is at x = 20.
+    expect((await px(3, 30, 120))[2]).toBeGreaterThan(150);
+    expect((await px(3, 230, 120))[1]).toBeGreaterThan(200); // white again where it started
+    // Multiply of red over white is red.
+    const m = await px(2, 270, 190);
+    expect(m[0]).toBeGreaterThan(180);
+    expect(m[1]).toBeLessThan(80);
+    // Ken Burns and pop draw red where they sit.
+    expect((await px(3.5, 40, 190))[1]).toBeLessThan(80);
+    expect((await px(3.5, 200, 30))[1]).toBeLessThan(80);
+  });
 });

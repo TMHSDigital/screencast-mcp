@@ -39,6 +39,7 @@ import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
 import { checkLut } from "./color.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
+import { isStillPath, type LayerMedia } from "./layers.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -169,6 +170,8 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
         if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`);
         throw err;
       }
+    } else if (s.op === "overlay") {
+      for (const l of s.layers) if (!existsSync(l.file)) throw new ScreencastError(`step ${i + 1}: overlay file not found: ${l.file}`);
     } else if (s.op === "audio" && (s.add || s.replace)) {
       for (const f of [...(s.add ?? []).map((a) => a.file), ...(s.replace ? [s.replace.file] : [])]) {
         if (!existsSync(f)) throw new ScreencastError(`step ${i + 1}: audio file not found: ${f}`);
@@ -313,6 +316,7 @@ export interface PipelineAssets {
   keystrokes: Record<number, KeystrokeStepAssets>;
   cursor: Record<number, CursorStepAssets>;
   titles: Record<number, { textFile: string; fontFile: string }>;
+  layers: Record<number, LayerMedia[]>;
 }
 
 const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerCase()}${w.slice(1)}`;
@@ -323,7 +327,7 @@ const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerC
  * planned on the source's clock; planPipeline moves them through earlier
  * timing changes, crops and scales. */
 export async function prepareAssets(steps: readonly PipelineStep[], req: PipelineRequest, work: string, dryRun: boolean): Promise<PipelineAssets> {
-  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {} };
+  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, layers: {} };
   for (const [i, s] of steps.entries()) {
     if (s.op === "callout") {
       const c = dryRun
@@ -349,6 +353,15 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
         sprite: cursorSpritePath(),
         commandsFile: dryRun ? `<cursor ${i}.cmd>` : join(work, `s${i}_cursor.cmd`),
       };
+    } else if (s.op === "overlay") {
+      // Layer sizes, so slides, pops and blends know their extent (#422).
+      a.layers[i] = await Promise.all(
+        s.layers.map(async (l, k) => {
+          const info = await probeMedia(l.file);
+          if (!info.width || !info.height) throw new ScreencastError(`step ${i + 1}: could not read the size of layer ${k + 1} (${l.file}).`);
+          return { width: info.width, height: info.height, still: isStillPath(l.file) };
+        }),
+      );
     } else if (s.op === "title_card") {
       // The text goes in a file, like title_card's, so it needs no filter escaping (#367).
       const font = resolveTextFont(s.text, { weight: "bold", fontFile: s.fontFile });
@@ -386,6 +399,7 @@ export function makePlanner(
       keystrokes: assets.keystrokes,
       cursor: assets.cursor,
       titles: assets.titles,
+      layers: assets.layers,
       idle: measured.idle,
       clicks: measured.clicks,
       audio: measured.audio,

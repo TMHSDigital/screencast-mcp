@@ -18,6 +18,7 @@ import { cursorOptionsSchema } from "./cursor.js";
 import { FPS_METHODS, MAX_FREEZE_SEC } from "./effects.js";
 import { colorOptionsSchema } from "./color.js";
 import { audioMixFields } from "./mix.js";
+import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
 
 const aspect = z.enum(ASPECTS);
@@ -106,6 +107,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     duck: z.boolean().optional(),
   }),
   z.object({ op: z.literal("color"), ...colorOptionsSchema }),
+  z.object({ op: z.literal("overlay"), layers: z.array(layerSchema).min(1).max(MAX_LAYERS) }),
   z.object({ op: z.literal("transform"), ...transformOptionsSchema }),
   z.object({ op: z.literal("enhance"), ...enhanceOptionsSchema }),
   z.object({
