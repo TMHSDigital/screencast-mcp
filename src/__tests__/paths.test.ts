@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeFileSync, rmSync } from "node:fs";
+import { existsSync, writeFileSync, rmSync } from "node:fs";
 import { tempPath, resolveOutput, sequencePattern, stillOutput } from "../utils/paths.js";
 
 describe("tempPath", () => {
@@ -38,6 +38,16 @@ describe("resolveOutput overwrite guard", () => {
   it("allows a caller-supplied path that does not exist yet", () => {
     const fresh = join(tmpdir(), `sc-out-${Date.now()}-missing.mp4`);
     expect(resolveOutput(fresh, tmpdir(), "d.mp4")).toBe(fresh);
+  });
+  it("creates a missing output folder, so ffmpeg can write into it (#440)", () => {
+    const dir = join(tmpdir(), `sc-out-${Date.now()}-newdir`, "shots");
+    try {
+      const out = resolveOutput(join(dir, "shot.png"), tmpdir(), "d.png");
+      expect(out).toBe(join(dir, "shot.png"));
+      expect(existsSync(dir)).toBe(true);
+    } finally {
+      rmSync(join(dir, ".."), { recursive: true, force: true });
+    }
   });
   it("never guards auto-generated default names", () => {
     expect(resolveOutput(undefined, tmpdir(), "d.mp4")).toBe(join(tmpdir(), "d.mp4"));

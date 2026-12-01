@@ -239,6 +239,13 @@ export function resolveOutput(
       }
       assertOverwriteAllowed(path);
     }
+    // A new project folder is normal: create it (only after the path passed
+    // the allowed-dirs check), so ffmpeg does not fail on it (#440).
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+    } catch (err) {
+      throw new ScreencastError(`Could not create the output folder ${dirname(path)}: ${(err as Error).message}`);
+    }
     return path;
   }
   return join(defaultDir, defaultName);

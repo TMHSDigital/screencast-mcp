@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- An `output` path in a folder that does not exist yet now works: the folder is created (once the path passes the allowed-folders check) instead of ffmpeg failing with "Could not open file". This applies to every tool that takes `output`, including `screenshot` and `start_recording` (#440).
+
 ## [0.58.0] - 2026-12-01
 
 ### Added
