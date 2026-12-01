@@ -66,7 +66,14 @@
         },
         {
           "name": "SCREENCAST_RETENTION_DAYS",
-          "description": "At startup, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this many days (never recordings or edits; off by default)",
+          "description": "At startup and daily, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this many days (never recordings or edits; off by default)",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "number"
+        },
+        {
+          "name": "SCREENCAST_EDITS_RETENTION_DAYS",
+          "description": "At startup and daily, delete files in edits/ older than this many days, keeping any whose .edit.json or markers were touched since (never recordings; off by default)",
           "isRequired": false,
           "isSecret": false,
           "format": "number"

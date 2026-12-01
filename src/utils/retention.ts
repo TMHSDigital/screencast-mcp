@@ -1,27 +1,49 @@
 /**
- * Retention for captures the server keeps under SCREENCAST_HOME (#209).
+ * Retention for files the server keeps under SCREENCAST_HOME (#209, #413).
  *
  * Screenshots and sampled frames pile up: every screenshot, sample_frames,
  * and contact_sheet call writes files, and they can show whatever was on
  * screen. With SCREENCAST_RETENTION_DAYS set, files in screenshots/ and
- * frames/ older than that are deleted when the server starts, along with
- * leftover raw event logs in recordings/ and index_recording's text
- * timelines (`*.index.json`, which hold the recording's screen text, #266) in
- * recordings/, edits/, and edits/indexes/. An index is derived data:
- * index_recording rebuilds it. Recordings and edits themselves are never
- * touched: they are the user's work. Sidecars next to recordings outside
- * SCREENCAST_HOME are not touched either. Off by default.
+ * frames/ older than that are deleted, along with leftover raw event logs in
+ * recordings/ and index_recording's text timelines (`*.index.json`, which
+ * hold the recording's screen text, #266) in recordings/, edits/, and
+ * edits/indexes/. An index is derived data: index_recording rebuilds it.
+ *
+ * Edits are the user's work, so they have their own opt-in setting:
+ * SCREENCAST_EDITS_RETENTION_DAYS deletes files in edits/ older than that,
+ * except an output whose `.edit.json` or markers sidecar was touched more
+ * recently (it is still being worked on). Recordings are never deleted, and
+ * nothing outside SCREENCAST_HOME is touched. Both are off by default.
+ *
+ * The prune runs after the server connects and then once a day, so a server
+ * left running for days (Claude Desktop) keeps pruning.
  */
 import { readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { homeRoot } from "./paths.js";
+import { markersPath } from "./chapters.js";
+import { editSpecPath } from "./editSpec.js";
+import { errorMessage } from "./errors.js";
 
 export const RETENTION_ENV = "SCREENCAST_RETENTION_DAYS";
+export const EDITS_RETENTION_ENV = "SCREENCAST_EDITS_RETENTION_DAYS";
+/** How often a running server prunes again. */
+export const RETENTION_INTERVAL_MS = 86_400_000;
 
-/** The configured retention in days, or null when it is off (unset, 0, or invalid). */
-export function retentionDays(env: NodeJS.ProcessEnv = process.env): number | null {
-  const n = Number(env[RETENTION_ENV]);
+/** A positive number of days from `name`, or null when it is off (unset, 0, or invalid). */
+function daysFrom(env: NodeJS.ProcessEnv, name: string): number | null {
+  const n = Number(env[name]);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** The configured capture retention in days, or null when it is off. */
+export function retentionDays(env: NodeJS.ProcessEnv = process.env): number | null {
+  return daysFrom(env, RETENTION_ENV);
+}
+
+/** The configured edits retention in days, or null when it is off. */
+export function editsRetentionDays(env: NodeJS.ProcessEnv = process.env): number | null {
+  return daysFrom(env, EDITS_RETENTION_ENV);
 }
 
 /** index_recording's sidecars, and a temp file a crash left mid-write. */
@@ -32,41 +54,121 @@ export interface PruneResult {
   bytes: number;
 }
 
+/** Delete files under `dir` older than `cutoff` unless `keep` says otherwise;
+ * with `recurse`, also subfolders (except `skip`), removing ones left empty. */
+async function pruneDir(
+  dir: string,
+  cutoff: number,
+  result: PruneResult,
+  opts: { keep: (path: string, name: string) => boolean | Promise<boolean>; recurse: boolean; skip?: readonly string[] },
+): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return; // not created yet
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      const st = await stat(path);
+      if (st.isDirectory()) {
+        if (!opts.recurse || opts.skip?.includes(name)) continue;
+        await pruneDir(path, cutoff, result, opts);
+        if ((await readdir(path)).length === 0 && st.mtimeMs < cutoff) await rmdir(path);
+      } else if (st.mtimeMs < cutoff && !(await opts.keep(path, name))) {
+        await unlink(path);
+        result.removed++;
+        result.bytes += st.size;
+      }
+    } catch {
+      // Locked or already gone: try again next time.
+    }
+  }
+}
+
 /** Delete capture files older than `days` under `root`. Returns what went.
  * Async so a large frames/ folder never blocks the event loop; the server
  * runs it after the transport connects (#294). */
 export async function pruneCaptures(days: number, now: number = Date.now(), root: string = homeRoot()): Promise<PruneResult> {
   const cutoff = now - days * 86_400_000;
   const result: PruneResult = { removed: 0, bytes: 0 };
-  const prune = async (dir: string, keep: (name: string) => boolean, recurse: boolean): Promise<void> => {
-    let names: string[];
-    try {
-      names = await readdir(dir);
-    } catch {
-      return; // not created yet
-    }
-    for (const name of names) {
-      const path = join(dir, name);
-      try {
-        const st = await stat(path);
-        if (st.isDirectory()) {
-          if (!recurse) continue;
-          await prune(path, keep, true);
-          if ((await readdir(path)).length === 0 && st.mtimeMs < cutoff) await rmdir(path);
-        } else if (!keep(name) && st.mtimeMs < cutoff) {
-          await unlink(path);
-          result.removed++;
-          result.bytes += st.size;
-        }
-      } catch {
-        // Locked or already gone: try again next start.
-      }
-    }
-  };
-  await prune(join(root, "screenshots"), () => false, true);
-  await prune(join(root, "frames"), () => false, true);
-  await prune(join(root, "recordings"), (name) => !/\.events\.raw(\.stop)?$/.test(name) && !INDEX_FILE.test(name), false);
-  await prune(join(root, "edits"), (name) => !INDEX_FILE.test(name), false);
-  await prune(join(root, "edits", "indexes"), (name) => !INDEX_FILE.test(name), false);
+  const never = () => false;
+  await pruneDir(join(root, "screenshots"), cutoff, result, { keep: never, recurse: true });
+  await pruneDir(join(root, "frames"), cutoff, result, { keep: never, recurse: true });
+  await pruneDir(join(root, "recordings"), cutoff, result, {
+    keep: (_p, name) => !/\.events\.raw(\.stop)?$/.test(name) && !INDEX_FILE.test(name),
+    recurse: false,
+  });
+  const indexesOnly = (_p: string, name: string) => !INDEX_FILE.test(name);
+  await pruneDir(join(root, "edits"), cutoff, result, { keep: indexesOnly, recurse: false });
+  await pruneDir(join(root, "edits", "indexes"), cutoff, result, { keep: indexesOnly, recurse: false });
   return result;
+}
+
+/** True when `path` exists and was modified at or after `cutoff`. */
+async function touchedSince(path: string, cutoff: number): Promise<boolean> {
+  try {
+    return (await stat(path)).mtimeMs >= cutoff;
+  } catch {
+    return false;
+  }
+}
+
+/** Delete files in edits/ (and its subfolders, such as bug report folders)
+ * older than `days` (#413). An output whose `.edit.json` or markers sidecar
+ * is newer than that is kept. edits/indexes/ is left to pruneCaptures. */
+export async function pruneEdits(days: number, now: number = Date.now(), root: string = homeRoot()): Promise<PruneResult> {
+  const cutoff = now - days * 86_400_000;
+  const result: PruneResult = { removed: 0, bytes: 0 };
+  await pruneDir(join(root, "edits"), cutoff, result, {
+    keep: async (path) => (await touchedSince(editSpecPath(path), cutoff)) || (await touchedSince(markersPath(path), cutoff)),
+    recurse: true,
+    skip: ["indexes"],
+  });
+  return result;
+}
+
+export interface RetentionOptions {
+  env?: NodeJS.ProcessEnv;
+  /** SCREENCAST_HOME, resolved when each prune runs. */
+  root?: () => string;
+  log?: (line: string) => void;
+}
+
+/** Run the configured prunes once, logging what went. Never throws. */
+export async function runRetention(opts: RetentionOptions = {}): Promise<void> {
+  const env = opts.env ?? process.env;
+  const root = opts.root ?? homeRoot;
+  const log = opts.log ?? ((l: string) => void process.stderr.write(`${l}\n`));
+  const days = retentionDays(env);
+  if (days !== null) {
+    try {
+      const pruned = await pruneCaptures(days, Date.now(), root());
+      if (pruned.removed > 0) log(`Deleted ${pruned.removed} capture file(s) older than ${days} day(s) (${RETENTION_ENV}).`);
+    } catch (err) {
+      log(`Retention prune failed: ${errorMessage(err)}`);
+    }
+  }
+  const editDays = editsRetentionDays(env);
+  if (editDays !== null) {
+    try {
+      const pruned = await pruneEdits(editDays, Date.now(), root());
+      if (pruned.removed > 0) log(`Deleted ${pruned.removed} edit file(s) older than ${editDays} day(s) (${EDITS_RETENTION_ENV}).`);
+    } catch (err) {
+      log(`Edits retention prune failed: ${errorMessage(err)}`);
+    }
+  }
+}
+
+/** Prune now, then every RETENTION_INTERVAL_MS while the server runs (#413).
+ * The timer is unref'd so it never keeps the process alive. Returns a stop
+ * function; nothing is scheduled when both settings are off. */
+export function startRetention(opts: RetentionOptions & { intervalMs?: number } = {}): () => void {
+  const env = opts.env ?? process.env;
+  if (retentionDays(env) === null && editsRetentionDays(env) === null) return () => {};
+  void runRetention(opts);
+  const timer = setInterval(() => void runRetention(opts), opts.intervalMs ?? RETENTION_INTERVAL_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }

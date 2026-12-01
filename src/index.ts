@@ -17,7 +17,7 @@ import { probeDuration, requireFfmpeg } from "./utils/ffmpeg.js";
 import { abortEditJobs } from "./utils/jobs.js";
 import { stopAll } from "./utils/lifecycle.js";
 import { createServer } from "./server.js";
-import { pruneCaptures, retentionDays, RETENTION_ENV } from "./utils/retention.js";
+import { startRetention } from "./utils/retention.js";
 import { cleanupReplayDirs, replayDirNames } from "./utils/replay.js";
 import { errorMessage } from "./utils/errors.js";
 import { disarmAll } from "./utils/triggers.js";
@@ -45,19 +45,8 @@ async function main(): Promise<void> {
 
   // After connecting, in the background: frames/ can hold tens of thousands
   // of files, and walking them must not delay the client's initialize (#294).
-  const days = retentionDays();
-  if (days !== null) {
-    pruneCaptures(days).then(
-      (pruned) => {
-        if (pruned.removed > 0) {
-          process.stderr.write(`Deleted ${pruned.removed} capture file(s) older than ${days} day(s) (${RETENTION_ENV}).\n`);
-        }
-      },
-      (err: unknown) => {
-        process.stderr.write(`Retention prune failed: ${errorMessage(err)}\n`);
-      },
-    );
-  }
+  // Then daily, for a server left running for days (#413).
+  startRetention();
 
   // Without this, a client that disconnects mid-recording leaves the server
   // and its ffmpeg child running (the child's pipes keep the event loop

@@ -221,7 +221,8 @@ Every capture tool takes one `target` string: `full`, `monitor:<index>`, `window
 | `SCREENCAST_MAX_RECORDING_SEC` | `3600` | Default recording cap (`0` disables it) |
 | `SCREENCAST_JOB_TIMEOUT_MS` | scales with length | Override the edit job timeout |
 | `SCREENCAST_WHISPER_MODEL` | none | whisper.cpp model for `transcribe` |
-| `SCREENCAST_RETENTION_DAYS` | off | Delete screenshots, frames, leftover raw event logs, and `index_recording` indexes older than this many days at startup (never recordings or edits; an index is rebuilt by running `index_recording` again) |
+| `SCREENCAST_RETENTION_DAYS` | off | Delete screenshots, frames, leftover raw event logs, and `index_recording` indexes older than this many days, at startup and daily (never recordings or edits; an index is rebuilt by running `index_recording` again) |
+| `SCREENCAST_EDITS_RETENTION_DAYS` | off | Delete files in `edits/` older than this many days, at startup and daily, keeping any whose `.edit.json` or markers were touched since (never recordings) |
 | `SCREENCAST_PS_TIMEOUT_MS` | 20000 (OCR 60000) | Limit for the PowerShell helpers that list monitors and windows and run OCR |
 | `SCREENCAST_CONFIRM_CAPTURE` | `auto` | Asks you to confirm each live capture through MCP elicitation. `auto`: ask when the client supports elicitation. `1`/`always`: ask, and refuse captures in clients that cannot. `0`/`off`: never ask |
 | `SCREENCAST_TOOLSETS` | `all` | Comma-separated toolsets to expose; the rest are not loaded, which shrinks the tool list the agent pays for on every turn (`core` is always on) |
@@ -278,7 +279,7 @@ Supported (#246): CI builds and runs the full test suite on `windows-11-arm`. gy
 - **The event log never records typed text.** Only with `start_recording` `events: true` (or `cursor: "events"`), and only while that recording runs: clicks, scrolls, and cursor positions system-wide, and typing as bursts on a 0.5 s grid with no key names (`keys: "shortcuts"` also names Ctrl/Alt/Win chords). `focus: "app"` also logs which app is in front (its exe name); only `focus: "title"` logs window titles. `elements: true` also logs the accessible name of the control each click lands on (a button's "Save", a list item's text), never for password fields. There is no microphone capture; system audio only with `audio.source` = `system`.
 - **Camera and process data only when asked.** `webcam` records a camera (video only, no sound) to `<output>.webcam.mp4`. `perf: true` samples system CPU and memory, plus the recorded window's app (its process id, exe name, CPU and memory), to `<recording>.perf.jsonl`.
 - **App logs only when you name them.** `start_recording` `logs` reads just the files you list, and only lines written while it records; they are stored next to the recording and masked for secrets before they reach an index or a bug report.
-- **Deleting data.** `delete_recording` removes a recording with its sidecars (event log, webcam, transcript, index with its screen text, markers) and registry entry, asking you first when the client supports it. Otherwise delete files under `SCREENCAST_HOME`, or set `SCREENCAST_RETENTION_DAYS`; recordings and edits are never deleted automatically.
+- **Deleting data.** `delete_recording` removes a recording with its sidecars (event log, webcam, transcript, index with its screen text, markers) and registry entry, asking you first when the client supports it. Otherwise delete files under `SCREENCAST_HOME`, or set `SCREENCAST_RETENTION_DAYS` (and `SCREENCAST_EDITS_RETENTION_DAYS` for edits); recordings are never deleted automatically.
 
 ## Contributing
 

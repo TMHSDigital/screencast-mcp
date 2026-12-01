@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SCREENCAST_EDITS_RETENTION_DAYS` (off by default, separate from captures so no finished work goes by surprise) deletes files in `edits/` older than that many days, keeping any output whose `.edit.json` or markers sidecar was touched since. Both retention settings now also run once a day while the server is up, not only at startup, so a server left running for days keeps pruning. Recordings are never deleted (#413).
 - `stop_recording` takes `preview: "poster" | "sheet"` and returns that image of the finished file inline, with its path under `frames/`: one representative frame, or a 6-frame contact sheet. Start, act, stop, and look is now one call fewer. The default stays `none`, so a stop is no slower unless asked, and a preview that cannot be made is reported in `preview.error` without failing the stop (#414).
 
 ### Fixed

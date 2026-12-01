@@ -117,6 +117,7 @@ export const ENV_SETTINGS = [
   "SCREENCAST_JOB_TIMEOUT_MS",
   "SCREENCAST_PS_TIMEOUT_MS",
   "SCREENCAST_RETENTION_DAYS",
+  "SCREENCAST_EDITS_RETENTION_DAYS",
   "SCREENCAST_CONFIRM_CAPTURE",
   "SCREENCAST_TOOLSETS",
   "SCREENCAST_DEBUG_JOBS",
@@ -128,6 +129,7 @@ const NUMERIC_SETTINGS: Array<{ name: string; ok: (n: number) => boolean; want: 
   { name: "SCREENCAST_JOB_TIMEOUT_MS", ok: (n) => Number.isInteger(n) && n > 0, want: "a positive integer (milliseconds)", otherwise: "edits use the default timeout" },
   { name: "SCREENCAST_PS_TIMEOUT_MS", ok: (n) => Number.isInteger(n) && n > 0, want: "a positive integer (milliseconds)", otherwise: "the PowerShell helpers use their default limits" },
   { name: "SCREENCAST_RETENTION_DAYS", ok: (n) => Number.isFinite(n) && n >= 0, want: "a number of days (0 = off)", otherwise: "nothing is pruned" },
+  { name: "SCREENCAST_EDITS_RETENTION_DAYS", ok: (n) => Number.isFinite(n) && n >= 0, want: "a number of days (0 = off)", otherwise: "no edit is pruned" },
 ];
 const CONFIRM_VALUES = ["auto", "1", "true", "yes", "on", "always", "0", "false", "no", "off", "never"];
 

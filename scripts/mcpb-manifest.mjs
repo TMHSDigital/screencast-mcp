@@ -34,6 +34,7 @@ export function buildManifest(p, toolList) {
           SCREENCAST_MAX_RECORDING_SEC: "${user_config.max_recording_sec}",
           SCREENCAST_JOB_TIMEOUT_MS: "${user_config.job_timeout_ms}",
           SCREENCAST_RETENTION_DAYS: "${user_config.retention_days}",
+          SCREENCAST_EDITS_RETENTION_DAYS: "${user_config.edits_retention_days}",
           SCREENCAST_PS_TIMEOUT_MS: "${user_config.ps_timeout_ms}",
           SCREENCAST_CONFIRM_CAPTURE: "${user_config.confirm_capture}",
           SCREENCAST_TOOLSETS: "${user_config.toolsets}",
@@ -97,7 +98,14 @@ export function buildManifest(p, toolList) {
       retention_days: {
         type: "number",
         title: "Capture retention (days)",
-        description: "At startup, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this. Never recordings or edits. Leave empty to keep everything.",
+        description: "At startup and daily, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this. Never recordings or edits. Leave empty to keep everything.",
+        required: false,
+        min: 1,
+      },
+      edits_retention_days: {
+        type: "number",
+        title: "Edits retention (days)",
+        description: "At startup and daily, delete files in edits/ older than this, keeping any whose .edit.json or markers were touched since. Never recordings. Leave empty to keep every edit.",
         required: false,
         min: 1,
       },
