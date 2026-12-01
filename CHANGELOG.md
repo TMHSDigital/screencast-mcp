@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.57.0] - 2026-12-01
+
 ### Added
 
 - `timeline` tool: several clips edited as one, in one render. The main track is a list of `clips` (videos with `in`/`out`, or stills with a `duration`), each with an optional `transition` into it (any xfade name, or a cut), its own `steps` (pipeline steps, rendered first), `gain` or `mute`; `overlays` are pipeline overlay layers on upper tracks, timed on the result; `audio` tracks are laid in `at` a time, trimmed with `in`/`out`, with a `gain`, and `duck`ed under the main audio if asked. The frame size and rate follow the first video unless given; `quality` or `encode` set the encoding. Markers from every clip land at their place in the result, and the `.timeline.json` written beside it re-renders with `fromSpec` (given fields replace the spec's) (#417).
