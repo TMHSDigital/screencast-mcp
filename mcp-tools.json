@@ -5597,6 +5597,35 @@
             }
           },
           "description": "Codec, encoder, rate control and container for the result."
+        },
+        "preview": {
+          "description": "A quick 480p/15fps draft render instead (no exports); frames: plus a sheet of the frames where edits happen.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "frames"
+            }
+          ]
+        },
+        "previewRange": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
         }
       }
     }

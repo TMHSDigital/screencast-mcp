@@ -53,6 +53,8 @@ export interface PipelineArgs {
   overwrite?: boolean;
   chapters?: boolean;
   encode?: ExportSpec;
+  preview?: boolean | "frames";
+  previewRange?: { start: number; end: number };
 }
 
 /** What a call asks for, once args, a recipe and an edit spec are merged. */
@@ -74,6 +76,8 @@ export interface PipelineRequest {
   gif: boolean;
   timeoutMs: number;
   warnings: string[];
+  /** A quick low-resolution look instead of the full render (#430). */
+  preview?: { frames: boolean; range?: { start: number; end: number } };
   /** Codec and rate control for the result (#428), and the encoder picked for it. */
   encode?: { spec: ExportSpec; encoder: string; passlog?: string };
 }
@@ -120,15 +124,20 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     steps = applyOverrides(r.steps, steps);
     warnings.push(...r.notes);
   }
+  if (args.preview && steps.some((s) => s.op === "export_gif" || s.op === "export_preset")) {
+    // A preview is a plain small mp4 of the edits (#430).
+    steps = steps.filter((s) => s.op !== "export_gif" && s.op !== "export_preset");
+    warnings.push("preview leaves out export_gif and export_preset.");
+  }
   const last = steps.at(-1);
   if (!last) throw new ScreencastError("Give steps, a recipe, or both.");
   if (steps.length > MAX_PIPELINE_STEPS) throw new ScreencastError(`At most ${MAX_PIPELINE_STEPS} steps.`);
   if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${input}.`);
   const gif = last.op === "export_gif";
-  const encodeSpec = args.encode ?? spec?.encode;
+  const encodeSpec = args.preview ? undefined : (args.encode ?? spec?.encode);
   if (encodeSpec && (gif || last.op === "export_preset")) throw new ScreencastError("encode does not combine with export_preset or export_gif, which set their own encoding.");
   const ext = gif ? `.${last.format ?? "gif"}` : encodeSpec ? `.${encodeSpec.container ?? defaultContainer(encodeSpec.codec ?? "h264")}` : ".mp4";
-  const output = editOutput(args.output, "pipeline", ext, { overwrite: args.overwrite, anyContainer: gif || !!encodeSpec });
+  const output = editOutput(args.output, args.preview ? "preview" : "pipeline", ext, { overwrite: args.overwrite, anyContainer: gif || !!encodeSpec });
   let encode: PipelineRequest["encode"];
   if (encodeSpec) {
     const pick = resolveExportEncoder(encodeSpec);
@@ -157,6 +166,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     timeoutMs: jobTimeoutMs(info.durationSec),
     warnings,
     ...(encode && { encode }),
+    ...(args.preview && { preview: { frames: args.preview === "frames", ...(args.previewRange && { range: args.previewRange }) } }),
   };
 }
 
@@ -424,6 +434,7 @@ export function makePlanner(
       layers: assets.layers,
       texts: assets.texts,
       ...(req.encode && { export: req.encode }),
+      ...(req.preview && { preview: { ...(req.preview.range && { range: req.preview.range }) } }),
       idle: measured.idle,
       clicks: measured.clicks,
       audio: measured.audio,

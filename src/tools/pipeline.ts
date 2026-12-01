@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { errorResponse, okResponse, type ImageContent } from "../utils/errors.js";
+import { DEFAULT_MAX_IMAGE_WIDTH, encodeInlineImages } from "../utils/images.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
@@ -17,6 +18,8 @@ import { addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, re
 import { overwriteField, editOutputField } from "../utils/editTool.js";
 import { exportSchema, firstPassArgs } from "../utils/export.js";
 import { runFfmpeg } from "../utils/ffmpeg.js";
+import { evenTimes, renderContactSheet } from "../utils/sheet.js";
+import type { PipelinePlan } from "../utils/pipeline.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Source video path."),
@@ -47,6 +50,11 @@ const inputSchema = {
     .optional()
     .describe("Keep the input's markers as chapters, re-timed through trims and speed."),
   encode: exportSchema.optional(),
+  preview: z
+    .union([z.boolean(), z.literal("frames")])
+    .optional()
+    .describe("A quick 480p/15fps draft render instead (no exports); frames: plus a sheet of the frames where edits happen."),
+  previewRange: z.object({ start: z.number().nonnegative(), end: z.number().positive() }).optional(),
 };
 
 export function register(server: McpServer): void {
@@ -100,10 +108,15 @@ export function register(server: McpServer): void {
           if (dryRun) return okResponse({ dryRun: true, ...result, ...warnings(), ffmpegArgs: plan.args });
 
           for (const f of plan.files) writeFileSync(f.path, f.content);
+          const began = Date.now();
           // A size target with two passes: the first only measures (#428).
           if (plan.export?.twoPass) await runFfmpeg(firstPassArgs(plan.args, target), jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
           // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
           await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra });
+          if (req.preview) {
+            const [value, images] = await previewResult(req, plan, result, warnings(), Date.now() - began, extra.signal);
+            return okResponse(value, images);
+          }
           if (plan.gif) {
             const animation = await exportAnimation(target, req.output, plan.gif, extra);
             return okResponse({ outputPath: req.output, ...result, ...warnings(), animation, ...saveSpec(req) });
@@ -119,6 +132,34 @@ export function register(server: McpServer): void {
     },
   );
 }
+
+/** A preview's result (#430): the small render, how long it took, the
+ * moments edits happen, and with frames: a contact sheet of them inline. */
+async function previewResult(
+  req: PipelineRequest,
+  plan: PipelinePlan,
+  result: Record<string, unknown>,
+  warnings: Record<string, unknown>,
+  renderMs: number,
+  signal: AbortSignal,
+): Promise<[Record<string, unknown>, ImageContent[]?]> {
+  const range = req.preview?.range;
+  const inRange = plan.marks.filter((m) => !range || (m.t >= range.start && m.t <= range.end));
+  const base = { outputPath: req.output, preview: true, ...result, ...warnings, renderSec: Math.round(renderMs / 100) / 10, marks: inRange.slice(0, 50) };
+  if (!req.preview?.frames) return [base];
+  // Frames at the edit boundaries (deduplicated), else evenly spaced; on the preview's own clock.
+  const shift = range?.start ?? 0;
+  const length = range ? range.end - range.start : (plan.durationSec ?? 0);
+  let times = [...new Set(inRange.map((m) => Math.round((m.t - shift) * 4) / 4))].filter((t) => t >= 0 && t < length);
+  if (times.length > MAX_PREVIEW_FRAMES) times = times.filter((_, i) => i % Math.ceil(times.length / MAX_PREVIEW_FRAMES) === 0);
+  if (times.length === 0) times = evenTimes(length, 6);
+  const sheet = req.output.replace(/\.mp4$/i, ".sheet.png");
+  await renderContactSheet(req.output, times, sheet, { tileWidth: 320 }, signal);
+  const { images } = await encodeInlineImages([sheet], DEFAULT_MAX_IMAGE_WIDTH, 1);
+  return [{ ...base, sheetPath: sheet, frameTimes: times.map((t) => Math.round((t + shift) * 1000) / 1000) }, images];
+}
+
+const MAX_PREVIEW_FRAMES = 12;
 
 /** The spec that made this output, for fromEdit (#340); best effort. It keeps
  * the steps as asked (secrets: true, not the regions a scan found), so a

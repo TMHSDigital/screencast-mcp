@@ -123,6 +123,9 @@ export interface PipelineOptions {
   /** Codec, rate control and container for the result (#428), with the
    * encoder already chosen and, for two passes, the stats file. */
   export?: { spec: ExportSpec; encoder: string; passlog?: string };
+  /** A quick look (#430): at most 480 px tall and 15 fps, draft quality,
+   * optionally only part of the result. */
+  preview?: { range?: { start: number; end: number } };
   /** Where each text step's .ass goes (#423). */
   texts?: Record<number, string>;
   /** Each overlay step's layer sizes (#422), probed from the files. */
@@ -156,6 +159,8 @@ export interface PipelinePlan {
   /** The export settings that applied (#428); with twoPass, run
    * firstPassArgs(args, output) first. */
   export?: ResolvedExport;
+  /** Where edits begin or change, on the result's clock (#430). */
+  marks: Array<{ t: number; label: string }>;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -236,6 +241,10 @@ export function planPipeline(
   // An audio step that mixed in other files (#426): a later probe cannot
   // rebuild that audio, which needs those inputs.
   let mixedInAt = 0;
+  // Moments where an edit begins or changes, on the clock at their step;
+  // moved onto the result's clock at the end (#430).
+  const rawMarks: Array<{ t: number; label: string; ops: number }> = [];
+  const mark = (t: number, label: string) => rawMarks.push({ t, label, ops: timeOps.length });
   // Source pixels -> current pixels (x * sx + ox), while only crops and scales
   // have changed the frame; null once a zoom, reframe or backdrop has.
   let geo: { sx: number; sy: number; ox: number; oy: number } | null = { sx: 1, sy: 1, ox: 0, oy: 0 };
@@ -340,6 +349,7 @@ export function planPipeline(
       case "callout": {
         const a = assets[i];
         if (!a) throw new ScreencastError(`Internal: missing callout assets for step ${at}.`);
+        for (const it of s.items) mark(it.from ?? 0, `step ${at} callout`);
         const { steps: st, out: o, extraInputs: ex, inputs: added } = calloutSteps(s.items, a, cur, nextInput, tag);
         graph.push(...st);
         extraInputs.push(...ex);
@@ -388,6 +398,7 @@ export function planPipeline(
           summary.push("zoom: no clicks in this part of the video; skipped");
           break;
         }
+        for (const k of kfs) mark(k.t, `step ${at} zoom`);
         chain(zoomFilter(keyframesToViews(kfs, W, H), { width: W, height: H, fps }, transition));
         geo = null;
         summary.push(`zoom ${kfs.length} keyframe(s)${from}`);
@@ -415,6 +426,7 @@ export function planPipeline(
           break;
         }
         const f = cutFilters(cuts);
+        for (const c of cuts) mark(c.end, `step ${at} cut join`);
         chain(f.video);
         audio.push(f.audio);
         audioReencode = true;
@@ -557,6 +569,10 @@ export function planPipeline(
         const media = opts.layers?.[i];
         if (!media) throw new ScreencastError(`Internal: missing layer sizes for step ${at}.`);
         const lp = layerSteps(s.layers, media, { width: W, height: H, fps }, dur, cur, nextInput, tag);
+        for (const l of s.layers) {
+          mark((l.start ?? 0) + Math.min(0.5, l.transition ?? 0.4), `step ${at} overlay`);
+          for (const k of l.keyframes ?? []) mark(k.t, `step ${at} overlay keyframe`);
+        }
         graph.push(...lp.steps);
         extraInputs.push(...lp.inputs);
         nextInput += s.layers.length;
@@ -568,6 +584,7 @@ export function planPipeline(
         // Drawn by libass from an .ass written at this frame's size (#423).
         const path = opts.texts?.[i] ?? "<text.ass>";
         files.push({ path, content: buildTextAss(s.items, W, H, dur) });
+        for (const it of s.items) mark((it.from ?? 0) + 0.5, `step ${at} text`);
         chain(subtitlesFilter(path, opts.fontsDir ?? "<fonts>", null));
         summary.push(`text ${s.items.length} item(s)`);
         break;
@@ -592,6 +609,8 @@ export function planPipeline(
       }
       case "fade": {
         const f = fadeParts(s, { width: W, height: H, fps }, dur, tag);
+        if (s.at !== undefined) mark(s.at, `step ${at} fade dip`);
+        if (s.in) mark(Math.min(s.in, 0.1), `step ${at} fade in`);
         chain(f.video);
         if (src.hasAudio && f.audio.length > 0) {
           audio.push(...f.audio);
@@ -607,12 +626,15 @@ export function planPipeline(
         audioReencode = true;
         if (dur !== null) dur += s.duration;
         timeOps.push({ op: "shift", sec: s.duration, at: s.at });
+        // After its own shift: the held frame starts where the freeze is.
+        mark(s.at, `step ${at} freeze`);
         summary.push(`freeze ${s.duration}s at ${s.at}s`);
         break;
       }
       case "reverse": {
         const mode = s.mode ?? "replace";
         const f = reverseParts(s.start, s.end, mode, dur, tag);
+        mark(s.start, `step ${at} reverse`);
         chain(f.video);
         audio.push(f.audio);
         audioReencode = true;
@@ -726,6 +748,17 @@ export function planPipeline(
     graph.push(...musicMixSteps(`[${bed.input}:a]`, base, bed.durationSec, { ...mopts, endTrim: true }, out, "m"));
     if (after.length > 0) graph.push(`[mmix]${after.join(",")}[aout]`);
   } else if (audioGraph) graph.push(`${audioIn}${audio.join(",")}[aout]`);
+  if (opts.preview) {
+    // Small and quick (#430): at most 480 px tall and 15 fps.
+    const pfps = Math.min(fps, 15);
+    graph.push(`${cur}scale=-2:'min(480,ih)',fps=${r3(pfps)}[pview]`);
+    cur = "[pview]";
+    if (H > 480) {
+      W = Math.round((W * 480) / H / 2) * 2;
+      H = 480;
+    }
+    fps = pfps;
+  }
   if (graph.length > 0) args.push("-filter_complex", graph.join(";"));
   args.push("-map", cur === "[0:v]" ? "0:v" : cur);
   if (hasAudioOut) args.push("-map", audioGraph ? "[aout]" : audioIn === "[0:a]" ? "0:a" : audioIn);
@@ -742,9 +775,21 @@ export function planPipeline(
     // An export_gif tail reads this file once, so give it more quality; a
     // redaction gets it too, like redact_region, so its edges stay crisp (#204).
     const audio = !hasAudioOut ? "omit" : audioReencode ? "aac" : "copy";
-    args.push(...encodeTail({ quality: gif || redacts ? "high" : quality, audio, faststart: true }));
+    args.push(...encodeTail({ quality: opts.preview ? "draft" : gif || redacts ? "high" : quality, audio: opts.preview && hasAudioOut ? "aac" : audio, faststart: true }));
   }
+  const range = opts.preview?.range;
+  if (range) {
+    if (!(range.end > range.start)) throw new ScreencastError("previewRange end must be after start.");
+    // Output-side: decode from the start (so every edit's timing holds) but write only the range.
+    args.push("-ss", String(range.start), "-to", String(range.end));
+  }
+  const marks = rawMarks
+    .flatMap((m) => {
+      const t = mapTime(m.t, timeOps.slice(m.ops));
+      return t !== null && t >= 0 && (dur === null || t <= dur) ? [{ t: r3(t), label: m.label }] : [];
+    })
+    .sort((a, b) => a.t - b.t);
   if (chaptersInput !== -1) args.push("-map_chapters", String(chaptersInput));
   args.push(output);
-  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, ...(exported && { export: exported }) };
+  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, ...(exported && { export: exported }) };
 }

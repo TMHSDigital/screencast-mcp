@@ -1080,6 +1080,10 @@ Parameters:
 - `encode.audioCodec` ("aac" | "opus" | "pcm")
 - `encode.audioBitrate` (string)
 - `encode.pixFmt` ("yuv420p" | "yuv422p" | "yuv444p" | "10bit")
+- `preview` (boolean | "frames"): A quick 480p/15fps draft render instead (no exports); frames: plus a sheet of the frames where edits happen.
+- `previewRange` (object)
+- `previewRange.start` (number; required, ≥ 0)
+- `previewRange.end` (number; required, > 0)
 
 Minimal call:
 

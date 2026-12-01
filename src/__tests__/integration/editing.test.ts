@@ -302,6 +302,27 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(a.stdout.trim().split(/\s+/)).toEqual(["vp9", "opus"]);
   });
 
+  it("preview renders small and fast, and frames shows the edit boundaries (#430)", async () => {
+    const res = await client.callTool({
+      name: "pipeline",
+      arguments: { input: src, preview: "frames", steps: [{ op: "freeze", at: 2, duration: 1 }, { op: "fade", at: 4, duration: 0.5 }, { op: "export_gif" }] },
+    });
+    expect(res.isError).toBeFalsy();
+    const content = res.content as Array<{ type: string; text?: string }>;
+    const r = JSON.parse(content.find((c) => c.type === "text")!.text!) as Record<string, unknown>;
+    expect(r.preview).toBe(true);
+    expect(String(r.warnings)).toMatch(/leaves out export_gif/);
+    expect(r.marks).toEqual([{ t: 2, label: "step 1 freeze" }, { t: 4, label: "step 2 fade dip" }]);
+    expect(r.frameTimes).toEqual([2, 4]);
+    expect(content.some((c) => c.type === "image")).toBe(true);
+    expect(String(r.outputPath)).toMatch(/preview-/);
+    expect(typeof r.renderSec).toBe("number");
+    const s = await streams(String(r.outputPath));
+    expect(s.video).toBeCloseTo(7, 0);
+    const ranged = await call("pipeline", { input: src, preview: true, previewRange: { start: 1, end: 3 }, steps: [{ op: "fade", in: 0.5 }] });
+    expect((await streams(String(ranged.outputPath))).video).toBeCloseTo(2, 0);
+  });
+
   it("text items and richer title cards render (#423)", async () => {
     const gray = p("gray4.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", gray]);
