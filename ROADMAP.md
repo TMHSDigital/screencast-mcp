@@ -125,12 +125,18 @@ the review player (#375); `retarget` to apply a saved edit to a new take
 (#403); clipping by marker in `trim`, `export_gif` and `bug_report` (#402);
 cached window shims for faster `window:` targets (#393).
 
+**From a demo session** (0.59.0). WGC falls back to gdigrab when an idle window gives
+no first frame (#436); caller-written event logs and a scripted-demo workflow
+(#437); steps on timeline still clips (#438); `fontFile` on the text step
+(#439); output folders created as needed (#440).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)
 
 ## Next
 
+- An opt-in input tool to click and type into the recorded window (#441)
 - Editing follow-ups: webcam background blur (#431), vidstab stabilizing (#432), OCR-tracked redaction and callouts (#433), QR codes on end cards (#434), a webcam bubble that dodges clicks (#435)
 - Visual baseline assertions ("golden flows") for desktop-app regression tests in CI (#269)
 - Scheduled agent evals and a tool-selection scoreboard (#270)

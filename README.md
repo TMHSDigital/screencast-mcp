@@ -45,7 +45,7 @@ npx -y @tmhs/screencast-mcp setup
 
 > Record my VS Code window for five seconds while I reproduce the bug, then show me the frames where something changed.
 
-More in the [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/): a bug-repro GIF for a PR, a README demo, a UI verification loop, a social clip, a cheap review of a long recording, zoom toward clicks, and the whole edit in one call.
+More in the [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/): a bug-repro GIF for a PR, a README demo, a UI verification loop, a social clip, a cheap review of a long recording, zoom toward clicks, the whole edit in one call, editing by the transcript, and a scripted demo with no one at the mouse.
 
 ### Or add it by hand
 
@@ -259,7 +259,7 @@ Supported (#246): CI builds and runs the full test suite on `windows-11-arm`. gy
 
 ## More docs
 
-- **Usage:** [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/) walk through real tool calls and outputs: a bug-repro clip, a README demo, a UI verification loop, a social clip, a long-recording review, zoom toward clicks, and the whole edit in one `pipeline` call. Each tool's parameters and results are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
+- **Usage:** [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/) walk through real tool calls and outputs: a bug-repro clip, a README demo, a UI verification loop, a social clip, a long-recording review, zoom toward clicks, the whole edit in one `pipeline` call, editing by the transcript, and a scripted demo driven over the DevTools protocol. Each tool's parameters and results are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
 - **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure (being published to GitHub Marketplace). See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
 
   ```yaml
