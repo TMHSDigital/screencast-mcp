@@ -7,11 +7,11 @@
  * readFrames and scanVideoFrames run ffmpeg and PowerShell; scanMatches is pure.
  */
 import { join } from "node:path";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { probeMedia, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
-import { buildSampleByFpsArgs, planFpsSampling } from "./media.js";
+import { buildSampleAtTimestampArgs, buildSampleByFpsArgs, planFpsSampling } from "./media.js";
 import { recognize, mergePasses, findMatches, redactionRects, passScales, type OcrLine, type TextMatch } from "./ocr.js";
 import type { Rect } from "./diff.js";
 import { mapPool } from "./pool.js";
@@ -92,6 +92,23 @@ export interface VideoScan {
   clamped: boolean;
 }
 
+/** Samples at least this far apart are grabbed with one input seek each
+ * instead of an fps filter, which decodes every frame of the video (#391).
+ * Recordings carry a keyframe every 2 s, so a seek decodes at most that much. */
+export const SEEK_MIN_STEP_SEC = 4;
+
+/** The sample times of a sparse scan: every `step` seconds from 0 while
+ * inside `length`, at most `maxFrames`. Pure. */
+export function seekTimes(length: number, step: number, maxFrames: number): number[] {
+  const times: number[] = [];
+  for (let i = 0; i < maxFrames; i++) {
+    const t = Math.round(i * step * 1000) / 1000;
+    if (i > 0 && t >= length) break;
+    times.push(t);
+  }
+  return times;
+}
+
 /** Sample `input` every `everySec` seconds (widened to fit `maxFrames`) into
  * `work`, optionally only `range`, and OCR every sample. Times are relative to
  * the range start. */
@@ -105,6 +122,25 @@ export async function scanVideoFrames(
   const full = info.videoDurationSec ?? info.durationSec;
   const length = opts.range ? opts.range.duration : full;
   const plan = planFpsSampling(length, 1 / opts.everySec, opts.maxFrames);
+  const step = 1 / plan.fps;
+  if (length !== null && length > 0 && step >= SEEK_MIN_STEP_SEC) {
+    // Sparse: one input seek per sample, as index_recording grabs keyframes.
+    const start = opts.range?.start ?? 0;
+    const grabbed = await mapPool(seekTimes(length, step, opts.maxFrames), async (t, i) => {
+      const path = join(work, `scan_${String(i).padStart(5, "0")}.png`);
+      await runFfmpeg(buildSampleAtTimestampArgs(input, start + t, path), 60_000, { signal });
+      return { t, path };
+    });
+    const got = grabbed.filter((g) => existsSync(g.path));
+    if (got.length === 0) throw new ScreencastError("Could not read any frames from the video.");
+    const read = await readFrames(got.map((g) => g.path), work, signal, { sameSize: true });
+    return {
+      frames: read.map((frame, i) => ({ ...frame, t: got[i]!.t, path: got[i]!.path })),
+      step,
+      end: length,
+      clamped: plan.clamped,
+    };
+  }
   await runFfmpeg(
     buildSampleByFpsArgs(input, plan.fps, join(work, "scan_%05d.png"), opts.maxFrames, false, opts.range),
     jobTimeoutMs(info.durationSec),
@@ -112,7 +148,6 @@ export async function scanVideoFrames(
   );
   const paths = readdirSync(work).filter((f) => f.startsWith("scan_")).sort().map((f) => join(work, f));
   if (paths.length === 0) throw new ScreencastError("Could not read any frames from the video.");
-  const step = 1 / plan.fps;
   const timeAt = (i: number) => Math.round(i * step * 1000) / 1000;
   const end = length ?? timeAt(paths.length - 1) + step;
   const read = await readFrames(paths, work, signal, { sameSize: true });

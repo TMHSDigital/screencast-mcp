@@ -356,18 +356,26 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
         const scanDir = mkdtempSync(join(tmpdir(), "screencast-secrets-"));
         try {
           const total = req.info.durationSec ?? 0;
+          // Scan only what the leading trims keep (#391); its times are then
+          // already on the trimmed clock.
+          const range = total > 0 ? trimWindow(before, total) : null;
+          const shift = range ? 0 : offset;
           const scan = await scanVideoFrames(
             req.input,
-            { everySec: Math.max(1, Math.ceil(total / DEFAULT_SCAN_FRAMES)), maxFrames: DEFAULT_SCAN_FRAMES },
+            {
+              everySec: Math.max(1, Math.ceil((range?.duration ?? total) / DEFAULT_SCAN_FRAMES)),
+              maxFrames: DEFAULT_SCAN_FRAMES,
+              ...(range && { range }),
+            },
             scanDir,
             signal,
           );
           const pattern = typeof s.secrets === "string" ? s.secrets : DEFAULT_SECRET_PATTERN;
           for (const r of scanMatches(scan, pattern, true).redactRegions) {
-            if (r.end - offset <= 0) continue;
+            if (r.end - shift <= 0) continue;
             const box = mapBox(r, frame);
             if (!box) continue;
-            regions.push({ ...box, start: Math.max(0, r.start - offset), end: r.end - offset });
+            regions.push({ ...box, start: Math.max(0, r.start - shift), end: r.end - shift });
             found++;
           }
         } finally {
@@ -382,6 +390,21 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
   if (scanned) req.warnings.push(found > 0 ? `Blurred ${found} on-screen secret region(s).` : "No on-screen secrets found.");
   if (out.length === 0) throw new ScreencastError("Nothing to render: the only step was a redact that found no secrets.");
   return out;
+}
+
+/** The source window the trim steps in `before` keep, from a source of
+ * `total` seconds: where it starts and how long it is. Steps other than trim
+ * only remove time inside it. Pure. */
+export function trimWindow(before: readonly PipelineStepInput[], total: number): { start: number; duration: number } {
+  let start = 0;
+  let length = total;
+  for (const x of before) {
+    if (x.op !== "trim") continue;
+    const end = Math.min(length, x.end ?? (x.duration !== undefined ? x.start + x.duration : length));
+    start += x.start;
+    length = Math.max(0, end - x.start);
+  }
+  return { start: Math.round(start * 1000) / 1000, duration: Math.round(length * 1000) / 1000 };
 }
 
 export interface PipelineAssets {
