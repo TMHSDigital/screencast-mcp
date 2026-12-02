@@ -154,6 +154,74 @@ describe("client roots over MCP", () => {
       await server.close();
     }
   });
+
+  /** Connect a client; `listRoots` answers roots/list (throw to fail it). */
+  async function connect(listRoots: (() => Array<{ uri: string; name: string }>) | null) {
+    const client = new Client(
+      { name: "roots-test", version: "0.0.0" },
+      { capabilities: listRoots ? { roots: { listChanged: true } } : {} },
+    );
+    if (listRoots) client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: listRoots() }));
+    const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+    const server = createServer();
+    await Promise.all([server.connect(serverT), client.connect(clientT)]);
+    return {
+      client,
+      close: async () => {
+        await client.close();
+        await server.close();
+      },
+    };
+  }
+
+  it("fails closed when the first roots/list errors: only SCREENCAST_HOME stays writable (#398)", async () => {
+    setClientRoots(["sentinel"]);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { client, close } = await connect(() => {
+      throw new Error("roots unavailable");
+    });
+    try {
+      await vi.waitFor(() => expect(getClientRoots()).toEqual([]));
+      const input = join(home, "in.mp4");
+      writeFileSync(input, "x");
+      const refused = await client.callTool({ name: "trim", arguments: { input, start: 0, duration: 1, output: join(project, "out.mp4") } });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toMatch(/outside the allowed directories/);
+      expect(stderr.mock.calls.some(([s]) => String(s).includes("roots/list failed"))).toBe(true);
+    } finally {
+      stderr.mockRestore();
+      await close();
+    }
+  });
+
+  it("keeps the previous roots when a refresh errors (#398)", async () => {
+    let fail = false;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { client, close } = await connect(() => {
+      if (fail) throw new Error("roots unavailable");
+      return [{ uri: pathToFileURL(project).href, name: "project" }];
+    });
+    try {
+      await vi.waitFor(() => expect(getClientRoots()).toEqual([project]));
+      fail = true;
+      await client.sendRootsListChanged();
+      await vi.waitFor(() => expect(stderr.mock.calls.some(([s]) => String(s).includes("roots/list failed"))).toBe(true));
+      expect(getClientRoots()).toEqual([project]);
+    } finally {
+      stderr.mockRestore();
+      await close();
+    }
+  });
+
+  it("leaves outputs unconfined by roots for a client without the roots capability (#398)", async () => {
+    setClientRoots(["sentinel"]);
+    const { close } = await connect(null);
+    try {
+      await vi.waitFor(() => expect(getClientRoots()).toBeNull());
+    } finally {
+      await close();
+    }
+  });
 });
 
 describe("network and device paths", () => {

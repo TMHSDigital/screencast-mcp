@@ -11,6 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - Server boot reconciliation and shutdown moved out of the entry module into `src/serverLifecycle.ts`, with injectable dependencies and tests for the shutdown order (abort edits, settle starts, disarm triggers, stop recordings, exit), idempotence, and each boot step running when an earlier one fails. Shutdown now also exits when cancelling edit jobs rejects (#396).
 - Tests for the window pin lifecycle (`pinWindow` on pinned, already, error, exit and timeout; `sweepStalePins` touching only dead servers' flags; `holdPin`), and the server's minimized-window cases now fake the restore instead of running PowerShell against a made-up window handle (#397).
+- A tool-layer sweep calls every tool that takes `output` or `outputDir` with a path outside the allowed directories and expects a refusal that wrote nothing (plus `add_marker`'s sidecar next to an outside input); `translate_subtitles` gets write, refusal and cue-timing tests; and the client-roots tests cover a client whose `roots/list` fails (the first read fails closed, a refresh keeps the previous roots) and one without the roots capability (#398).
 
 ## [0.59.0] - 2026-12-01
 

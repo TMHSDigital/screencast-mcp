@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -436,5 +436,97 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect(f.frameCount).toBeLessThanOrEqual(5);
     const bad = await client.callTool({ name: "contact_sheet", arguments: { input: fx.av, start: 9 } }, undefined, CALL_OPTS);
     expect(bad.isError).toBe(true);
+  });
+
+  // Outputs are confined per tool, not centrally (argPaths.ts): call every
+  // tool that takes output/outputDir with a path outside the allowed set and
+  // expect a refusal that wrote nothing (#398).
+  it("every tool refuses an output outside the allowed directories (#398)", async () => {
+    const { setClientRoots } = await import("../../utils/paths.js");
+    const outside = mkdtempSync(join(tmpdir(), "sc-outside-"));
+    /** Extension a tool accepts for `output`, when not .mp4. */
+    const EXT: Record<string, string> = {
+      convert: ".gif", export_gif: ".gif", extract_audio: ".wav", translate_subtitles: ".srt",
+      step_guide: ".md", screen_diff: ".png", contact_sheet: ".png", chapters: ".mp4",
+    };
+    /** Extra arguments that take a case past its read-only path to the write. */
+    const EXTRA: Record<string, Record<string, unknown>> = {
+      translate_subtitles: { language: "spa", translations: ["Hola", "Segunda"] },
+      // output names the clip only for a single segment.
+      clip: { segments: [{ start: 0, end: 1 }] },
+    };
+    /** Cased tools that cannot reach their write on a fixture, and why. */
+    const NO_WRITE: Record<string, string> = {
+      save_replay: "needs a live capture with a replay buffer; refused before any output is resolved",
+      cut_idle: "the fixture has no idle stretch, so it returns before resolving an output",
+    };
+    const checked: string[] = [];
+    const wrong: string[] = [];
+    // A client whose roots list is empty: SCREENCAST_HOME stays writable, nothing else.
+    setClientRoots([]);
+    try {
+      for (const t of (await client.listTools()).tools) {
+        const props = Object.keys((t.inputSchema as JsonSchema).properties ?? {});
+        const key = props.includes("output") ? "output" : props.includes("outputDir") ? "outputDir" : null;
+        if (!key) continue;
+        const c = CASES.find((x) => x.name === t.name);
+        if (!c || c.when === false || t.name in NO_WRITE) continue;
+        const target = key === "output" ? join(outside, `${t.name}${EXT[t.name] ?? ".mp4"}`) : join(outside, t.name);
+        const res = await client.callTool(
+          { name: t.name, arguments: { ...c.args(fx), ...EXTRA[t.name], [key]: target } },
+          undefined,
+          CALL_OPTS,
+        );
+        const text = (res.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("\n");
+        if (!res.isError || !/outside the allowed directories/.test(text)) wrong.push(`${t.name}: ${text.slice(0, 160)}`);
+        checked.push(t.name);
+      }
+      expect(wrong, "tools that did not refuse an output outside the roots").toEqual([]);
+      expect(readdirSync(outside), "files written outside the roots").toEqual([]);
+      // add_marker has no output field: it writes a sidecar next to its input.
+      const video = join(outside, "elsewhere.mp4");
+      copyFileSync(fx.av, video);
+      const marker = await client.callTool({ name: "add_marker", arguments: { input: video, label: "x", at: 1 } });
+      const markerText = (marker.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("\n");
+      expect(marker.isError, markerText).toBe(true);
+      expect(markerText).toMatch(/outside the allowed directories/);
+      expect(readdirSync(outside)).toEqual(["elsewhere.mp4"]);
+    } finally {
+      setClientRoots(null);
+      rmSync(outside, { recursive: true, force: true });
+    }
+    // Every cased writing tool, including translate_subtitles, which checks by hand.
+    expect(checked).toEqual(expect.arrayContaining(["trim", "translate_subtitles", "sample_frames", "pipeline"]));
+  });
+
+  it("translate_subtitles writes, refuses, and keeps cue timings (#398)", async () => {
+    const call = async (args: Record<string, unknown>) => {
+      const res = await client.callTool({ name: "translate_subtitles", arguments: { input: fx.srt, ...args } });
+      const text = (res.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("\n");
+      return { res, text };
+    };
+    const translations = ["Hola", "Segunda línea"];
+    const noLang = await call({ translations });
+    expect(noLang.res.isError).toBe(true);
+    expect(noLang.text).toMatch(/needs language/);
+    const badExt = await call({ translations, language: "spa", output: join(fx.dir, "out.txt") });
+    expect(badExt.res.isError).toBe(true);
+    expect(badExt.text).toMatch(/\.srt/);
+
+    const output = join(fx.dir, "subs.translated.srt");
+    const ok = await call({ translations, language: "spa", output });
+    expect(ok.res.isError ?? false, ok.text).toBe(false);
+    const written = readFileSync(output, "utf8");
+    expect(written).toContain("00:00:00,200 --> 00:00:01,200");
+    expect(written).toContain("00:00:01,500 --> 00:00:02,500");
+    expect(written).toContain("Hola");
+    expect(written).toContain("Segunda línea");
+
+    const again = await call({ translations, language: "spa", output });
+    expect(again.res.isError).toBe(true);
+    expect(again.text).toMatch(/already exists/);
+    const replaced = await call({ translations: ["A", "B"], language: "spa", output, overwrite: true });
+    expect(replaced.res.isError ?? false, replaced.text).toBe(false);
+    expect(readFileSync(output, "utf8")).toMatch(/^A$/m);
   });
 });
