@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.59.0] - 2026-12-01
+
 ### Added
 
 - Scripted demos with no one at the mouse: event logs written by a caller's own driver now work everywhere the input hook's do (`cursor`, `zoom` following clicks, `keystroke_overlay`, `read_events`, and their pipeline steps). Only `t`, `type`, and `x`/`y` on pointer events are required; `inFrame` defaults to true, and a line the tools cannot use is skipped instead of silently giving no clicks. A new workflow page, "A scripted demo with no one at the mouse", shows driving an Electron or Chromium app over its DevTools port and writing that log (#437).
