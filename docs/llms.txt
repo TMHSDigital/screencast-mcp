@@ -16,6 +16,7 @@ Every tool is an explicit call: nothing records on its own. Tools return file pa
 - [Zoom toward every click](https://tmhsdigital.github.io/screencast-mcp/workflows/zoom-clicks.html): Record with an input event log, then zoom smoothly toward each click and ring it, Screen Studio style, all from one tool call.
 - [The whole edit in one call](https://tmhsdigital.github.io/screencast-mcp/workflows/pipeline.html): Redact, trim, annotate, and export a bug-repro GIF in one pipeline call: one ffmpeg pass, no intermediate files, and a recipe you can re-run on the next recording.
 - [Edit by the transcript](https://tmhsdigital.github.io/screencast-mcp/workflows/edit-by-transcript.html): Cut a narrated recording by editing its transcript: quote the lines to drop, remove um and uh, and get a re-timed SRT that still lines up.
+- [A scripted demo with no one at the mouse](https://tmhsdigital.github.io/screencast-mcp/workflows/scripted-demo.html): Drive an Electron or Chromium app over its DevTools port while screencast-mcp records it, log each click yourself, and the cursor, click zooms and badges follow your script.
 - [Tool reference](https://tmhsdigital.github.io/screencast-mcp/tools/): every tool's parameters, a minimal call, and its result
 - [Record test runs in CI](https://tmhsdigital.github.io/screencast-mcp/ci.html): the `screencast-mcp record -- <command>` CLI and the GitHub Action for windows-latest
 

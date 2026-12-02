@@ -214,6 +214,62 @@ const RECIPES = [
     outputs: [],
     after: `<p>Transcribing the cut video again gives back <em>"Hello and welcome to this demo. Today we will open the settings page, then we click Save."</em>: the fillers and the last line are gone and nothing else was clipped.</p><p>Whisper often leaves fillers out of its transcript, and only what the transcript contains can be cut. With sentence-level cues, <code>fillers: true</code> skips a filler inside a sentence rather than guess its time, and says how many it kept.</p>`,
   },
+  {
+    slug: "scripted-demo", n: "09", name: "A scripted demo with no one at the mouse",
+    chain: "start_recording → your driver (DevTools protocol) → stop_recording → write .events.jsonl → pipeline (cursor → zoom → keystroke_overlay)",
+    description: "Drive an Electron or Chromium app over its DevTools port while screencast-mcp records it, log each click yourself, and the cursor, click zooms and badges follow your script.",
+    lede: "screencast-mcp records, watches and edits, but it does not click. For an app with a remote debugging port (any Electron app, Chrome, Edge), a short driver can click and type over the DevTools protocol while the window records. Protocol input never moves the OS cursor, so the video has no cursor and the input hook logs nothing. Have the driver write the clicks itself, in the same JSONL the hook writes, and every click-based edit works from it.",
+    prompt: "Record a demo of my Electron app's settings page: open it, type a name, click Save. Nobody will be at the mouse. Give it a cursor and zoom in on the clicks.",
+    takes: [
+      take(`${b("start_recording")} { "target": "window:exe=MyApp.exe", "fps": 30 }`, "Start the driver's clock when this returns. The app was started with <code>--remote-debugging-port=9222</code>.", `{ "sessionId": "rec-…", "outputPath": "take.mp4", "backend": "wgc" }`),
+      take(`${b("stop_recording")} { "sessionId": "rec-…" }`, "After the driver has run its script. Then the driver writes its log beside the video as <code>take.events.jsonl</code>, the file <code>start_recording events: true</code> would have written.", `{ "outputPath": "take.mp4", "durationSec": 6 }`),
+      take(`${b("read_events")} { "input": "take.mp4", "types": ["down"] }`, "Checks the log reads back: times in seconds from the first frame, positions in video pixels. Only <code>t</code>, <code>type</code>, and <code>x</code>/<code>y</code> for pointer events are required; <code>inFrame</code> defaults to true.", `{ "total": 8, "matched": 2, "summary": { "moves": 3, "clicks": 2, "typingBursts": 1 }, "events": [{ "t": 1.6, "type": "down", "x": 860, "y": 410, "button": "left", "inFrame": true }, { "t": 3.2, "type": "down", "x": 300, "y": 560, … }] }`),
+      take(`${b("zoom")} { "input": "take.mp4", "dryRun": true }`, "The zoom plan comes from your clicks, as it would from logged ones.", `{ "follow": "clicks", "keyframes": [{ "t": 1.6, "x": 604, "y": 266, "width": 512, "height": 288 }, { "t": 3.2, "x": 44, "y": 416, "width": 512, "height": 288 }, { "t": 5.2, "full": true }], "transitionSec": 0.6 }`),
+      take(`${b("pipeline")} { "input": "take.mp4", "steps": [{ "op": "cursor" }, { "op": "zoom", "follow": "clicks" }, { "op": "keystroke_overlay" }] }`, "A drawn cursor glides between the logged positions, the camera zooms toward each click, and badges show each click and typing burst.", `{ "steps": ["cursor 48 segment(s), 2 click(s)", "zoom 3 keyframe(s) from 2 click(s)", "keystroke_overlay 3 badge(s)"], "durationSec": 6 }`),
+    ],
+    extra: `    <section class="chapter">
+      <div class="tc-mark"><span class="tc">00:20</span><span>THE DRIVER</span></div>
+      <p>An outline of the driver: it clicks and types over the DevTools protocol and logs each step on the video's clock and pixels. Set <code>ORIGIN</code> and <code>DPR</code> for your window (a <code>screenshot</code> of it shows where the page starts), and check one click with <code>sample_frames</code> at its time; if clicks land early or late, shift every <code>t</code> by the same amount.</p>
+      <pre class="copyable"><code>// An outline to adapt, not a finished tool. Node 22+ (fetch and WebSocket built in).
+// Start the app with --remote-debugging-port=9222, then start_recording on its window.
+import { writeFileSync } from "node:fs";
+const t0 = performance.now(); // start this clock when start_recording returns
+const now = () =&gt; Math.round(performance.now() - t0) / 1000;
+const page = (await (await fetch("http://127.0.0.1:9222/json")).json()).find((t) =&gt; t.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) =&gt; ws.addEventListener("open", r, { once: true }));
+let id = 0;
+const send = (method, params) =&gt; ws.send(JSON.stringify({ id: ++id, method, params }));
+const log = [];
+// Page CSS pixels to video pixels: where the page's top left sits in the
+// recording, and the window's device pixel ratio.
+const ORIGIN = { x: 0, y: 32 }, DPR = 1.5;
+const at = (x, y) =&gt; ({ x: Math.round(ORIGIN.x + x * DPR), y: Math.round(ORIGIN.y + y * DPR) });
+const wait = (ms) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+async function click(x, y) {
+  log.push({ t: now(), type: "move", ...at(x, y) });
+  send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await wait(400);
+  log.push({ t: now(), type: "down", ...at(x, y), button: "left" });
+  send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  log.push({ t: now(), type: "up", ...at(x, y), button: "left" });
+}
+async function type(text) {
+  log.push({ t: now(), type: "typing", durationSec: text.length * 0.05 });
+  for (const ch of text) { send("Input.insertText", { text: ch }); await wait(50); }
+}
+await click(573, 273);
+await type("hello");
+await click(200, 373);
+// After stop_recording: argv[2] is the recording (take.mp4), the log goes beside it.
+writeFileSync(process.argv[2].replace(/[.]mp4$/, "") + ".events.jsonl", log.map((e) =&gt; JSON.stringify(e)).join("\\n") + "\\n");
+ws.close();</code></pre>
+    </section>
+`,
+    outputs: [],
+    after: `<p>The JSON shown is the real output of these calls on a 6-second test recording and the eight-line log the driver above writes; the driver itself is an outline to fit to your app. A log line the tools cannot use (no <code>t</code>, an unknown <code>type</code>, a click without <code>x</code>/<code>y</code>) is skipped, not fatal.</p><p>For an app with no debugging port, run a driver that moves the real mouse (an AutoHotkey or SendInput script) and record with <code>events: true</code>: the hook logs those clicks itself.</p>`,
+  },
 ];
 
 // Under reduced motion, an animated output shows a still frame instead (#224).
@@ -269,7 +325,7 @@ PAGES.set("workflows/index.html", page({
   description: "Copy-paste recipes for screencast-mcp: bug-repro clips, README GIFs, UI verification, social clips, and reviewing long recordings.",
   root: "../", crumbs: `<a href="../">SCREENCAST-MCP</a> / WORKFLOWS`,
   body: `      <h1>Workflows</h1>
-      <p class="lede">Seven things people actually do with a screen recorder in an agent loop. Each recipe starts from a prompt you would type, shows the tool calls the agent makes, and ends with the real output. Every recipe was run end to end with the tool, and the outputs shown are what it produced.</p>
+      <p class="lede">Things people actually do with a screen recorder in an agent loop. Each recipe starts from a prompt you would type, shows the tool calls the agent makes, and ends with the real output: the tool calls were run, and the outputs shown are what they produced.</p>
     </section>
 
     <section class="chapter">

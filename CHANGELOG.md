@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Scripted demos with no one at the mouse: event logs written by a caller's own driver now work everywhere the input hook's do (`cursor`, `zoom` following clicks, `keystroke_overlay`, `read_events`, and their pipeline steps). Only `t`, `type`, and `x`/`y` on pointer events are required; `inFrame` defaults to true, and a line the tools cannot use is skipped instead of silently giving no clicks. A new workflow page, "A scripted demo with no one at the mouse", shows driving an Electron or Chromium app over its DevTools port and writing that log (#437).
 - `timeline` still image clips take `steps`, so a card made from a brand image can get its version line or date inside the timeline: the image becomes a silent video of its `duration` first. Steps that draw, frame or grade apply (text, callout, overlay, color, fade, crop, scale, reframe, backdrop, zoom, transform, enhance, redact, title_card); ones that need motion, sound or an event log are refused by name (#438).
 - The pipeline `text` step takes `fontFile` (a path, or a font's file name in `C:\Windows\Fonts`), like `callout` and `title_card`, so captions and lower thirds can use a brand font. Characters the font lacks still fall back to a system font that has them (#439).
 

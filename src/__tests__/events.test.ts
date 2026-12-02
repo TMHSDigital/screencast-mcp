@@ -15,6 +15,7 @@ import {
   selectEvents,
   summarizeEvents,
   eventGaps,
+  normalizeEvent,
 } from "../utils/events.js";
 import { parseCaptureStart } from "../utils/clock.js";
 import { captureFrame } from "../utils/targets.js";
@@ -177,5 +178,23 @@ describe("captureFrame", () => {
   it("rounds an odd-sized virtual desktop down to the encoded size (#226)", () => {
     const odd = [{ index: 0, x: 0, y: 0, width: 1921, height: 1081, primary: true }];
     expect(captureFrame({ kind: "full" }, odd)).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });
+  });
+});
+
+describe("caller-written event logs (#437)", () => {
+  it("fills in inFrame and a key event's position, keeping the rest", () => {
+    expect(normalizeEvent({ t: 1.5, type: "down", x: 10, y: 20, button: "left" })).toEqual({ t: 1.5, type: "down", x: 10, y: 20, inFrame: true, button: "left" });
+    expect(normalizeEvent({ t: 2, type: "key", keys: "Ctrl+S" })).toEqual({ t: 2, type: "key", keys: "Ctrl+S", x: 0, y: 0, inFrame: true });
+    expect(normalizeEvent({ t: 1, type: "move", x: 5, y: 5, inFrame: false })?.inFrame).toBe(false);
+  });
+  it("drops lines without a time, a known type, or a pointer position", () => {
+    expect(normalizeEvent({ type: "down", x: 1, y: 1 })).toBeNull();
+    expect(normalizeEvent({ t: 1, type: "tap", x: 1, y: 1 })).toBeNull();
+    expect(normalizeEvent({ t: 1, type: "down" })).toBeNull();
+    expect(normalizeEvent("down")).toBeNull();
+  });
+  it("reads a hand-written log, skipping the bad lines", () => {
+    const text = ['{"t":0.5,"type":"move","x":100,"y":80}', '{"t":1,"type":"down","x":120,"y":90}', "not json", '{"t":"x","type":"up"}', '{"t":1.1,"type":"up","x":120,"y":90}'].join("\n");
+    expect(parseEventsJsonl(text).map((e) => e.type)).toEqual(["move", "down", "up"]);
   });
 });

@@ -244,12 +244,38 @@ export function parseEventsJsonl(text: string): InputEvent[] {
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
-      out.push(JSON.parse(line) as InputEvent);
+      const e = normalizeEvent(JSON.parse(line));
+      if (e) out.push(e);
     } catch {
       // A torn line: skip it rather than fail the whole read.
     }
   }
   return out;
+}
+
+/** Pointer events need a position; the others may leave it out. */
+const POSITIONED = new Set<EventType>(["down", "up", "move", "wheel"]);
+
+/**
+ * One event as read from a log, which may be written by a caller's own
+ * driver rather than the logger (#437): `t` and a known `type` are required,
+ * as are `x` and `y` for pointer events; `inFrame` defaults to true and a
+ * key event's position to 0,0. Anything else is null and skipped. Pure.
+ */
+export function normalizeEvent(raw: unknown): InputEvent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const e = raw as Partial<InputEvent>;
+  if (typeof e.t !== "number" || !Number.isFinite(e.t)) return null;
+  if (typeof e.type !== "string" || !(EVENT_TYPES as readonly string[]).includes(e.type)) return null;
+  const positioned = POSITIONED.has(e.type);
+  const hasXY = typeof e.x === "number" && Number.isFinite(e.x) && typeof e.y === "number" && Number.isFinite(e.y);
+  if (positioned && !hasXY) return null;
+  return {
+    ...(e as InputEvent),
+    x: hasXY ? e.x! : 0,
+    y: hasXY ? e.y! : 0,
+    inFrame: typeof e.inFrame === "boolean" ? e.inFrame : true,
+  };
 }
 
 export interface EventQuery {
