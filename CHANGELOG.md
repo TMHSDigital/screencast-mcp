@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Internal
+
+- Server boot reconciliation and shutdown moved out of the entry module into `src/serverLifecycle.ts`, with injectable dependencies and tests for the shutdown order (abort edits, settle starts, disarm triggers, stop recordings, exit), idempotence, and each boot step running when an earlier one fails. Shutdown now also exits when cancelling edit jobs rejects (#396).
+
 ## [0.59.0] - 2026-12-01
 
 ### Added
