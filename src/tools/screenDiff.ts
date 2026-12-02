@@ -18,6 +18,7 @@ import { stamp, rand } from "../utils/paths.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
+import { idleOptionFields } from "../utils/idle.js";
 
 const inputSchema = {
   a: z.string().min(1).describe("Before image (or video: first frame)."),
@@ -34,6 +35,7 @@ const inputSchema = {
     .boolean()
     .optional()
     .describe("Return b inline with changes outlined (default true)."),
+  ignoreRegions: idleOptionFields.ignoreRegions.describe("Rects in b's pixels (a clock) to leave out."),
 };
 
 export function register(server: McpServer): void {
@@ -74,6 +76,7 @@ export function register(server: McpServer): void {
           scaleX: (ib.width ?? ia.width) / size.width,
           scaleY: (ib.height ?? ia.height) / size.height,
           pixelThreshold: args.pixelThreshold,
+          ...(args.ignoreRegions?.length ? { ignore: args.ignoreRegions } : {}),
         });
 
         const images = [];

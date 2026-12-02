@@ -13,6 +13,8 @@ import {
   buildSsimArgs,
   buildHighlightArgs,
   parseSsim,
+  ignoreMask,
+  overlapsAny,
 } from "../utils/diff.js";
 
 /** A w x h gray bitmap filled with `v`, with optional filled rectangles. */
@@ -218,5 +220,49 @@ describe("wait_for_change boxes match its screenshot (#233)", () => {
     expect(r.y).toBeGreaterThanOrEqual(change.y - 32);
     expect(r.y).toBeLessThanOrEqual(change.y);
     expect(r.x + r.width).toBeLessThanOrEqual(area.width);
+  });
+});
+
+describe("ignore regions (#400)", () => {
+  const W = 160;
+  const H = 80;
+  // A "clock" in the bottom-right corner that changes on every frame.
+  const clock = (v: number, extra: Array<[number, number, number, number, number]> = []) => bitmap(W, H, 0, [[140, 70, 16, 8, v], ...extra]);
+  // Source pixels at scale 4: the clock sits at 560,280 (64x32) in a 640x320 source.
+  const opts = { scale: 4, ignore: [{ x: 560, y: 280, width: 64, height: 32 }] };
+
+  it("leave a changing clock out of the regions and the mean difference", () => {
+    expect(diffFrames(clock(0), clock(200), W, H, { scale: 4 }).regions.length).toBeGreaterThan(0);
+    const d = diffFrames(clock(0), clock(200), W, H, opts);
+    expect(d.regions).toEqual([]);
+    expect(d.meanDiff).toBe(0);
+    expect(d.changedFraction).toBe(0);
+  });
+
+  it("still report a change outside them, in source pixels", () => {
+    const d = diffFrames(clock(0), clock(200, [[0, 0, 16, 16, 255]]), W, H, opts);
+    expect(d.regions).toEqual([{ x: 0, y: 0, width: 64, height: 64 }]);
+    expect(d.meanDiff).toBeGreaterThan(0);
+  });
+
+  it("apply to settle tracking and the target diff options", () => {
+    const o = targetDiffOptions({ width: 640, height: 320 }, { width: W, height: H }, undefined, opts.ignore);
+    expect(o.ignore).toEqual(opts.ignore);
+    expect(targetDiffOptions({ width: 640, height: 320 }, { width: W, height: H }, undefined, [])).not.toHaveProperty("ignore");
+    const t = new SettleTracker(clock(0), W, H, o);
+    for (let v = 10; v < 100; v += 10) expect(t.push(clock(v))).toEqual([]);
+  });
+
+  it("ignoreMask covers the rect's analysis pixels, clamped to the frame", () => {
+    const m = ignoreMask(8, 4, [{ x: 4, y: 0, width: 100, height: 4 }], 2, 2)!;
+    expect([...m]).toEqual([0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(ignoreMask(8, 4, [], 1, 1)).toBeNull();
+  });
+
+  it("overlapsAny drops OCR matches inside an ignored rect", () => {
+    const ignore = [{ x: 100, y: 100, width: 50, height: 20 }];
+    expect(overlapsAny({ x: 120, y: 105, width: 10, height: 5 }, ignore)).toBe(true);
+    expect(overlapsAny({ x: 150, y: 105, width: 10, height: 5 }, ignore)).toBe(false);
+    expect(overlapsAny({ x: 0, y: 0, width: 10, height: 5 }, undefined)).toBe(false);
   });
 });

@@ -499,6 +499,21 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect(checked).toEqual(expect.arrayContaining(["trim", "translate_subtitles", "sample_frames", "pipeline"]));
   });
 
+  it("screen_diff leaves ignoreRegions out of the diff (#400)", async () => {
+    const diff = async (ignoreRegions?: Array<{ x: number; y: number; width: number; height: number }>) => {
+      const res = await client.callTool({ name: "screen_diff", arguments: { a: fx.png, b: fx.png2, returnImage: false, ...(ignoreRegions && { ignoreRegions }) } });
+      expect(res.isError ?? false).toBe(false);
+      return res.structuredContent as { identical: boolean; regions: unknown[]; meanDiff: number };
+    };
+    expect((await diff()).identical).toBe(false);
+    const half = await diff([{ x: 0, y: 0, width: 32, height: 64 }]);
+    expect(half.identical).toBe(false);
+    expect(half.regions).toEqual([{ x: 32, y: 0, width: 32, height: 64 }]);
+    const all = await diff([{ x: 0, y: 0, width: 64, height: 64 }]);
+    expect(all.identical).toBe(true);
+    expect(all.meanDiff).toBe(0);
+  });
+
   it("translate_subtitles writes, refuses, and keeps cue timings (#398)", async () => {
     const call = async (args: Record<string, unknown>) => {
       const res = await client.callTool({ name: "translate_subtitles", arguments: { input: fx.srt, ...args } });

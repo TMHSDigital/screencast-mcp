@@ -59,6 +59,11 @@
           <tr id="p-b"><td><a class="param-link" href="#p-b"><code>b</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>After image (or video); scaled to a's size.</td></tr>
           <tr id="p-pixelThreshold"><td><a class="param-link" href="#p-pixelThreshold"><code>pixelThreshold</code></a></td><td><code class="type">number</code></td><td>Mean 0-255 difference for a ~32x32 cell to count as changed (default 12). <span class="bounds">≥ 0, ≤ 255</span></td></tr>
           <tr id="p-returnImage"><td><a class="param-link" href="#p-returnImage"><code>returnImage</code></a></td><td><code class="type">boolean</code></td><td>Return b inline with changes outlined (default true).</td></tr>
+          <tr id="p-ignoreRegions"><td><a class="param-link" href="#p-ignoreRegions"><code>ignoreRegions</code></a></td><td><code class="type">object[]</code></td><td>Rects in b's pixels (a clock) to leave out. <span class="bounds">at most 8 items</span></td></tr>
+          <tr id="p-ignoreRegions.x" class="nested d1"><td><a class="param-link" href="#p-ignoreRegions.x"><code>ignoreRegions[].x</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-ignoreRegions.y" class="nested d1"><td><a class="param-link" href="#p-ignoreRegions.y"><code>ignoreRegions[].y</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-ignoreRegions.width" class="nested d1"><td><a class="param-link" href="#p-ignoreRegions.width"><code>ignoreRegions[].width</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
+          <tr id="p-ignoreRegions.height" class="nested d1"><td><a class="param-link" href="#p-ignoreRegions.height"><code>ignoreRegions[].height</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
         </tbody>
       </table>
       </div>

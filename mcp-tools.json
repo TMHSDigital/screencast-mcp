@@ -1007,6 +1007,38 @@
         "returnImage": {
           "description": "Return b inline with changes outlined (default true).",
           "type": "boolean"
+        },
+        "ignoreRegions": {
+          "description": "Rects in b's pixels (a clock) to leave out.",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ]
+          }
         }
       },
       "required": [
@@ -1095,6 +1127,38 @@
           "type": "number",
           "minimum": 0,
           "maximum": 255
+        },
+        "ignoreRegions": {
+          "description": "Rects in screenshot pixels (a clock) to leave out.",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ]
+          }
         },
         "returnImage": {
           "description": "Return the final state inline (default true).",

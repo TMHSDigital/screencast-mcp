@@ -10,6 +10,7 @@ import {
   targetSize,
   buildRawFrameArgs,
   buildRawStreamArgs,
+  overlapsAny,
   targetDiffOptions,
   DEFAULT_PIXEL_THRESHOLD,
 } from "../utils/diff.js";
@@ -26,6 +27,7 @@ import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
+import { idleOptionFields } from "../utils/idle.js";
 
 const inputSchema = {
   target: z
@@ -74,6 +76,7 @@ const inputSchema = {
     .describe(
       `Mean 0-255 difference for a ~32x32 cell to count as changed (default ${DEFAULT_PIXEL_THRESHOLD}).`,
     ),
+  ignoreRegions: idleOptionFields.ignoreRegions.describe("Rects in screenshot pixels (a clock) to leave out."),
   returnImage: z
     .boolean()
     .optional()
@@ -151,7 +154,7 @@ export function register(server: McpServer): void {
             }
           }
           const size = detectionSize(area.width, area.height);
-          const opts = targetDiffOptions(area, size, args.pixelThreshold);
+          const opts = targetDiffOptions(area, size, args.pixelThreshold, args.ignoreRegions);
 
           // gdigrab: one capture for the whole wait, a frame every interval
           // (#292), so the stream sets the pace. wgc: a still per check (#317).
@@ -193,7 +196,7 @@ export function register(server: McpServer): void {
                   const shot = await still();
                   const [frame] = await readFrames([shot], work, extra.signal);
                   rmSync(shot, { force: true });
-                  return frame ? findMatches(frame.lines, args.text!, args.regex === true) : [];
+                  return frame ? findMatches(frame.lines, args.text!, args.regex === true).filter((m) => !overlapsAny(m, args.ignoreRegions)) : [];
                 },
                 width: size.width,
                 height: size.height,

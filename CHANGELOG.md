@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `wait_for_change` and `screen_diff` take `ignoreRegions` (up to 8 rectangles, as in `cut_idle`), so a taskbar clock, a blinking caret, a spinner or a live log pane no longer makes `settle` wait forever, `change` return at once, or a before/after diff report noise. In `wait_for_change` they are in screenshot pixels and also drop text-mode matches inside them; in `screen_diff` they are in b's pixels, and `ssim` still covers the whole image (#400).
+
 ### Changed
 
 - OCR scans of long videos are much faster: when samples are 4 s or more apart (`find_text { scanEverySec }`, bug_report's secret scan, pipeline `redact { secrets: true }`), each sample is grabbed with its own seek instead of decoding every frame of the video. 30 samples from a 20-minute 1080p30 file went from 17.7 s to 1.5 s of decoding. A pipeline secret scan after a leading `trim` now reads only the part the trim keeps (#391).

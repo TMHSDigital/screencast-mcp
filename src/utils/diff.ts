@@ -104,6 +104,29 @@ export interface DiffOptions {
   origin?: { x: number; y: number };
   pixelThreshold?: number;
   maxRegions?: number;
+  /** Areas left out of the comparison (a clock, a spinner), in source pixels
+   * before `origin`: their pixels never count as changed (#400). */
+  ignore?: readonly Rect[];
+}
+
+/** Analysis pixels covered by `rects` (source pixels; `sx`/`sy` source pixels
+ * per analysis pixel), or null when there are none. Pure. */
+export function ignoreMask(width: number, height: number, rects: readonly Rect[] | undefined, sx: number, sy: number): Uint8Array | null {
+  if (!rects || rects.length === 0) return null;
+  const mask = new Uint8Array(width * height);
+  for (const r of rects) {
+    const x0 = Math.max(0, Math.floor(r.x / sx));
+    const y0 = Math.max(0, Math.floor(r.y / sy));
+    const x1 = Math.min(width, Math.ceil((r.x + r.width) / sx));
+    const y1 = Math.min(height, Math.ceil((r.y + r.height) / sy));
+    for (let y = y0; y < y1; y++) mask.fill(1, y * width + x0, y * width + Math.max(x0, x1));
+  }
+  return mask;
+}
+
+/** True when `r` overlaps any of `rects`. Pure. */
+export function overlapsAny(r: Rect, rects: readonly Rect[] | undefined): boolean {
+  return (rects ?? []).some((q) => r.x < q.x + q.width && q.x < r.x + r.width && r.y < q.y + q.height && q.y < r.y + r.height);
 }
 
 /** Compare two `width` x `height` grayscale bitmaps. `scale` (or `scaleX` /
@@ -119,6 +142,11 @@ export function diffFrames(
     throw new ScreencastError("Frame size does not match its dimensions.");
   }
   const threshold = opts.pixelThreshold ?? DEFAULT_PIXEL_THRESHOLD;
+  const sx = opts.scaleX ?? opts.scale ?? 1;
+  const sy = opts.scaleY ?? opts.scale ?? 1;
+  const mask = ignoreMask(width, height, opts.ignore, sx, sy);
+  let total = 0;
+  let counted = 0;
   const cols = Math.ceil(width / CELL);
   const rows = Math.ceil(height / CELL);
   const changed = new Uint8Array(cols * rows);
@@ -129,12 +157,15 @@ export function diffFrames(
       for (let y = cy * CELL; y < Math.min(height, (cy + 1) * CELL); y++) {
         for (let x = cx * CELL; x < Math.min(width, (cx + 1) * CELL); x++) {
           const i = y * width + x;
+          if (mask?.[i]) continue;
           // x < width and y < height, and both bitmaps are width * height (checked above).
           sum += Math.abs(a[i]! - b[i]!);
           n++;
         }
       }
-      if (sum / n > threshold) changed[cy * cols + cx] = 1;
+      total += sum;
+      counted += n;
+      if (n > 0 && sum / n > threshold) changed[cy * cols + cx] = 1;
     }
   }
 
@@ -171,8 +202,6 @@ export function diffFrames(
     boxes.push(box);
   }
 
-  const sx = opts.scaleX ?? opts.scale ?? 1;
-  const sy = opts.scaleY ?? opts.scale ?? 1;
   const ox = opts.origin?.x ?? 0;
   const oy = opts.origin?.y ?? 0;
   const regions = boxes
@@ -192,7 +221,8 @@ export function diffFrames(
     });
 
   const changedCount = changed.reduce((s, v) => s + v, 0);
-  return { meanDiff: meanDifference(a, b), changedFraction: changedCount / changed.length, regions };
+  const meanDiff = mask ? (counted > 0 ? total / counted / 255 : 0) : meanDifference(a, b);
+  return { meanDiff, changedFraction: changedCount / changed.length, regions };
 }
 
 /** Diff options mapping analysis boxes onto a captured target's own pixels,
@@ -202,8 +232,9 @@ export function targetDiffOptions(
   area: { width: number; height: number },
   size: { width: number; height: number },
   pixelThreshold?: number,
+  ignore?: readonly Rect[],
 ): DiffOptions {
-  return { scaleX: area.width / size.width, scaleY: area.height / size.height, pixelThreshold };
+  return { scaleX: area.width / size.width, scaleY: area.height / size.height, pixelThreshold, ...(ignore?.length ? { ignore } : {}) };
 }
 
 /**

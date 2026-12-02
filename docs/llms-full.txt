@@ -442,6 +442,11 @@ Parameters:
 - `b` (string; required): After image (or video); scaled to a's size.
 - `pixelThreshold` (number; ≥ 0, ≤ 255): Mean 0-255 difference for a ~32x32 cell to count as changed (default 12).
 - `returnImage` (boolean): Return b inline with changes outlined (default true).
+- `ignoreRegions` (object[]; at most 8 items): Rects in b's pixels (a clock) to leave out.
+- `ignoreRegions[].x` (number; required, ≥ 0)
+- `ignoreRegions[].y` (number; required, ≥ 0)
+- `ignoreRegions[].width` (number; required, > 0)
+- `ignoreRegions[].height` (number; required, > 0)
 
 Minimal call:
 
@@ -469,6 +474,11 @@ Parameters:
 - `settleSec` (number; > 0, ≤ 60): Mode settle: seconds of stillness (default 1).
 - `intervalMs` (integer; ≥ 100, ≤ 5000): Pause between checks in ms (default 250; 1000 with wgc).
 - `pixelThreshold` (number; ≥ 0, ≤ 255): Mean 0-255 difference for a ~32x32 cell to count as changed (default 12).
+- `ignoreRegions` (object[]; at most 8 items): Rects in screenshot pixels (a clock) to leave out.
+- `ignoreRegions[].x` (number; required, ≥ 0)
+- `ignoreRegions[].y` (number; required, ≥ 0)
+- `ignoreRegions[].width` (number; required, > 0)
+- `ignoreRegions[].height` (number; required, > 0)
 - `returnImage` (boolean): Return the final state inline (default true).
 - `keep` (boolean): Keep the final screenshot on disk and return its path (default false).
 
