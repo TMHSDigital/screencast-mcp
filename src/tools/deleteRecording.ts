@@ -97,6 +97,8 @@ export function register(server: McpServer): void {
         const side = recordingSidecars(video, siblings, subdir("edits"));
         const files = [video, ...side.files].filter((p) => existsSync(p) && lstatSync(p).isFile());
         const dirs = side.dirs.filter((p) => existsSync(p));
+        // Sidecars another file with the same base name may own (#394).
+        const keptShared = side.shared.filter((p) => existsSync(p));
         const targets = [...files, ...dirs];
         if (targets.length === 0 && sessions.length === 0) throw new ScreencastError(`Nothing to delete: ${video} does not exist.`);
         const asked = await confirmDelete(
@@ -135,6 +137,7 @@ export function register(server: McpServer): void {
           bytesFreed,
           sessionsRemoved: removedIds,
           confirmedByUser: asked,
+          ...(keptShared.length > 0 ? { keptShared } : {}),
           ...(failed.length > 0 ? { failed, note: "Some files could not be deleted (in use?); the registry entry was kept if the recording remains." } : {}),
         });
       } catch (error) {

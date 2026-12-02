@@ -11,6 +11,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - OCR scans of long videos are much faster: when samples are 4 s or more apart (`find_text { scanEverySec }`, bug_report's secret scan, pipeline `redact { secrets: true }`), each sample is grabbed with its own seek instead of decoding every frame of the video. 30 samples from a 20-minute 1080p30 file went from 17.7 s to 1.5 s of decoding. A pipeline secret scan after a leading `trim` now reads only the part the trim keeps (#391).
 
+### Fixed
+
+- A pipeline output with its input's base name in the same folder (`demo.mp4` to `demo.mkv`) no longer replaces the input's event log, markers, app logs, perf track or transcript with retimed copies; it leaves them alone and says so in the warnings. `delete_recording` on a file that shares its base name with another video or GIF in the folder (an export next to its source) no longer deletes those shared sidecars, and lists them as `keptShared`. Every stem-keyed sidecar name now comes from one helper (#394).
+
 ### Internal
 
 - Server boot reconciliation and shutdown moved out of the entry module into `src/serverLifecycle.ts`, with injectable dependencies and tests for the shutdown order (abort edits, settle starts, disarm triggers, stop recordings, exit), idempotence, and each boot step running when an earlier one fails. Shutdown now also exits when cancelling edit jobs rejects (#396).

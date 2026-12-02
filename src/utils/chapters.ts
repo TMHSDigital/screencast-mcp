@@ -17,6 +17,7 @@ import { requireFfmpeg, runCapture } from "./ffmpeg.js";
 import type { SceneChange } from "./media.js";
 import type { Cue } from "./captions.js";
 import { cutShift } from "./timeline.js";
+import { sidecarPath } from "./sidecars.js";
 
 export interface Marker {
   /** Video seconds. */
@@ -60,7 +61,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** The sidecar holding a video's markers. */
 export function markersPath(video: string): string {
-  return `${video.replace(/\.[^./\\]+$/, "")}.markers.json`;
+  return sidecarPath(video, "markers.json");
 }
 
 /** A live marker's video time: seconds since the first captured frame. */

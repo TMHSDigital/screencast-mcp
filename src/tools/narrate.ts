@@ -11,6 +11,7 @@ import { runEditJob } from "../utils/jobs.js";
 import { editOutputExt } from "../utils/media.js";
 import { markersOrChapters, readMarkers, writeMarkers } from "../utils/chapters.js";
 import { formatSrt } from "../utils/captions.js";
+import { sidecarPath } from "../utils/sidecars.js";
 import {
   buildNarrateArgs,
   narrationCues,
@@ -65,7 +66,7 @@ export function register(server: McpServer): void {
         const lines = resolveLines(args.lines, markers);
         const output = editOutput(args.output, "narrated", editOutputExt(args.video), { overwrite: args.overwrite });
         // The .srt beside the result is an output too: never clobber one without overwrite (#256).
-        const srtPath = output.replace(/\.[^./\\]+$/, "") + ".srt";
+        const srtPath = sidecarPath(output, "srt");
         if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
 
         work = mkdtempSync(join(tmpdir(), "screencast-tts-"));

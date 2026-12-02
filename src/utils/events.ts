@@ -36,6 +36,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
+import { sidecarPath } from "./sidecars.js";
 
 export type KeyMode = "masked" | "shortcuts";
 export const DEFAULT_KEY_MODE: KeyMode = "masked";
@@ -669,8 +670,7 @@ export function stopEventLogger(child: ChildProcess): Promise<void> {
 
 /** Sibling paths for a recording's raw and converted event logs. */
 export function eventPaths(recording: string): { raw: string; jsonl: string } {
-  const base = recording.replace(/\.[^./\\]+$/, "");
-  return { raw: `${base}.events.raw`, jsonl: `${base}.events.jsonl` };
+  return { raw: sidecarPath(recording, "events.raw"), jsonl: sidecarPath(recording, "events.jsonl") };
 }
 
 /** Apply the output's existing-file protection to its event log siblings

@@ -14,6 +14,7 @@
 import { open, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
+import { sidecarPath } from "./sidecars.js";
 
 export const MAX_LOG_SOURCES = 5;
 /** Lines kept per recording; a chatty log keeps its newest ones. */
@@ -102,7 +103,7 @@ export function parseLogsJsonl(text: string): LogLine[] {
 
 /** `<recording>.logs.jsonl`. */
 export function logsPath(recording: string): string {
-  return recording.replace(/\.[^./\\]+$/, "") + ".logs.jsonl";
+  return sidecarPath(recording, "logs.jsonl");
 }
 
 interface Followed {

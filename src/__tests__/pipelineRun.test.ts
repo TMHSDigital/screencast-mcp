@@ -2,7 +2,7 @@
  * The pipeline tool's phases (#368), each on its own: no ffmpeg runs here.
  */
 import { describe, it, expect, afterAll } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addChapters, checkSteps, mapBox, resolveSecrets, secretsFrame, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
@@ -145,5 +145,15 @@ describe("writeSidecars", () => {
     const req = request([{ op: "scale", width: 160 }]);
     expect(writeSidecars(req, plan({}), undefined, [])).toEqual({});
     expect(req.warnings).toEqual([]);
+  });
+
+  it("does not write markers over the input's own when the output shares its base name (#394)", () => {
+    const req = { ...request([{ op: "trim", start: 1, end: 5 }]), output: join(dir, "in.mkv"), srtPath: join(dir, "in.srt") };
+    const markers = join(dir, "in.markers.json");
+    writeFileSync(markers, "original");
+    const res = writeSidecars(req, plan({}), undefined, [{ t: 1, label: "x", at: "2026-01-01T00:00:00Z" }]);
+    expect(res.markersPath).toBeUndefined();
+    expect(readFileSync(markers, "utf8")).toBe("original");
+    expect(req.warnings.join(" ")).toMatch(/base name/);
   });
 });

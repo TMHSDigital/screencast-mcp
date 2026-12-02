@@ -17,6 +17,7 @@ import { exportArgs, exportSchema, firstPassArgs, resolveExportEncoder } from ".
 import { readMarkers, writeMarkers, type Marker } from "../utils/chapters.js";
 import { executePipeline } from "../utils/pipelineExec.js";
 import { assertArgPaths } from "../utils/argPaths.js";
+import { sidecarPath } from "../utils/sidecars.js";
 
 const clipSchema = z.object({
   file: z.string().min(1),
@@ -66,7 +67,7 @@ type Args = {
 
 const SPEC_VERSION = 1;
 const DEFAULT_STILL_SEC = 3;
-const specPath = (output: string) => `${output.replace(/\.[^./\\]+$/, "")}.timeline.json`;
+const specPath = (output: string) => sidecarPath(output, "timeline.json");
 
 /** Steps that make sense on a still image clip (#438): drawing, framing and
  * look, but nothing that needs motion, sound or a recording's event log. */
@@ -166,7 +167,7 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
         } else {
           // The rendered part is a video now, not a still.
           still = false;
-          temps.push(part, specPath(part), `${part.replace(/\.[^./\\]+$/, "")}.edit.json`, `${part.replace(/\.[^./\\]+$/, "")}.markers.json`);
+          temps.push(part, specPath(part), sidecarPath(part, "edit.json"), sidecarPath(part, "markers.json"));
           file = part;
           info = await probeMedia(file);
           len = info.videoDurationSec ?? info.durationSec ?? d;

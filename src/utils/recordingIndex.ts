@@ -29,6 +29,7 @@ import { roleWords } from "./steps.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { assertOutputAllowed } from "./paths.js";
+import { sidecarPath } from "./sidecars.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -115,7 +116,7 @@ export function indexSidecarPath(video: string): string {
 /** The name sidecars had before #255 (`demo.index.json`), shared by every
  * recording with the same base name. Read only when its `video` field matches. */
 export function legacyIndexSidecarPath(video: string): string {
-  return `${video.replace(/\.[^./\\]+$/, "")}.index.json`;
+  return sidecarPath(video, "index.json");
 }
 
 /** Same file path, the way Windows compares them (case-insensitive). */

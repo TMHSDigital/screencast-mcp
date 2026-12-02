@@ -9,6 +9,7 @@ import { eventPaths, formatEventsJsonl, parseEventsJsonl, type InputEvent } from
 import { logsPath } from "./logTail.js";
 import { perfPath } from "./perf.js";
 import { mapTime } from "./timeline.js";
+import { sharesSidecars } from "./sidecars.js";
 
 /** Source pixels -> output pixels (x * sx + ox), as the pipeline tracks it
  * while only crops and scales have changed the frame. */
@@ -76,6 +77,15 @@ export function writeRetimedSidecars(
   plan: { timeOps: readonly TimeOp[]; geometry: Geometry | null; width: number; height: number; durationSec: number | null },
 ): { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } {
   const res: { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } = {};
+  // demo.mp4 -> demo.mkv: the output's sidecar names are the input's own
+  // files, which must not be replaced by retimed copies (#394).
+  if (sharesSidecars(input, output)) {
+    const kept = [eventPaths(input).jsonl, logsPath(input), perfPath(input)].filter((p) => existsSync(p));
+    if (kept.length > 0) {
+      res.note = "The input's event, log and perf sidecars were not carried over: the output has the input's base name in the same folder, so they would replace the input's own. Give the output another name to keep them.";
+    }
+    return res;
+  }
   const evIn = eventPaths(input).jsonl;
   if (existsSync(evIn)) {
     if (!plan.geometry) {

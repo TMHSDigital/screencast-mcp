@@ -10,6 +10,7 @@ import { parseSrt, normalizeCues, formatSrt } from "../utils/captions.js";
 import { buildCutIdleArgs, MAX_CUTS } from "../utils/idle.js";
 import { planTranscriptCuts, retimeCues } from "../utils/transcriptCut.js";
 import { editOutputExt } from "../utils/media.js";
+import { sidecarPath } from "../utils/sidecars.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -68,7 +69,7 @@ export function register(server: McpServer): void {
         }
         const ext = editOutputExt(args.input);
         const output = editOutput(args.output, "cut-transcript", ext, { overwrite: args.overwrite });
-        const srtPath = output.replace(/\.[^.\\/]+$/, "") + ".srt";
+        const srtPath = sidecarPath(output, "srt");
         if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
         await runEditJob(buildCutIdleArgs(args.input, output, cuts, info.audioCodec !== null), {
           output,

@@ -42,6 +42,7 @@ import { checkLut } from "./color.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { isStillPath, type LayerMedia } from "./layers.js";
 import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./export.js";
+import { sharesSidecars, sidecarPath } from "./sidecars.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -165,7 +166,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   }
   // A transcript made for captions goes next to an mp4 result; like the
   // output, an existing file there is only replaced with overwrite (#256).
-  const srtPath = output.replace(/\.[^./\\]+$/, "") + ".srt";
+  const srtPath = sidecarPath(output, "srt");
   const transcribes = !gif && steps.some((s) => s.op === "burn_subtitles" && s.transcribe);
   if (transcribes && !args.overwrite && existsSync(srtPath)) {
     throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
@@ -655,7 +656,13 @@ export function writeSidecars(
   markers: Marker[],
 ): { subtitlesPath?: string; markersPath?: string; eventsPath?: string; logsPath?: string; perfPath?: string } {
   const out: ReturnType<typeof writeSidecars> = {};
-  if (transcript) {
+  // An output with the input's base name in its folder would write over the
+  // input's own transcript and markers (#394).
+  const shared = sharesSidecars(req.input, req.output);
+  if (shared && (transcript || markers.length > 0)) {
+    req.warnings.push("Subtitles and markers were not written beside the output: it has the input's base name in the same folder, so they would replace the input's own. The chapters are in the file.");
+  }
+  if (transcript && !shared) {
     try {
       const cues = sidecarCues(transcript.cues, plan.timeOps, transcript.opsBefore);
       if (cues.length > 0) {
@@ -666,7 +673,7 @@ export function writeSidecars(
       /* best effort */
     }
   }
-  if (markers.length > 0) {
+  if (markers.length > 0 && !shared) {
     try {
       out.markersPath = writeMarkers(req.output, markers.filter((m) => m.t < (plan.durationSec ?? Infinity)));
     } catch {
