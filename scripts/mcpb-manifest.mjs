@@ -38,6 +38,7 @@ export function buildManifest(p, toolList) {
           SCREENCAST_PS_TIMEOUT_MS: "${user_config.ps_timeout_ms}",
           SCREENCAST_CONFIRM_CAPTURE: "${user_config.confirm_capture}",
           SCREENCAST_TOOLSETS: "${user_config.toolsets}",
+          SCREENCAST_OCR_LANGUAGE: "${user_config.ocr_language}",
           SCREENCAST_DEBUG_JOBS: "${user_config.debug_jobs}",
         },
       },
@@ -132,6 +133,12 @@ export function buildManifest(p, toolList) {
         description:
           "Comma-separated tool groups to load: capture, watch, edit, produce, audio (doctor and get_media_info " +
           "are always on). Leave empty for all; fewer tools means less context per turn.",
+        required: false,
+      },
+      ocr_language: {
+        type: "string",
+        title: "OCR language",
+        description: "Language tag for reading screen text, such as de-DE or ja (an installed Windows OCR language). Leave empty to use your Windows languages.",
         required: false,
       },
       debug_jobs: {

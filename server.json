@@ -99,6 +99,13 @@
           "isSecret": false
         },
         {
+          "name": "SCREENCAST_OCR_LANGUAGE",
+          "description": "OCR recognizer language for every OCR tool, such as de-DE or ja (must be installed; doctor lists them); default: the Windows profile languages",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
           "name": "SCREENCAST_DEBUG_JOBS",
           "description": "1 traces each edit job on stderr (start, a heartbeat every 30 s, and the end) to diagnose a stuck edit; default off",
           "isRequired": false,

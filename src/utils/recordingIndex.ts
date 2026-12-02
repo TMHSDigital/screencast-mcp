@@ -85,6 +85,8 @@ export interface RecordingIndex {
   /** Keyframes OCR'd (0 when OCR was unavailable). */
   framesRead: number;
   ocr: boolean;
+  /** The OCR language asked for (#379); absent: the user-profile languages. */
+  ocrLanguage?: string;
   segments: IndexSegment[];
 }
 
@@ -174,6 +176,8 @@ export interface IndexWanted {
   maxFrames: number;
   /** Whether Windows OCR works now. */
   ocrAvailable: boolean;
+  /** The OCR language this run would use (#379). */
+  ocrLanguage?: string;
 }
 
 /** Whether index_recording may reuse `prior`'s OCR'd segments: the same
@@ -186,7 +190,8 @@ export function canReuseIndex(prior: RecordingIndex | null, want: IndexWanted): 
     sameFingerprint(prior.fingerprint, want.fingerprint) &&
     prior.sceneThreshold === want.sceneThreshold &&
     prior.maxFrames === want.maxFrames &&
-    (prior.ocr || !want.ocrAvailable)
+    (prior.ocr || !want.ocrAvailable) &&
+    (!prior.ocr || (prior.ocrLanguage ?? null) === (want.ocrLanguage ?? null))
   );
 }
 

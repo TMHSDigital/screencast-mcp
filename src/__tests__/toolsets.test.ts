@@ -48,12 +48,13 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * pipeline retarget (#403) to about 124.3 KB,
  * marker windows on trim, export_gif and bug_report (#402) to about 124.9 KB,
  * the text step's fontFile (#439, in pipeline and timeline steps) to about 125.1 KB,
- * and ignoreRegions on wait_for_change and screen_diff (#400) to about 125.75 KB.
+ * ignoreRegions on wait_for_change and screen_diff (#400) to about 125.75 KB,
+ * and the OCR language on find_text and index_recording (#379) to about 125.95 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 125_750;
+const TOOLS_LIST_BUDGET_BYTES = 125_950;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

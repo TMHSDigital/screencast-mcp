@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import { defined } from "./testUtils.js";
 import {
   parseOcrPass,
@@ -9,6 +9,7 @@ import {
   MAX_QUERY_LENGTH,
   redactionRects,
   passScales,
+  ocrLanguage,
   type OcrLine,
 } from "../utils/ocr.js";
 
@@ -110,5 +111,35 @@ describe("OCR helpers (#117)", () => {
     expect(passScales(1920, 1080)).toEqual([2, 4]);
     expect(passScales(3840, 1080)).toEqual([2, 2.6]);
     expect(passScales(9000, 500)).toEqual([1.11]);
+  });
+});
+
+describe("OCR language (#379)", () => {
+  const saved = process.env.SCREENCAST_OCR_LANGUAGE;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.SCREENCAST_OCR_LANGUAGE;
+    else process.env.SCREENCAST_OCR_LANGUAGE = saved;
+  });
+
+  it("uses the call's language, else SCREENCAST_OCR_LANGUAGE, else the profile", () => {
+    delete process.env.SCREENCAST_OCR_LANGUAGE;
+    expect(ocrLanguage()).toBeUndefined();
+    expect(ocrLanguage("ja")).toBe("ja");
+    process.env.SCREENCAST_OCR_LANGUAGE = " de-DE ";
+    expect(ocrLanguage()).toBe("de-DE");
+    expect(ocrLanguage("zh-Hans-CN")).toBe("zh-Hans-CN");
+    process.env.SCREENCAST_OCR_LANGUAGE = "";
+    expect(ocrLanguage()).toBeUndefined();
+  });
+
+  it("refuses something that is not a language tag", () => {
+    expect(() => ocrLanguage("en US")).toThrow(/not a language tag/);
+    expect(() => ocrLanguage("'; Remove-Item")).toThrow(/not a language tag/);
+    process.env.SCREENCAST_OCR_LANGUAGE = "x";
+    expect(() => ocrLanguage()).toThrow(/not a language tag/);
+  });
+
+  it("reports an uninstalled language as an OCR-language problem", () => {
+    expect(() => parseOcrPass({ error: "OCR language 'xx-YY' is not installed (installed: en-US)." }, 1)).toThrow(/xx-YY.*installed: en-US/);
   });
 });

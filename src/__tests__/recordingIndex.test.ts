@@ -298,6 +298,15 @@ describe("canReuseIndex (#255)", () => {
     expect(canReuseIndex(noOcr, want)).toBe(false);
     expect(canReuseIndex(noOcr, { ...want, ocrAvailable: false })).toBe(true);
   });
+
+  it("rebuilds when the OCR language changed (#379)", () => {
+    expect(canReuseIndex(prior, { ...want, ocrLanguage: "de-DE" })).toBe(false);
+    const german = { ...prior, ocrLanguage: "de-DE" };
+    expect(canReuseIndex(german, { ...want, ocrLanguage: "de-DE" })).toBe(true);
+    expect(canReuseIndex(german, want)).toBe(false);
+    // An index without OCR has no language to mismatch.
+    expect(canReuseIndex({ ...prior, ocr: false, framesRead: 0 }, { ...want, ocrAvailable: false, ocrLanguage: "ja" })).toBe(true);
+  });
 });
 
 describe("masked screen text (#266)", () => {

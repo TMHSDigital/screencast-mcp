@@ -45,6 +45,7 @@ import {
 } from "../utils/recordingIndex.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { mapPool } from "../utils/pool.js";
+import { ocrLanguage, ocrLanguageField } from "../utils/ocr.js";
 
 /** Keyframes per OCR run: the job checks for cancellation between batches. */
 const OCR_BATCH = 8;
@@ -56,6 +57,7 @@ const inputSchema = {
   maxFrames: z.number().int().min(1).max(MAX_INDEX_FRAMES).optional().describe(`Keyframes to OCR (default ${DEFAULT_INDEX_FRAMES}).`),
   transcript: z.string().optional().describe("An .srt, or 'whisper' to transcribe. Default: <video>.srt if any."),
   force: z.boolean().optional().describe("Re-OCR despite a matching cached index."),
+  language: ocrLanguageField,
 };
 
 export function register(server: McpServer): void {
@@ -90,6 +92,8 @@ export function register(server: McpServer): void {
 
         // Reuse the OCR'd segments of a matching index; events, markers and
         // the transcript are re-attached, since they can change after OCR.
+        // A different OCR language reads the keyframes again (#379).
+        const language = ocrLanguage(args.language);
         const existingPath = args.force ? null : findIndex(source.path, edits, fingerprint);
         const prior = existingPath ? readIndex(existingPath) : null;
         let ocrNow: boolean | null = null;
@@ -100,6 +104,7 @@ export function register(server: McpServer): void {
           sceneThreshold: threshold,
           maxFrames,
           ocrAvailable: prior !== null && !prior.ocr ? await ocrAvailable() : false,
+          ...(language ? { ocrLanguage: language } : {}),
         });
 
         let segments: IndexSegment[];
@@ -128,7 +133,7 @@ export function register(server: McpServer): void {
                 return { at: b + i, path: out };
               });
               const frames = grabbed.filter((f) => existsSync(f.path));
-              const read = frames.length > 0 ? await readFrames(frames.map((f) => f.path), work, extra.signal, { sameSize: true }) : [];
+              const read = frames.length > 0 ? await readFrames(frames.map((f) => f.path), work, extra.signal, { sameSize: true, language }) : [];
               read.forEach((f, i) => (texts[frames[i]!.at] = f.lines.map((l) => l.text)));
               framesRead += read.length;
               report?.(0.1 + (0.85 * Math.min(spans.length, b + OCR_BATCH)) / spans.length);
@@ -185,6 +190,7 @@ export function register(server: McpServer): void {
           maxFrames,
           framesRead,
           ocr,
+          ...(ocr && language ? { ocrLanguage: language } : {}),
           segments,
         };
         mkdirSync(join(outPath, ".."), { recursive: true });

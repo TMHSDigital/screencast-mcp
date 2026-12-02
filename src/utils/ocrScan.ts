@@ -47,7 +47,7 @@ export async function readFrames(
   sources: string[],
   work: string,
   signal?: AbortSignal,
-  opts: { sameSize?: boolean } = {},
+  opts: { sameSize?: boolean; language?: string } = {},
 ): Promise<ReadFrame[]> {
   const sizeOf = async (source: string) => {
     const { width, height } = await probeMedia(source);
@@ -67,7 +67,7 @@ export async function readFrames(
   const passes = flat.map((p) => p.out);
   const passScaleList = flat.map((p) => p.scale);
   const owner = flat.map((p) => p.f);
-  const results = await recognize(passes, passScaleList);
+  const results = await recognize(passes, passScaleList, opts.language);
   return sized.map(({ width, height }, f) => ({
     lines: mergePasses(results.filter((_r, i) => owner[i] === f)),
     width,
@@ -114,7 +114,7 @@ export function seekTimes(length: number, step: number, maxFrames: number): numb
  * the range start. */
 export async function scanVideoFrames(
   input: string,
-  opts: { everySec: number; maxFrames: number; range?: { start: number; duration: number } },
+  opts: { everySec: number; maxFrames: number; range?: { start: number; duration: number }; language?: string },
   work: string,
   signal?: AbortSignal,
 ): Promise<VideoScan> {
@@ -133,7 +133,7 @@ export async function scanVideoFrames(
     });
     const got = grabbed.filter((g) => existsSync(g.path));
     if (got.length === 0) throw new ScreencastError("Could not read any frames from the video.");
-    const read = await readFrames(got.map((g) => g.path), work, signal, { sameSize: true });
+    const read = await readFrames(got.map((g) => g.path), work, signal, { sameSize: true, language: opts.language });
     return {
       frames: read.map((frame, i) => ({ ...frame, t: got[i]!.t, path: got[i]!.path })),
       step,
@@ -150,7 +150,7 @@ export async function scanVideoFrames(
   if (paths.length === 0) throw new ScreencastError("Could not read any frames from the video.");
   const timeAt = (i: number) => Math.round(i * step * 1000) / 1000;
   const end = length ?? timeAt(paths.length - 1) + step;
-  const read = await readFrames(paths, work, signal, { sameSize: true });
+  const read = await readFrames(paths, work, signal, { sameSize: true, language: opts.language });
   return {
     frames: read.map((frame, i) => ({ ...frame, t: timeAt(i), path: paths[i] ?? "" })),
     step,

@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `wait_for_change` and `screen_diff` take `ignoreRegions` (up to 8 rectangles, as in `cut_idle`), so a taskbar clock, a blinking caret, a spinner or a live log pane no longer makes `settle` wait forever, `change` return at once, or a before/after diff report noise. In `wait_for_change` they are in screenshot pixels and also drop text-mode matches inside them; in `screen_diff` they are in b's pixels, and `ssim` still covers the whole image (#400).
+- Choose the OCR language: `find_text` and `index_recording` take `language` (a tag such as `de-DE` or `ja`), and `SCREENCAST_OCR_LANGUAGE` sets the default for every OCR tool, including `wait_for_change` text mode, `bug_report` and the pipeline secret scan. Without either, the Windows profile languages are used as before. A language that is not installed fails with the list of installed ones (`doctor` lists them too), and an index built in another language is read again instead of reused (#379).
 
 ### Changed
 

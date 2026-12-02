@@ -225,6 +225,7 @@ Every capture tool takes one `target` string: `full`, `monitor:<index>`, `window
 | `SCREENCAST_RETENTION_DAYS` | off | Delete screenshots, frames, leftover raw event logs, and `index_recording` indexes older than this many days, at startup and daily (never recordings or edits; an index is rebuilt by running `index_recording` again) |
 | `SCREENCAST_EDITS_RETENTION_DAYS` | off | Delete files in `edits/` older than this many days, at startup and daily, keeping any whose `.edit.json` or markers were touched since (never recordings) |
 | `SCREENCAST_PS_TIMEOUT_MS` | 20000 (OCR 60000) | Limit for the PowerShell helpers that list monitors and windows and run OCR |
+| `SCREENCAST_OCR_LANGUAGE` | Windows profile languages | OCR recognizer language for every OCR tool, as a tag such as `de-DE` or `ja` (an installed OCR language; `doctor` lists them). `find_text` and `index_recording` also take `language` per call |
 | `SCREENCAST_CONFIRM_CAPTURE` | `auto` | Asks you to confirm each live capture through MCP elicitation. `auto`: ask when the client supports elicitation. `1`/`always`: ask, and refuse captures in clients that cannot. `0`/`off`: never ask |
 | `SCREENCAST_TOOLSETS` | `all` | Comma-separated toolsets to expose; the rest are not loaded, which shrinks the tool list the agent pays for on every turn (`core` is always on) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | `PATH` lookup | Explicit ffmpeg / ffprobe binaries |

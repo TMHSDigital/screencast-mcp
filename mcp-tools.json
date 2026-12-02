@@ -1236,6 +1236,11 @@
           "description": "Treat query as a regular expression (case-insensitive).",
           "type": "boolean"
         },
+        "language": {
+          "description": "OCR language, e.g. \"de-DE\" (see doctor).",
+          "type": "string",
+          "maxLength": 35
+        },
         "redact": {
           "description": "Also return padded match rectangles ready for redact_region's regions.",
           "type": "boolean"
@@ -1292,6 +1297,11 @@
         "force": {
           "description": "Re-OCR despite a matching cached index.",
           "type": "boolean"
+        },
+        "language": {
+          "description": "OCR language, e.g. \"de-DE\" (see doctor).",
+          "type": "string",
+          "maxLength": 35
         }
       }
     }

@@ -506,6 +506,7 @@ Parameters:
 - `alwaysOnTop` (boolean): window: targets: true pins it on top; false never pins.
 - `query` (string): Text to find (case-insensitive, tolerates OCR misreads like I/l, O/0, _/-). Omit to return all text.
 - `regex` (boolean): Treat query as a regular expression (case-insensitive).
+- `language` (string; at most 35 characters): OCR language, e.g. "de-DE" (see doctor).
 - `redact` (boolean): Also return padded match rectangles ready for redact_region's regions.
 - `keep` (boolean): Live target: keep the capture and return its path (default false: deleted after reading).
 - `returnImage` (boolean): Return the image with matches outlined (default: true with a query).
@@ -530,6 +531,7 @@ Parameters:
 - `maxFrames` (integer; ≥ 1, ≤ 600): Keyframes to OCR (default 120).
 - `transcript` (string): An .srt, or 'whisper' to transcribe. Default: <video>.srt if any.
 - `force` (boolean): Re-OCR despite a matching cached index.
+- `language` (string; at most 35 characters): OCR language, e.g. "de-DE" (see doctor).
 
 Minimal call:
 

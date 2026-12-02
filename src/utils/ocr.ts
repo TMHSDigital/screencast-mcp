@@ -15,6 +15,7 @@ import { runInNewContext } from "node:vm";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import type { Rect } from "./diff.js";
+import { z } from "zod";
 
 /** Upscale factors for the two recognition passes. */
 export const OCR_SCALES = [2, 4];
@@ -29,20 +30,44 @@ export interface OcrLine extends Rect {
   words: OcrWord[];
 }
 
-/** The OCR shim and its path list. The list travels as JSON in a temp file,
- * not on the command line (capped at 32,767 characters by Windows), so a
- * whole-clip scan of hundreds of frames fits (#254). Pure. */
-export function ocrCall(paths: string[]): { script: string; payload: string } {
-  return { script: PS_OCR, payload: JSON.stringify(paths) };
+/** A BCP-47 tag the OCR engine can be asked for (ja, de-DE, zh-Hans-CN). */
+export const OCR_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** The per-call `language` field of the OCR tools (#379); ocrLanguage checks
+ * the tag, so the pattern stays out of tools/list. */
+export const ocrLanguageField = z
+  .string()
+  .max(35)
+  .optional()
+  .describe('OCR language, e.g. "de-DE" (see doctor).');
+
+/** The recognizer language to use (#379): the one asked for, else
+ * SCREENCAST_OCR_LANGUAGE, else undefined (the user-profile languages). */
+export function ocrLanguage(requested?: string): string | undefined {
+  const lang = requested ?? process.env.SCREENCAST_OCR_LANGUAGE?.trim();
+  if (!lang) return undefined;
+  if (!OCR_LANGUAGE_PATTERN.test(lang)) {
+    throw new ScreencastError(`"${lang}" is not a language tag.`, 'Use a BCP-47 tag such as "en-US", "de-DE" or "ja".');
+  }
+  return lang;
+}
+
+/** The OCR shim and its request: the paths (and a language, #379). They
+ * travel as JSON in a temp file, not on the command line (capped at 32,767
+ * characters by Windows), so a whole-clip scan of hundreds of frames fits
+ * (#254). Pure. */
+export function ocrCall(paths: string[], language?: string): { script: string; payload: string } {
+  return { script: PS_OCR, payload: JSON.stringify({ paths, ...(language ? { language } : {}) }) };
 }
 
 /** Recognise every image in `paths` (already upscaled by `scales[i]`) in one
- * PowerShell run. Paths travel as JSON in a temp file, so no quoting is involved. */
-export async function recognize(paths: string[], scales: number[]): Promise<OcrLine[][]> {
+ * PowerShell run. Paths travel as JSON in a temp file, so no quoting is
+ * involved. `language` picks the recognizer (default: see ocrLanguage). */
+export async function recognize(paths: string[], scales: number[], language?: string): Promise<OcrLine[][]> {
   if (process.platform !== "win32") {
     throw new ScreencastError("find_text uses the Windows OCR engine and runs on Windows only.");
   }
-  const { script, payload } = ocrCall(paths);
+  const { script, payload } = ocrCall(paths, ocrLanguage(language));
   // The limit grows with the image count, so a whole-clip scan gets the time it needs.
   const stdout = await runPowerShell(script, "text (OCR)", {
     timeoutMs: psTimeoutMs(OCR_TIMEOUT_MS + Math.max(0, paths.length - 2) * OCR_PER_IMAGE_MS),
@@ -296,20 +321,30 @@ export const OCR_PER_IMAGE_MS = 5_000;
 export const OCR_STEP_TIMEOUT_MS = 20_000;
 
 // Windows PowerShell 5.1 + WinRT: decode each image, recognise it with the
-// user's profile languages, and print one JSON object per image.
+// requested language or the user's profile languages, and print one JSON
+// object per image.
 const PS_OCR = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
 function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); if (-not $task.Wait(${OCR_STEP_TIMEOUT_MS})) { throw "The OCR engine did not answer within ${OCR_STEP_TIMEOUT_MS / 1000} s." }; $task.Result }
-$paths = $Payload | ConvertFrom-Json
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+$req = $Payload | ConvertFrom-Json
+$paths = @($req.paths)
+$engineError = 'No OCR recognizer language is installed.'
+if ($req.language) {
+  $lang = [Windows.Globalization.Language]::new($req.language)
+  if ([Windows.Media.Ocr.OcrEngine]::IsLanguageSupported($lang)) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang) }
+  else { $engine = $null; $engineError = "OCR language '$($req.language)' is not installed (installed: $((@([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag })) -join ', '))." }
+} else {
+  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+}
 $out = foreach ($p in $paths) {
   try {
-    if ($null -eq $engine) { throw 'No OCR recognizer language is installed.' }
+    if ($null -eq $engine) { throw $engineError }
     $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($p)) ([Windows.Storage.StorageFile])
     $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
     $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])

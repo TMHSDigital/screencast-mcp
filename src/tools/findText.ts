@@ -10,7 +10,7 @@ import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
 import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
 import { captureStill } from "../utils/still.js";
 import { buildHighlightArgs, targetSize } from "../utils/diff.js";
-import { findMatches, redactionRects } from "../utils/ocr.js";
+import { findMatches, ocrLanguageField, redactionRects } from "../utils/ocr.js";
 import { readFrames, scanVideoFrames, scanMatches, DEFAULT_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
 import { windowMatchReport } from "../utils/windows.js";
 import { describeTarget } from "../utils/consent.js";
@@ -52,6 +52,7 @@ const inputSchema = {
       "Text to find (case-insensitive, tolerates OCR misreads like I/l, O/0, _/-). Omit to return all text.",
     ),
   regex: z.boolean().optional().describe("Treat query as a regular expression (case-insensitive)."),
+  language: ocrLanguageField,
   redact: z
     .boolean()
     .optional()
@@ -135,7 +136,7 @@ export function register(server: McpServer): void {
           }
 
           // 2. Upscaled copies for each recognition pass, then OCR them in one run.
-          const [frame] = await readFrames([source], work, extra.signal);
+          const [frame] = await readFrames([source], work, extra.signal, { language: args.language });
           if (!frame) throw new ScreencastError("Could not read the frame.");
           const { lines, width, height } = frame;
 
@@ -188,6 +189,7 @@ type Args = {
   regex?: boolean;
   redact?: boolean;
   returnImage?: boolean;
+  language?: string;
 };
 
 /** Whole-clip scan (#204): OCR a frame every scanEverySec seconds (widened to
@@ -201,7 +203,7 @@ async function scanClip(args: Args, work: string, signal: AbortSignal) {
     throw new ScreencastError("scanEverySec is for a video input; an image has one frame, so drop scanEverySec.");
   }
   const maxFrames = args.maxFrames ?? DEFAULT_SCAN_FRAMES;
-  const scan = await scanVideoFrames(args.input, { everySec: args.scanEverySec!, maxFrames }, work, signal);
+  const scan = await scanVideoFrames(args.input, { everySec: args.scanEverySec!, maxFrames, language: args.language }, work, signal);
   const { step } = scan;
   // Every sampled frame has the same size.
   const [size] = scan.frames;

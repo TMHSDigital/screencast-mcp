@@ -42,7 +42,11 @@ describe("PowerShell payloads (#254)", () => {
     const paths = Array.from({ length: MAX_INDEX_FRAMES * 2 }, (_, i) => join(tmpdir(), "screencast-index-abcdef", `pass${i}-0.png`));
     const { script, payload } = ocrCall(paths);
     expect(commandLineLength("powershell", powerShellArgs(script, payloadPath))).toBeLessThan(MAX_COMMAND_LINE_CHARS);
-    expect(JSON.parse(payload)).toEqual(paths);
+    expect(JSON.parse(payload)).toEqual({ paths });
+    // The language (#379) travels in the same payload, never in the script.
+    const withLang = ocrCall(paths.slice(0, 1), "de-DE");
+    expect(JSON.parse(withLang.payload)).toEqual({ paths: paths.slice(0, 1), language: "de-DE" });
+    expect(withLang.script).toBe(script);
   });
 
   it("write the payload to a temp file that is gone afterwards, even on failure", async () => {
