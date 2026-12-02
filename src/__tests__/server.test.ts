@@ -41,6 +41,19 @@ vi.mock("../utils/windows.js", async (importOriginal) => {
       real.selectWindow(DESKTOP, title, opts),
   };
 });
+// A minimized window is restored before capture (74a3ce6); the restore is
+// faked so no case spawns PowerShell against a made-up hwnd (#397).
+let restoreMode: "reject" | "noop" = "reject";
+const restoreCalls: number[] = [];
+vi.mock("../utils/windowControl.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/windowControl.js")>()),
+  restoreWindow: async (hwnd: number) => {
+    restoreCalls.push(hwnd);
+    if (restoreMode === "reject") throw new Error("no PowerShell here");
+    return false;
+  },
+  pinWindow: async () => ({ release: () => undefined }),
+}));
 // Every case here fails before a capture starts; a fake path proves that (a
 // spawn of it would fail loudly) and keeps the suite independent of ffmpeg.
 vi.mock("../utils/ffmpeg.js", async (importOriginal) => ({
@@ -152,10 +165,22 @@ describe("MCP tool layer (#192)", () => {
       expect(res.text).toMatch(/No visible window matching title "Nonexistent App"/);
     });
 
-    it.each(tools)("%s refuses a minimized window", async (tool, extra) => {
+    it.each(tools)("%s refuses a minimized window it cannot restore", async (tool, extra) => {
+      restoreMode = "reject";
+      restoreCalls.length = 0;
       const res = await call(tool, { ...extra, target: "window:Mail" });
       expect(res.isError).toBe(true);
       expect(res.text).toMatch(/minimized/);
+      expect(restoreCalls).toEqual([303]);
+    });
+
+    it.each(tools)("%s refuses a minimized window that stays minimized after a restore", async (tool, extra) => {
+      restoreMode = "noop";
+      restoreCalls.length = 0;
+      const res = await call(tool, { ...extra, target: "window:Mail" });
+      expect(res.isError).toBe(true);
+      expect(res.text).toMatch(/minimized/);
+      expect(restoreCalls).toEqual([303]);
     });
 
     it.each(tools)("%s refuses a region off the desktop", async (tool, extra) => {
