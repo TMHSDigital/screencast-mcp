@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A pipeline `redact { secrets: true }` or tracked region placed after a `cut` step is now refused, as after `speed`, `cut_idle`, `freeze` and `reverse`. Its OCR hits and tracked paths are on the source's clock and were applied on the post-cut clock, so a secret could stay readable while a later span was blurred; put the redact before the `cut` instead (#442).
 - A pipeline output with its input's base name in the same folder (`demo.mp4` to `demo.mkv`) no longer replaces the input's event log, markers, app logs, perf track or transcript with retimed copies; it leaves them alone and says so in the warnings. `delete_recording` on a file that shares its base name with another video or GIF in the folder (an export next to its source) no longer deletes those shared sidecars, and lists them as `keptShared`. Every stem-keyed sidecar name now comes from one helper (#394).
 
 ### Internal
