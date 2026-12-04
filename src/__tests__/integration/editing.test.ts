@@ -11,6 +11,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, hasFilter, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
 import { hasEncoder } from "../../utils/export.js";
 import { readMarkers, writeMarkers } from "../../utils/chapters.js";
+import { decodeQr } from "../qrDecode.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -595,5 +596,46 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const c = await runFfmpegBuffer(["-v", "error", "-ss", "1.5", "-i", card, "-frames:v", "1", "-vf", "crop=4:4:2:2,format=rgb24", "-f", "rawvideo", "-"]);
     expect(c[0]!).toBeGreaterThan(180);
     expect(c[1]!).toBeLessThan(80);
+  });
+
+  it("puts a QR code on a title card that decodes from a frame, on any background (#434)", async () => {
+    const url = "https://example.com/docs/getting-started?ref=video";
+    /** The QR text read from the frame at `t` of a w x h video. */
+    const scan = async (f: string, t: number, w: number, h: number) =>
+      decodeQr(await runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]), w, h);
+    // A busy photo-like background: noise in every channel.
+    const busy = p("busy.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=640x360", "-vf", "noise=alls=60:allf=u", "-frames:v", "1", busy]);
+
+    const cases: Array<{ name: string; args: Record<string, unknown>; plate: boolean }> = [
+      { name: "solid-dark", args: {}, plate: true },
+      { name: "solid-light", args: { bg: "#f5f0e1", fontColor: "black" }, plate: false },
+      { name: "gradient-dark", args: { bg: "#101020", bgTo: "#2040a0" }, plate: true },
+      { name: "gradient-light", args: { bg: "#ffffff", bgTo: "#ffe08a", fontColor: "black", position: "top-left" }, plate: false },
+      { name: "image", args: { bgImage: busy, subtitle: "scan for the docs", animation: "fade", position: "bottom" }, plate: true },
+    ];
+    for (const c of cases) {
+      const { position, ...card } = c.args;
+      const out = p(`qr-${c.name}.mp4`);
+      const r = await call("title_card", { text: "Thanks", width: 640, height: 360, duration: 2, ...card, qr: { text: url, ...(position !== undefined && { position }) }, output: out });
+      expect(r.qr, c.name).toMatchObject({ plate: c.plate, version: 4, modules: 33 });
+      // Held for the whole card: early and late frames both decode.
+      expect(await scan(out, 0.2, 640, 360), c.name).toBe(url);
+      expect(await scan(out, 1.8, 640, 360), c.name).toBe(url);
+    }
+
+    // The pipeline's end card: the QR is on the outro, not on the footage.
+    const out = p("qr-outro.mp4");
+    const r = await call("pipeline", {
+      input: src,
+      output: out,
+      steps: [{ op: "trim", start: 0, end: 2 }, { op: "title_card", text: "Docs", at: "outro", duration: 2, bg: "#101020", bgTo: "#2040a0", qr: { text: url, position: "bottom-left" } }],
+    });
+    expect(r.steps).toEqual(["trim 0-2s: input seek", "title_card outro, 2s, QR code 123 px on a white plate"]);
+    expect((await streams(out)).video).toBeCloseTo(4, 0);
+    expect(await scan(out, 3, 320, 240)).toBe(url);
+    expect(await scan(out, 1, 320, 240)).toBeNull();
+    // Nothing of the QR is left in the temp folder.
+    expect(readdirSync(tmpdir()).filter((f) => /^screencast-.*\.png$/.test(f) && statSync(join(tmpdir(), f)).mtimeMs > Date.now() - 60_000)).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import { encodeTail, FASTSTART } from "./encode.js";
 import { escapeFilterPath } from "./fonts.js";
 import { subtitlesFilter } from "./captions.js";
 import { titleAss, type TextAnimation } from "./textScene.js";
+import { placeQr, type QrOptions, type QrPlacement } from "./qr.js";
 import {
   validateTransition,
   validateColor,
@@ -258,7 +259,15 @@ export interface TitleCardOptions {
   /** Where the caller writes the .ass a subtitle or animation needs, and the bundled fonts. */
   assFile?: string;
   fontsDir?: string;
+  /** A QR code on the card (#434), where the caller writes its PNG, and a
+   * prefix that keeps the overlay's labels unique in a larger graph. */
+  qr?: QrOptions | undefined;
+  qrFile?: string;
+  tag?: string;
 }
+
+/** A card's QR code (#434): the PNG the caller writes to `file`, and how it was drawn. */
+export type CardQr = QrPlacement & { file: string };
 
 /** Generate a standalone title clip: a solid background with centered text from
  * a font file and a temp text file (so arbitrary text needs no inline
@@ -282,7 +291,7 @@ export function buildTitleCard(
   fontFile: string,
   output: string,
   opts: TitleCardOptions = {},
-): { args: string[]; ass?: string } {
+): { args: string[]; ass?: string; qr?: CardQr } {
   const { w, h } = producedDims(opts);
   const card = titleCardParts(textFile, fontFile, { ...opts, width: w, height: h, fps: opts.fps ?? DEFAULT_PRODUCE_FPS, fontSize: opts.fontSize ?? 96 });
   const args = [
@@ -294,17 +303,19 @@ export function buildTitleCard(
     ...encodeTail({ quality: opts.quality ?? DEFAULT_QUALITY, audio: "aac", faststart: true }),
     output,
   ];
-  return { args, ...(card.ass && { ass: card.ass }) };
+  return { args, ...(card.ass && { ass: card.ass }), ...(card.qr && { qr: card.qr }) };
 }
 
 /** A title card's two filters: the `color` source (size, length, rate, and
  * background) and the centered `drawtext` over it. Shared by title_card and
- * the pipeline's title_card step (#367). Pure; validates the options. */
+ * the pipeline's title_card step (#367). With a QR code (#434), `draw` also
+ * overlays its PNG, which the caller writes to `qr.file` first. Pure;
+ * validates the options. */
 export function titleCardParts(
   textFile: string,
   fontFile: string,
   opts: TitleCardOptions & { width: number; height: number; fps: number; fontSize: number },
-): { color: string; draw: string; duration: number; ass?: string } {
+): { color: string; draw: string; duration: number; ass?: string; qr?: CardQr } {
   const dur = opts.duration ?? DEFAULT_TITLE_DURATION;
   const bg = validateColor(opts.bg ?? "black", "bg");
   const bgTo = opts.bgTo === undefined ? null : validateColor(opts.bgTo, "bgTo");
@@ -329,18 +340,31 @@ export function titleCardParts(
     : bgTo
       ? `gradients=s=${size}:c0=${bg}:c1=${bgTo}:x0=0:y0=0:x1=0:y1=${opts.height}:nb_colors=2:speed=0:d=${dur}:r=${opts.fps}`
       : `color=c=${bg}:s=${size}:d=${dur}:r=${opts.fps}`;
+  let text = draw;
+  let ass: string | undefined;
   if (opts.subtitle || (opts.animation && opts.animation !== "none")) {
     // Drawn by libass from an .ass the caller writes: two lines, animated.
-    const ass = titleAss(
+    ass = titleAss(
       { text: readTitleText(opts), ...(opts.subtitle && { subtitle: opts.subtitle }), ...(opts.animation && { animation: opts.animation }), ...(opts.fontColor && { fontColor: opts.fontColor }), fontSize: opts.fontSize },
       opts.width,
       opts.height,
       dur,
     );
-    const file = opts.assFile ?? "<title.ass>";
-    return { color, draw: subtitlesFilter(file, opts.fontsDir ?? "<fonts>", null), duration: dur, ass };
+    text = subtitlesFilter(opts.assFile ?? "<title.ass>", opts.fontsDir ?? "<fonts>", null);
   }
-  return { color, draw, duration: dur };
+  if (!opts.qr) return { color, draw: text, duration: dur, ...(ass && { ass }) };
+  // The QR code (#434): a PNG laid over the finished card, held for its length.
+  // Black on the card when the background is light enough all the way, else on a white plate.
+  const file = opts.qrFile ?? "<qr.png>";
+  const qr = placeQr(opts.qr, opts, opts.bgImage ? null : bgTo ? [bg, bgTo] : [bg]);
+  const t = opts.tag ?? "card";
+  return {
+    color,
+    draw: `${text}[${t}t];movie=filename=${escapeFilterPath(file)}[${t}q];[${t}t][${t}q]overlay=${qr.x}:${qr.y}`,
+    duration: dur,
+    ...(ass && { ass }),
+    qr: { ...qr, file },
+  };
 }
 
 /** The card's text for the .ass path: given inline, since it is escaped there. */

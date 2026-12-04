@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
+import { qrSchema } from "./qr.js";
 
 export const TEXT_PRESETS = ["lower_third", "caption_bar", "badge", "big_center", "plain"] as const;
 export const TEXT_ANIMATIONS = ["none", "fade", "slide_up", "slide_left", "pop", "typewriter", "word_by_word"] as const;
@@ -39,6 +40,7 @@ export const titleCardExtras = {
   animation: z.enum(TEXT_ANIMATIONS).optional(),
   bgTo: z.string().optional().describe("Gradient: bg at the top to this at the bottom."),
   bgImage: z.string().min(1).optional().describe("Background image file, filling the card."),
+  qr: qrSchema.optional(),
 };
 
 /** #rrggbb or #rrggbbaa (aa = opacity) -> ASS &HAABBGGRR (AA = transparency). */

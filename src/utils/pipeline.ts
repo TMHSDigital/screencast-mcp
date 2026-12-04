@@ -119,7 +119,7 @@ export interface PipelineOptions {
   /** Where libass finds the bundled fonts. */
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
-  titles?: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
+  titles?: Record<number, { textFile: string; fontFile: string; assFile?: string; qrFile?: string }>;
   /** Codec, rate control and container for the result (#428), with the
    * encoder already chosen and, for two passes, the stats file. */
   export?: { spec: ExportSpec; encoder: string; passlog?: string };
@@ -168,9 +168,10 @@ export interface PipelinePlan {
   geometry: { sx: number; sy: number; ox: number; oy: number } | null;
   /** Probes still to run, in step order; until then the plan uses stand-ins. */
   pending: PipelinePending[];
-  /** Files the command reads that the plan wrote the text of (cursor sendcmd
-   * scripts): the caller writes them before running it. */
-  files: Array<{ path: string; content: string }>;
+  /** Files the command reads that the plan made the content of (cursor sendcmd
+   * scripts, .ass text, a title card's QR PNG): the caller writes them before
+   * running it. */
+  files: Array<{ path: string; content: string | Uint8Array }>;
   /** The export settings that applied (#428); with twoPass, run
    * firstPassArgs(args, output) first. */
   export?: ResolvedExport;
@@ -179,6 +180,9 @@ export interface PipelinePlan {
   /** Stabilize steps in order (#432); run each one's `args` before `args`. */
   stabilize: StabilizePass[];
 }
+
+/** Where a title card's QR PNG goes: next to its text file, real or a dry run's placeholder. */
+const qrFileBeside = (textFile: string) => (/\.txt>?$/.test(textFile) ? textFile.replace(/\.txt(>?)$/, "_qr.png$1") : `${textFile}.qr.png`);
 
 const trfPlaceholder = (step: number) => `<stabilize ${step + 1}.trf>`;
 
@@ -731,8 +735,11 @@ export function planPipeline(
           fontSize,
           ...(a.assFile && { assFile: a.assFile }),
           ...(opts.fontsDir && { fontsDir: opts.fontsDir }),
+          // The QR's PNG goes beside the card's text file (#434).
+          ...(s.qr && { qrFile: a.qrFile ?? qrFileBeside(a.textFile), tag }),
         });
         if (card.ass && a.assFile) files.push({ path: a.assFile, content: card.ass });
+        if (card.qr) files.push({ path: card.qr.file, content: card.qr.png });
         graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${cur}setsar=1,format=yuv420p[${tag}v]`);
         const [first, second] = intro ? ["c", "v"] : ["v", "c"];
         if (src.hasAudio) {
@@ -753,7 +760,7 @@ export function planPipeline(
         if (dur !== null) dur += card.duration;
         // Markers, cues and logged events land after the intro.
         if (intro) timeOps.push({ op: "shift", sec: card.duration });
-        summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s`);
+        summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s${card.qr ? `, QR code ${card.qr.side} px${card.qr.plate ? " on a white plate" : ""}` : ""}`);
         break;
       }
       case "music": {
