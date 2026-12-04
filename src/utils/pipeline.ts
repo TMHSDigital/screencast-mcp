@@ -264,6 +264,9 @@ export function planPipeline(
   // Where the `audio` filters start: the source's track, or a title card's
   // concat once one has closed the chain (#367).
   let audioIn = "[0:a]";
+  // Whether there is audio to work on at this point: the source's, or
+  // silence an audio step laid files over (#456).
+  let hasAudio = src.hasAudio;
   let audioReencode = false;
   // A music step (#367): its input, options, the length it is laid over, and
   // how many audio filters came before it (the rest run on the mix).
@@ -498,12 +501,29 @@ export function planPipeline(
         if (s.normalize === undefined && s.denoise === undefined && !mixing && Object.values(mo).every((v) => v === undefined)) {
           throw new ScreencastError(`step ${at}: audio needs at least one option (normalize, denoise, enhance, volume, mute, add, ...).`);
         }
+        const did: string[] = [];
+        let overSilence = false;
+        if (!hasAudio) {
+          // Nothing to shape, but files can still be laid in: over silence of
+          // the video's length, as a title card gets (#456).
+          if (!mixing || dur === null) {
+            summary.push("audio: the input has no audio; skipped");
+            break;
+          }
+          graph.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${r3(dur)}[${tag}q]`);
+          audioIn = `[${tag}q]`;
+          // Earlier steps' audio filters had nothing to act on.
+          audio.length = 0;
+          hasAudio = true;
+          overSilence = true;
+        }
+        // The options below shape or measure the source's own audio.
         if (!src.hasAudio) {
-          summary.push("audio: the input has no audio; skipped");
-          break;
+          const skipped = Object.entries({ normalize: s.normalize, denoise: s.denoise, ...mo }).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+          if (skipped.length > 0) did.push(`${skipped.join(", ")} skipped (no audio in the input)`);
+          s = { op: "audio", add: s.add, replace: s.replace };
         }
         const m = opts.audio?.[i];
-        const did: string[] = [];
         // Channels and sync first, so everything after hears the fixed audio.
         const fixes = mixFilters({ channels: s.channels, offset: s.offset }, dur);
         audio.push(...fixes.filters);
@@ -533,6 +553,7 @@ export function planPipeline(
           did.push(...mixIn.did);
           mixedInAt = at;
         }
+        if (overSilence) did.push("over silence (the input has no audio)");
         audioReencode = true;
         summary.push(`audio: ${did.join(", ")}`);
         break;
@@ -682,7 +703,7 @@ export function planPipeline(
         if (s.at !== undefined) mark(s.at, `step ${at} fade dip`);
         if (s.in) mark(Math.min(s.in, 0.1), `step ${at} fade in`);
         chain(f.video);
-        if (src.hasAudio && f.audio.length > 0) {
+        if (hasAudio && f.audio.length > 0) {
           audio.push(...f.audio);
           audioReencode = true;
         }
@@ -742,7 +763,7 @@ export function planPipeline(
         if (card.qr) files.push({ path: card.qr.file, content: card.qr.png });
         graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${cur}setsar=1,format=yuv420p[${tag}v]`);
         const [first, second] = intro ? ["c", "v"] : ["v", "c"];
-        if (src.hasAudio) {
+        if (hasAudio) {
           // The audio so far closes here; the card gets silence of its length.
           graph.push(
             `${audioIn}${[...audio, "aresample=48000", "aformat=channel_layouts=stereo"].join(",")}[${tag}a]`,
@@ -774,7 +795,7 @@ export function planPipeline(
         extraInputs.push("-stream_loop", "-1", "-i", s.music);
         nextInput += 1;
         audioReencode = true;
-        summary.push(`music${src.hasAudio ? (s.duck ? ", ducked under the audio" : ", mixed with the audio") : ""}`);
+        summary.push(`music${hasAudio ? (s.duck ? ", ducked under the audio" : ", mixed with the audio") : ""}`);
         break;
       }
       case "export_preset": {
@@ -806,16 +827,16 @@ export function planPipeline(
   // Audio filters run even when no step touched the picture (an audio-only pipeline).
   // Assigned inside the forEach above, which TypeScript does not track.
   const bed = music as MusicBed | null;
-  const hasAudioOut = src.hasAudio || bed !== null;
+  const hasAudioOut = hasAudio || bed !== null;
   const audioGraph = hasAudioOut && (audio.length > 0 || bed !== null);
   if (bed) {
     const before = audio.slice(0, bed.at);
     const after = audio.slice(bed.at);
     let base: string | null = null;
-    if (src.hasAudio && before.length > 0) {
+    if (hasAudio && before.length > 0) {
       graph.push(`${audioIn}${before.join(",")}[mbase]`);
       base = "[mbase]";
-    } else if (src.hasAudio) base = audioIn;
+    } else if (hasAudio) base = audioIn;
     const { op: _op, music: _file, ...mopts } = bed.step;
     const out = after.length > 0 ? "[mmix]" : "[aout]";
     graph.push(...musicMixSteps(`[${bed.input}:a]`, base, bed.durationSec, { ...mopts, endTrim: true }, out, "m"));

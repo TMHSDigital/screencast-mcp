@@ -483,6 +483,30 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(dims.stdout.trim()).toBe("1280,720");
   });
 
+  it("audio add and replace are laid over silence when the source has no audio (#456)", async () => {
+    const silent = p("silent456.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", silent]);
+    const voice = p("voice456.wav");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", voice]);
+    const added = await call("pipeline", { input: silent, steps: [{ op: "audio", normalize: -16, add: [{ file: voice, at: 1 }] }] });
+    expect(String(added.steps)).toMatch(/normalize skipped.*add 1 file\(s\).*over silence/);
+    const a = await streams(String(added.outputPath));
+    expect(a.video).toBeCloseTo(4, 0);
+    expect(a.audio).toBeCloseTo(4, 0);
+    // The tone is there from 1 s to 3 s, and it is silent before.
+    const level = async (file: string, from: number) => {
+      const r = await runCapture(FFMPEG, ["-v", "info", "-ss", String(from), "-t", "0.8", "-i", file, "-af", "volumedetect", "-vn", "-f", "null", "-"]);
+      return Number(/mean_volume: (-?[\d.]+|-inf)/.exec(r.stderr)?.[1]?.replace("-inf", "-200"));
+    };
+    expect(await level(String(added.outputPath), 0)).toBeLessThan(-60);
+    expect(await level(String(added.outputPath), 1.5)).toBeGreaterThan(-40);
+    // Later steps re-time the laid-in audio with the picture.
+    const faster = await call("pipeline", { input: silent, steps: [{ op: "audio", replace: { file: voice } }, { op: "speed", factor: 2 }] });
+    const f = await streams(String(faster.outputPath));
+    expect(f.video).toBeCloseTo(2, 0);
+    expect(f.audio).toBeCloseTo(2, 0);
+  });
+
   it("convert turns an odd-sized GIF into mp4, by format and by encode (#455)", async () => {
     const gif = p("odd455.gif");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=322x182:r=10:d=1", "-vf", "crop=321:181:0:0:exact=1", gif]);
