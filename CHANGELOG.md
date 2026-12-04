@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.60.0] - 2026-12-03
+
 ### Added
 
 - `screencast-mcp record --replay <sec>` (Action input `replay-seconds`): keep only the last 4 to 3600 seconds in a rolling replay buffer with no cap instead of recording the whole run, and save them as `recording.mp4` when the command fails (or on every run with `--artifacts always`) before the GIF, contact sheet and bug report are made. A multi-hour suite no longer has to choose between hitting the 3600 s cap and writing the whole run to disk. `--replay` must be at least `--last`, needs backend gdigrab or ddagrab (not wgc), and cannot be combined with `--perf` or `--log`; all of that is checked when the arguments are parsed. `record` also takes `--backend <auto|gdigrab|ddagrab|wgc>`, `--quality <draft|standard|high>`, `--audio` and `--elements` (Action inputs `backend`, `quality`, `audio`, `elements`), passed to `start_recording`, and the `--target` help lists `window:exe=` and `window:hwnd=` (#401).
