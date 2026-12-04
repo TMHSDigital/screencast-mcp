@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `convert` to mp4 (with `format: "mp4"` or `encode`) works on a source with an odd width or height, which GIFs often have, `export_gif`'s own included: the size is rounded down to even. Before, it failed with ffmpeg's "not divisible by 2" (#455).
 - `pipeline { preview: "frames" }` with an `output` that is not `.mp4` (`.mkv`, `.mov`) no longer writes its contact sheet over the preview video: the sheet is `<name>.sheet.png` whatever the output's extension. An existing sheet beside a path the caller chose is only replaced with `overwrite: true` (#454).
 - An edit that changes the clock no longer carries the source's embedded chapters over at their old times. A `pipeline` with a trim, cut, speed change, freeze or intro card (when `chapters: true` is not set), `speed`, `cut_idle` and `cut_by_transcript` now write no chapters; before, the marks pointed at pre-edit times, some past the end of the file, and later tools read them back as markers. A pipeline that leaves the clock alone keeps the chapters, and `chapters: true` still re-times them (#453).
+- `SCREENCAST_TOOLSETS=core` now loads only the core tools. It loaded every tool, with no warning, because the "no known toolset named" fallback counted the always-on `core` as nothing chosen; `core,typo` did the same. A name such as `constructor` is now reported as unknown too (#504).
 
 ## [0.60.0] - 2026-12-03
 

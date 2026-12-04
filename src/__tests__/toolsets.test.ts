@@ -88,6 +88,10 @@ describe("parseToolsets", () => {
   });
   it("reports unknown names, and falls back to all when nothing known is named", () => {
     expect(parseToolsets("capture,bogus").unknown).toEqual(["bogus"]);
+    // #504: core alone is the smallest valid choice, not a typo.
+    expect(parseToolsets("core")).toEqual({ enabled: ["core"], unknown: [], all: false });
+    expect(parseToolsets("core,typo")).toEqual({ enabled: ["core"], unknown: ["typo"], all: false });
+    expect(parseToolsets("constructor")).toMatchObject({ all: true, unknown: ["constructor"] });
     const typo = parseToolsets("captur");
     expect(typo.all).toBe(true);
     expect(typo.unknown).toEqual(["captur"]);

@@ -104,13 +104,17 @@ export function parseToolsets(value: string | undefined): ToolsetSelection {
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+  // hasOwn, not `in`: "constructor" is not a toolset.
+  const known = (n: string): n is ToolsetName => Object.hasOwn(TOOLSETS, n);
   const everything: ToolsetSelection = { enabled: Object.keys(TOOLSETS) as ToolsetName[], unknown: [], all: true };
   if (names.length === 0 || names.includes("all")) {
-    return { ...everything, unknown: names.filter((n) => n !== "all" && !(n in TOOLSETS)) };
+    return { ...everything, unknown: names.filter((n) => n !== "all" && !known(n)) };
   }
-  const unknown = names.filter((n) => !(n in TOOLSETS));
-  const chosen = new Set<ToolsetName>(["core", ...(names.filter((n) => n in TOOLSETS) as ToolsetName[])]);
-  if (chosen.size === 1) return { ...everything, unknown };
+  const unknown = names.filter((n) => !known(n));
+  // Everything only when no name is a toolset. `core` alone is a valid
+  // choice, the smallest one, and must not load the rest (#504).
+  if (!names.some(known)) return { ...everything, unknown };
+  const chosen = new Set<ToolsetName>(["core", ...names.filter(known)]);
   const enabled = (Object.keys(TOOLSETS) as ToolsetName[]).filter((t) => chosen.has(t));
   return { enabled, unknown, all: enabled.length === Object.keys(TOOLSETS).length };
 }
