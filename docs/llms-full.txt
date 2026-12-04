@@ -1009,6 +1009,10 @@ Parameters:
 - `steps[title_card].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
 - `steps[title_card].bgTo` (string): Gradient: bg at the top to this at the bottom.
 - `steps[title_card].bgImage` (string): Background image file, filling the card.
+- `steps[title_card].qr` (object): QR code on the card; size in px.
+- `steps[title_card].qr.text` (string; required, at most 1000 characters)
+- `steps[title_card].qr.size` (integer; > 0, ≤ 9007199254740991)
+- `steps[title_card].qr.position` ("bottom-right" | "bottom-left" | "bottom" | "top-right" | "top-left" | "top" | "left" | "right")
 - `steps[text].items` (object[]; required, at least 1 items, at most 30 items)
 - `steps[text].items[].text` (string; required, at most 500 characters)
 - `steps[text].items[].subtitle` (string; at most 300 characters)
@@ -1080,6 +1084,7 @@ Parameters:
 - `steps[enhance].sharpen` (number; ≥ 0, ≤ 1)
 - `steps[enhance].denoise` ("light" | "medium" | "strong")
 - `steps[enhance].stabilize` (boolean)
+- `steps[enhance].method` ("deshake" | "vidstab"): Stabilizer; default vidstab if ffmpeg has it.
 - `steps[enhance].deinterlace` (boolean)
 - `steps[fade].in` (number; ≥ 0)
 - `steps[fade].out` (number; ≥ 0)
@@ -1502,7 +1507,7 @@ Minimal call:
 
 **Title Card** (since v0.7.0)
 
-Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.
+Generate a title card clip (centered text, optional subtitle, animation and QR code, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.
 
 Parameters:
 
@@ -1519,6 +1524,10 @@ Parameters:
 - `animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
 - `bgTo` (string): Gradient: bg at the top to this at the bottom.
 - `bgImage` (string): Background image file, filling the card.
+- `qr` (object): QR code on the card; size in px.
+- `qr.text` (string; required, at most 1000 characters)
+- `qr.size` (integer; > 0, ≤ 9007199254740991)
+- `qr.position` ("bottom-right" | "bottom-left" | "bottom" | "top-right" | "top-left" | "top" | "left" | "right")
 - `fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.

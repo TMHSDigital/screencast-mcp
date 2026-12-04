@@ -3539,7 +3539,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Generate a title card clip (centered text, optional subtitle and animation, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.",
+    "description": "Generate a title card clip (centered text, optional subtitle, animation and QR code, on a color, gradient or image; silent audio track) to stitch in with assemble_highlights. Uncoverable characters are reported in warnings.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3613,6 +3613,38 @@
           "description": "Background image file, filling the card.",
           "type": "string",
           "minLength": 1
+        },
+        "qr": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "size": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "position": {
+              "type": "string",
+              "enum": [
+                "bottom-right",
+                "bottom-left",
+                "bottom",
+                "top-right",
+                "top-left",
+                "top",
+                "left",
+                "right"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "description": "QR code on the card; size in px."
         },
         "fontFile": {
           "description": "Font: .ttf/.otf/.ttc path or C:\\Windows\\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.",
@@ -5007,6 +5039,38 @@
                     "description": "Background image file, filling the card.",
                     "type": "string",
                     "minLength": 1
+                  },
+                  "qr": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "size": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "position": {
+                        "type": "string",
+                        "enum": [
+                          "bottom-right",
+                          "bottom-left",
+                          "bottom",
+                          "top-right",
+                          "top-left",
+                          "top",
+                          "left",
+                          "right"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "description": "QR code on the card; size in px."
                   }
                 },
                 "required": [
@@ -5543,6 +5607,14 @@
                   },
                   "stabilize": {
                     "type": "boolean"
+                  },
+                  "method": {
+                    "description": "Stabilizer; default vidstab if ffmpeg has it.",
+                    "type": "string",
+                    "enum": [
+                      "deshake",
+                      "vidstab"
+                    ]
                   },
                   "deinterlace": {
                     "type": "boolean"
