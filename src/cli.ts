@@ -107,6 +107,7 @@ Usage:
   screencast-mcp record [options] --command-env <NAME>
                                           the same, running the command in env var NAME
   screencast-mcp call <tool> [json|@file] call one tool and print its result
+                                          (not start_recording: use record)
   screencast-mcp setup [options]          check this machine and wire up MCP clients
   screencast-mcp --version | --help
 
@@ -331,6 +332,14 @@ export function parseCliArgs(argv: readonly string[], env: NodeJS.ProcessEnv = p
       const [tool, args, extra] = rest;
       if (!tool || tool.startsWith("-")) throw new CliUsageError("call needs a tool name, e.g. screencast-mcp call doctor");
       if (extra !== undefined) throw new CliUsageError("call takes one JSON argument; quote it as a single string.");
+      // `call` runs one tool and exits. A capture started that way would go
+      // on with no owner: nothing left to stop and finalize it (#447).
+      if (tool === "start_recording") {
+        throw new CliUsageError(
+          "call cannot run start_recording: the command exits when the tool returns, and the capture would keep running with nothing to stop it. " +
+            "Use `screencast-mcp record -- <command>` to record while a command runs, or start_recording from an MCP client.",
+        );
+      }
       return { kind: "call", tool, args };
     }
     case "setup": {

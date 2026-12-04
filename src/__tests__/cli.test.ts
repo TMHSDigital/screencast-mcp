@@ -119,6 +119,8 @@ describe("parseCliArgs other commands", () => {
   });
   it("rejects call without a tool or with stray arguments", () => {
     expect(() => parseCliArgs(["call"])).toThrow(/needs a tool name/);
+    // #447: one call and exit would leave the capture running with no owner.
+    expect(() => parseCliArgs(["call", "start_recording", '{"target":"full"}'])).toThrow(/cannot run start_recording.*screencast-mcp record/);
     expect(() => parseCliArgs(["call", "trim", "{}", "extra"])).toThrow(/one JSON argument/);
   });
 });
