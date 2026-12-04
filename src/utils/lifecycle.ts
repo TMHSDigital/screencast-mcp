@@ -113,6 +113,12 @@ export function needsJoin(record: SessionRecord): boolean {
   return !!seg && (seg.parts.length > 0 || !!record.webcam);
 }
 
+/** True while a needed join has not finished yet. A finished join does not
+ * empty segments.parts, so needsJoin alone cannot tell the two apart (#505). */
+export function joinPending(record: SessionRecord): boolean {
+  return needsJoin(record) && !record.segments?.joined;
+}
+
 /** Join a segmented recording and align its webcam (#200); returns the
  * record update and a join error. */
 export async function joinSegments(
@@ -127,7 +133,7 @@ export async function joinSegments(
   });
   return {
     patch: {
-      segments: { parts },
+      segments: { parts, joined: true },
       ...(record.webcam ? { webcam: { ...record.webcam, error: res.webcamError } } : {}),
     },
     count: parts.length,

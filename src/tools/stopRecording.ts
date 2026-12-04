@@ -8,7 +8,7 @@ import { jobTimeoutMs } from "../utils/jobs.js";
 import { buildPosterArgs, evenTimes, renderContactSheet } from "../utils/sheet.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
-import { stopSession } from "../utils/lifecycle.js";
+import { joinPending, stopSession } from "../utils/lifecycle.js";
 import { getStore } from "../context.js";
 import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
 import { disarm, getArm, isArmId, whenStarted } from "../utils/triggers.js";
@@ -152,13 +152,13 @@ export function register(server: McpServer): void {
           // The exit handler probes the length in the background (#344); if
           // this call beat it, probe now. A segmented one is still joining.
           let durationSec = record.durationSec ?? null;
-          if (durationSec === null && !record.segments?.parts.length && existsSync(record.outputPath)) {
+          if (durationSec === null && !joinPending(record) && existsSync(record.outputPath)) {
             durationSec = await probeDuration(record.outputPath, { ffprobe: requireFfmpeg().ffprobe }).catch(() => null);
             if (durationSec !== null) store.tryUpdate(record.id, { durationSec });
           }
           const look = !wantPreview
             ? null
-            : record.segments?.parts.length
+            : joinPending(record)
               ? { preview: { kind: wantPreview, error: "The recording's segments are still being joined; try contact_sheet shortly." }, images: [] }
               : await previewReport(wantPreview, record.outputPath, durationSec, extra.signal);
           return okResponse(
