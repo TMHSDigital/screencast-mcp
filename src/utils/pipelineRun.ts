@@ -300,6 +300,13 @@ export function mapBox(
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
+/** Steps after which a time on the source's clock is no longer this step's
+ * time minus the leading trims. A secret scan or a tracked region placed
+ * after one of them would blur at the wrong moments, so it is refused (#442). */
+const CLOCK_MOVING_OPS = ["speed", "cut_idle", "cut", "freeze", "reverse"] as const;
+const CLOCK_OPS = `${CLOCK_MOVING_OPS.slice(0, -1).join(", ")} and ${CLOCK_MOVING_OPS.at(-1)}`;
+const movesSourceClock = (x: { op: string }): boolean => (CLOCK_MOVING_OPS as readonly string[]).includes(x.op);
+
 /** Secrets (#341): OCR the source for on-screen secrets and give each hit a
  * timed region on its redact step's timeline (shifted by an earlier trim, and
  * mapped through earlier crops and scales). Returns the steps ready to plan;
@@ -319,8 +326,8 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       // Tracked regions (#427) follow their content on the source's clock
       // and pixels, then come back onto this step's.
       const before = req.steps.slice(0, i);
-      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
-        throw new ScreencastError(`step ${i + 1}: put a redact with track before speed, cut_idle, freeze and reverse; it tracks on the source's clock.`);
+      if (before.some(movesSourceClock)) {
+        throw new ScreencastError(`step ${i + 1}: put a redact with track before ${CLOCK_OPS}; it tracks on the source's clock.`);
       }
       const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
@@ -344,8 +351,8 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     }
     if (s.secrets) {
       const before = req.steps.slice(0, i);
-      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
-        throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed, cut_idle, freeze and reverse; it scans the source's clock.`);
+      if (before.some(movesSourceClock)) {
+        throw new ScreencastError(`step ${i + 1}: put a redact with secrets before ${CLOCK_OPS}; it scans the source's clock.`);
       }
       const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });

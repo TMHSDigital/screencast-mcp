@@ -50,6 +50,24 @@ describe("resolveSecrets", () => {
     await expect(resolveSecrets(req, true)).rejects.toThrow("step 2: put a redact with secrets before speed, cut_idle");
   });
 
+  it("refuses a secret scan after cut (it scans the source's clock, #442)", async () => {
+    const req = request([{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", secrets: true }]);
+    await expect(resolveSecrets(req, true)).rejects.toThrow("step 2: put a redact with secrets before speed, cut_idle, cut, freeze and reverse");
+    await expect(resolveSecrets(req, false)).rejects.toThrow("step 2: put a redact with secrets before speed, cut_idle, cut");
+  });
+
+  it("refuses a tracked region after cut (it tracks on the source's clock, #442)", async () => {
+    const req = request([{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", regions: [{ ...box, track: "motion" }] }]);
+    await expect(resolveSecrets(req, false)).rejects.toThrow("step 2: put a redact with track before speed, cut_idle, cut, freeze and reverse");
+  });
+
+  it("still accepts a secret scan before cut (#442)", async () => {
+    const req = request([{ op: "redact", secrets: true }, { op: "cut", ranges: [{ start: 2, end: 5 }] }]);
+    const steps = await resolveSecrets(req, true);
+    expect(steps).toHaveLength(2);
+    expect(steps[1]).toEqual({ op: "cut", ranges: [{ start: 2, end: 5 }] });
+  });
+
   it("a dry run skips the scan, warns, and keeps the redact with a placeholder region (#384)", async () => {
     const req = request([{ op: "redact", secrets: true }, { op: "scale", width: 160 }]);
     const steps = await resolveSecrets(req, true);
