@@ -7,6 +7,7 @@ import {
   buildTileArgs,
   buildSheetArgs,
   buildPosterArgs,
+  previewSheetPath,
 } from "../utils/sheet.js";
 
 describe("contact sheet helpers (#115)", () => {
@@ -51,5 +52,13 @@ describe("contact sheet helpers (#115)", () => {
   it("samples 30 poster candidates across the whole video", () => {
     const a = buildPosterArgs("in.mp4", 60, "p.png", 1280);
     expect(a[a.indexOf("-vf") + 1]).toBe("fps=0.5000,thumbnail=30,scale='min(1280,iw)':-2");
+  });
+});
+
+describe("previewSheetPath (#454)", () => {
+  it("replaces any extension and never returns the preview's own path", () => {
+    expect(previewSheetPath("C:/o/look.mp4")).toBe("C:/o/look.sheet.png");
+    expect(previewSheetPath("C:/o/look.MKV")).toBe("C:/o/look.sheet.png");
+    expect(previewSheetPath("C:/o.dir/look")).toBe("C:/o.dir/look.sheet.png");
   });
 });

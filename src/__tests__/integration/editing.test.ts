@@ -451,6 +451,19 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await streams(String(ranged.outputPath))).video).toBeCloseTo(2, 0);
   });
 
+  it("preview frames with a non-.mp4 output keeps the preview video beside its sheet (#454)", async () => {
+    const look = p("look454.mov");
+    const steps = [{ op: "speed", factor: 2 }];
+    const r = await call("pipeline", { input: src, preview: "frames", steps, output: look });
+    expect(r.outputPath).toBe(look);
+    expect(r.sheetPath).toBe(p("look454.sheet.png"));
+    expect((await streams(look)).video).toBeGreaterThan(1);
+    expect(existsSync(p("look454.sheet.png"))).toBe(true);
+    // The sheet is an output too: an existing one is only replaced with overwrite.
+    await expect(call("pipeline", { input: src, preview: "frames", steps, output: p("look454.mkv") })).rejects.toThrow(/already exists: .*look454\.sheet\.png/);
+    await call("pipeline", { input: src, preview: "frames", steps, output: p("look454.mkv"), overwrite: true });
+  });
+
   it("thumbnail picks a detailed frame over black ones and draws the title (#429)", async () => {
     const mixed = p("blackends.mp4");
     await runFfmpeg([

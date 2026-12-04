@@ -16,7 +16,7 @@ import { sourceStamp, writeEditSpec } from "./editSpec.js";
 import { packageVersion } from "./packageRoot.js";
 import { type PipelineArgs, addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, writeSidecars, type PipelineRequest } from "./pipelineRun.js";
 import { firstPassArgs } from "./export.js";
-import { evenTimes, renderContactSheet } from "./sheet.js";
+import { evenTimes, previewSheetPath, renderContactSheet } from "./sheet.js";
 
 /** The pipeline as a function (#417): the timeline tool renders clips with
  * their own steps through it. Throws on failure. */
@@ -121,7 +121,7 @@ async function previewResult(
   let times = [...new Set(inRange.map((m) => Math.round((m.t - shift) * 4) / 4))].filter((t) => t >= 0 && t < length);
   if (times.length > MAX_PREVIEW_FRAMES) times = times.filter((_, i) => i % Math.ceil(times.length / MAX_PREVIEW_FRAMES) === 0);
   if (times.length === 0) times = evenTimes(length, 6);
-  const sheet = req.output.replace(/\.mp4$/i, ".sheet.png");
+  const sheet = previewSheetPath(req.output);
   await renderContactSheet(req.output, times, sheet, { tileWidth: 320 }, signal);
   const { images } = await encodeInlineImages([sheet], DEFAULT_MAX_IMAGE_WIDTH, 1);
   return [{ ...base, sheetPath: sheet, frameTimes: times.map((t) => Math.round((t + shift) * 1000) / 1000) }, images];

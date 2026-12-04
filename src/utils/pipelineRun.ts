@@ -35,6 +35,7 @@ import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./
 import { samePath } from "./recordingIndex.js";
 import { assertArgPaths } from "./argPaths.js";
 import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
+import { previewSheetPath } from "./sheet.js";
 import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
@@ -170,6 +171,12 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   const transcribes = !gif && steps.some((s) => s.op === "burn_subtitles" && s.transcribe);
   if (transcribes && !args.overwrite && existsSync(srtPath)) {
     throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
+  }
+  // So does the contact sheet of a preview with frames, beside a path the
+  // caller chose (#454).
+  const sheetPath = previewSheetPath(output);
+  if (args.preview === "frames" && args.output && !args.overwrite && existsSync(sheetPath)) {
+    throw new ScreencastError(`Output already exists: ${sheetPath}. Pass overwrite: true to replace it.`);
   }
   const recipe = args.recipe ?? spec?.recipe;
   return {

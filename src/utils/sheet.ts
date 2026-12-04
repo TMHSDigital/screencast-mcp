@@ -10,7 +10,7 @@ import { ScreencastError } from "./errors.js";
 import { escapeFilterPath, bundledFontPath } from "./fonts.js";
 import { stillOutput, sequencePattern } from "./paths.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { mapPool } from "./pool.js";
 import { runFfmpeg } from "./ffmpeg.js";
@@ -123,4 +123,12 @@ export async function renderContactSheet(
     rmSync(work, { recursive: true, force: true });
   }
   return grid;
+}
+
+/** Where a preview's contact sheet goes: beside the preview, named after it
+ * with its extension, whatever it is, replaced by `.sheet.png`. Never the
+ * preview's own path (#454). Pure. */
+export function previewSheetPath(output: string): string {
+  const ext = extname(output);
+  return `${ext ? output.slice(0, -ext.length) : output}.sheet.png`;
 }

@@ -16,6 +16,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A replay recording started with `events: true` and saved with `stop_recording { save: true }` now has its event log on the session, so `read_events`, `step_guide`, `bug_report` and `index_recording` find it by `sessionId`. Before, `read_events { sessionId }` failed with "was recorded without an event log" although the log was written beside the saved file (#451).
 - The perf track stops reporting a process once it is gone. When the recorded window's process exited or crashed mid-recording, every later row of `.perf.jsonl` repeated its last CPU and memory, so the summary could show the CPU pinned until the end of the recording. A process reading is now dropped when the reader ends or the reading is more than about two intervals old (#452).
 - `convert` to mp4 (with `format: "mp4"` or `encode`) works on a source with an odd width or height, which GIFs often have, `export_gif`'s own included: the size is rounded down to even. Before, it failed with ffmpeg's "not divisible by 2" (#455).
+- `pipeline { preview: "frames" }` with an `output` that is not `.mp4` (`.mkv`, `.mov`) no longer writes its contact sheet over the preview video: the sheet is `<name>.sheet.png` whatever the output's extension. An existing sheet beside a path the caller chose is only replaced with `overwrite: true` (#454).
 
 ## [0.60.0] - 2026-12-03
 
