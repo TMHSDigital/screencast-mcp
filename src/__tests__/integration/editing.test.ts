@@ -470,6 +470,19 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(dims.stdout.trim()).toBe("1280,720");
   });
 
+  it("convert turns an odd-sized GIF into mp4, by format and by encode (#455)", async () => {
+    const gif = p("odd455.gif");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=322x182:r=10:d=1", "-vf", "crop=321:181:0:0:exact=1", gif]);
+    const size = async (file: string) => (await runCapture(FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file])).stdout.trim();
+    expect(await size(gif)).toBe("321,181");
+    const byFormat = p("odd455-format.mp4");
+    await call("convert", { input: gif, format: "mp4", output: byFormat });
+    expect(await size(byFormat)).toBe("320,180");
+    const byEncode = p("odd455-encode.mp4");
+    await call("convert", { input: gif, encode: { codec: "h264", crf: 30 }, output: byEncode });
+    expect(await size(byEncode)).toBe("320,180");
+  });
+
   it("thumbnail's over-2-MB JPEG fallback keeps the result and does not replace an existing file (#448)", async () => {
     const src = p("thumb448.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", src]);

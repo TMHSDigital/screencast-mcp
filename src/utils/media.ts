@@ -448,6 +448,9 @@ export function buildConvertArgs(
     case "mp4":
       return [
         "-y", "-i", input,
+        // libx264 4:2:0 refuses an odd width or height, and GIFs often have
+        // one (export_gif keeps the aspect with -1) (#455).
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         // Audio takes the mp4 muxer default (AAC).
         ...encodeTail({ quality: "standard", audio: "omit", faststart: true }),
         output,

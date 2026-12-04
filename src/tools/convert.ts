@@ -53,6 +53,8 @@ export function register(server: McpServer): void {
           const ex = exportArgs(spec, pick.encoder, "standard", info.durationSec, info.audioCodec !== null, join(work, "pass"));
           const ffArgs = [
             "-y", "-i", args.input, "-map", "0:v:0", ...(info.audioCodec !== null ? ["-map", "0:a:0"] : []),
+            // 4:2:0 encoders refuse an odd width or height (#455).
+            ...((info.width ?? 0) % 2 || (info.height ?? 0) % 2 ? ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"] : []),
             ...ex.video, ...(ex.twoPass ? ["-pass", "2"] : []), ...ex.audio, ...(ex.faststart ? ["-movflags", "+faststart"] : []),
             output,
           ];

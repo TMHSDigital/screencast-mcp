@@ -226,6 +226,7 @@ describe("buildConvertArgs", () => {
   it("uses h264 + faststart for mp4", () => {
     const s = buildConvertArgs("in.webm", "o.mp4", "mp4").join(" ");
     expect(s).toContain("libx264");
+    expect(s).toContain("-vf scale=trunc(iw/2)*2:trunc(ih/2)*2"); // #455
     expect(s).toContain("+faststart");
   });
 });
