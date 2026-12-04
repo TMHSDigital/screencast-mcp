@@ -47,7 +47,7 @@ import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { layerSteps, type LayerMedia } from "./layers.js";
 import { buildTextAss } from "./textScene.js";
 import { exportArgs, type ExportSpec, type ResolvedExport } from "./export.js";
-import { enhanceParts, transformParts } from "./transform.js";
+import { enhanceParts, transformParts, trfOption, type StabilizeMethod } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -134,6 +134,19 @@ export interface PipelineOptions {
   layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
   words?: Record<number, { cues: Cue[]; assPath: string }>;
+  /** Where each vidstab stabilize step's motion file goes (#432); without
+   * one the plan names a placeholder, which placeTrf fills in. */
+  trf?: Record<number, string>;
+}
+
+/** A stabilize step (#432): which stabilizer it uses and, for vidstab, the
+ * detect pass to run before the main command. `trf` is the motion file as
+ * both commands name it (a placeholder until placeTrf). */
+export interface StabilizePass {
+  step: number;
+  method: StabilizeMethod;
+  trf?: string;
+  args?: string[];
 }
 
 export interface PipelinePlan {
@@ -163,6 +176,24 @@ export interface PipelinePlan {
   export?: ResolvedExport;
   /** Where edits begin or change, on the result's clock (#430). */
   marks: Array<{ t: number; label: string }>;
+  /** Stabilize steps in order (#432); run each one's `args` before `args`. */
+  stabilize: StabilizePass[];
+}
+
+const trfPlaceholder = (step: number) => `<stabilize ${step + 1}.trf>`;
+
+/** Put real motion-file paths into a plan whose vidstab steps still name
+ * placeholders (#432): `pathFor(step)` is where that step's .trf goes; it is
+ * escaped for the filter graph here. Pure. */
+export function placeTrf(plan: PipelinePlan, pathFor: (step: number) => string): PipelinePlan {
+  const swaps = plan.stabilize.filter((s) => s.trf === trfPlaceholder(s.step)).map((s) => [s.trf!, trfOption(pathFor(s.step))] as const);
+  if (swaps.length === 0) return plan;
+  const fix = (a: string) => swaps.reduce((t, [from, to]) => t.split(from).join(to), a);
+  return {
+    ...plan,
+    args: plan.args.map(fix),
+    stabilize: plan.stabilize.map((s) => ({ ...s, ...(s.trf && { trf: fix(s.trf) }), ...(s.args && { args: s.args.map(fix) }) })),
+  };
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -240,6 +271,7 @@ export function planPipeline(
   const timeOps: TimeOp[] = [];
   const pending: PipelinePending[] = [];
   const files: PipelinePlan["files"] = [];
+  const stabilize: StabilizePass[] = [];
   // An audio step that mixed in other files (#426): a later probe cannot
   // rebuild that audio, which needs those inputs.
   let mixedInAt = 0;
@@ -623,7 +655,20 @@ export function planPipeline(
       }
       case "enhance": {
         const { op: _op, ...eo } = s;
-        const e = enhanceParts(eo);
+        const given = opts.trf?.[i];
+        const trf = given ? trfOption(given) : trfPlaceholder(i);
+        const e = enhanceParts(eo, { trf, fps });
+        if (e.detect) {
+          // The detect pass decodes the same input through the same graph so
+          // far, so it measures the frames the transform will get (#432).
+          const detectGraph = [...graph, `${cur}${e.detect}[${tag}d]`].join(";");
+          stabilize.push({
+            step: i,
+            method: "vidstab",
+            trf,
+            args: ["-y", ...inputArgs, "-i", input, ...extraInputs, "-filter_complex", detectGraph, "-map", `[${tag}d]`, "-an", "-f", "null", "-"],
+          });
+        } else if (e.stabilize) stabilize.push({ step: i, method: e.stabilize });
         chain(e.video);
         summary.push(e.summary);
         break;
@@ -812,5 +857,5 @@ export function planPipeline(
     .sort((a, b) => a.t - b.t);
   if (chaptersInput !== -1) args.push("-map_chapters", String(chaptersInput));
   args.push(output);
-  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, ...(exported && { export: exported }) };
+  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, stabilize, ...(exported && { export: exported }) };
 }

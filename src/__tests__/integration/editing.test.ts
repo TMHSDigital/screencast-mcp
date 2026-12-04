@@ -3,12 +3,12 @@
  * video and audio the same length, and does what it says to the pixels.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
+import { binaryWorks, hasFilter, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
 import { hasEncoder } from "../../utils/export.js";
 import { readMarkers, writeMarkers } from "../../utils/chapters.js";
 
@@ -183,6 +183,47 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const clean = p("enhanced.mp4");
     await call("pipeline", { input: src, output: clean, steps: [{ op: "enhance", sharpen: 0.5, denoise: "medium", stabilize: true, deinterlace: true }] });
     expect((await streams(clean)).video).toBeCloseTo(6, 0);
+  });
+
+  it.skipIf(!AVAILABLE || !hasFilter("vidstabdetect") || !hasFilter("vidstabtransform"))("stabilizes in two passes with vidstab and removes its motion file (#432)", async () => {
+    // One textured frame held for 3 s, seen through a window that jitters.
+    const shaky = p("shaky.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "testsrc2=s=400x300:r=30:d=3",
+      "-vf", "trim=end_frame=1,loop=loop=89:size=1,setpts=N/30/TB,crop=320:240:'40+12*sin(n*1.3)':'30+10*cos(n*1.7)'",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", shaky,
+    ]);
+    const trfs = () =>
+      readdirSync(tmpdir())
+        .filter((d) => d.startsWith("screencast-pipeline-"))
+        .flatMap((d) => {
+          try {
+            return readdirSync(join(tmpdir(), d)).filter((f) => f.endsWith(".trf"));
+          } catch {
+            return [];
+          }
+        });
+    const out = p("steady.mp4");
+    const r = await call("pipeline", { input: shaky, output: out, steps: [{ op: "enhance", stabilize: true }] });
+    expect(r.stabilize).toBe("vidstab");
+    expect(r.processes).toBe(2);
+    expect(r.steps).toEqual(["enhance stabilize (vidstab, two-pass)"]);
+    expect((await streams(out)).video).toBeCloseTo(3, 0);
+    expect(trfs()).toEqual([]);
+    // How much the picture moves from one frame to the next, mid-clip.
+    const jitter = async (f: string) => {
+      let sum = 0;
+      for (const t of [1, 1.2, 1.4, 1.6, 1.8]) sum += meanDiff(await frame(f, t), await frame(f, t + 1 / 30));
+      return sum / 5;
+    };
+    expect(await jitter(out)).toBeLessThan((await jitter(shaky)) * 0.6);
+
+    const old = p("deshaken.mp4");
+    const d = await call("pipeline", { input: shaky, output: old, steps: [{ op: "enhance", stabilize: true, method: "deshake" }] });
+    expect(d.stabilize).toBe("deshake");
+    expect(d.processes).toBe(1);
+    const dry = await call("pipeline", { input: shaky, dryRun: true, steps: [{ op: "enhance", stabilize: true, method: "vidstab" }] });
+    expect((dry.ffmpegArgs as string[]).join(" ")).toContain("vidstabtransform=input=<stabilize 1.trf>");
   });
 
   it("eases a fast-forward, slows down with blended frames, and converts fps (#421)", async () => {

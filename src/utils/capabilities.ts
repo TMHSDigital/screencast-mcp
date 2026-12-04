@@ -161,8 +161,9 @@ export function envSettings(env: NodeJS.ProcessEnv = process.env): Record<string
   );
 }
 
-/** Optional ffmpeg filters, and the tools that need them. */
-export const KEY_FILTERS: Array<{ filter: string; tools: string; why: string }> = [
+/** Optional ffmpeg filters, and the tools that need them. One with a
+ * `fallback` is listed but never a problem: the tool works without it. */
+export const KEY_FILTERS: Array<{ filter: string; tools: string; why: string; fallback?: string }> = [
   { filter: "whisper", tools: "transcribe", why: `FFmpeg ${FFMPEG_FEATURE_MAJOR}+ built with whisper.cpp` },
   { filter: "gfxcapture", tools: 'backend: "wgc" (screenshot, start_recording, find_text)', why: `FFmpeg ${FFMPEG_FEATURE_MAJOR}+ on Windows` },
   { filter: "subtitles", tools: "burn_subtitles", why: "libass" },
@@ -170,4 +171,12 @@ export const KEY_FILTERS: Array<{ filter: string; tools: string; why: string }> 
   { filter: "afftdn", tools: "denoise", why: "a standard build" },
   { filter: "loudnorm", tools: "normalize_audio", why: "a standard build" },
   { filter: "xfade", tools: "xfade_transition, assemble_highlights", why: "FFmpeg 4.3+" },
+  // Two-pass stabilizing (#432); both come from libvidstab.
+  { filter: "vidstabdetect", tools: "pipeline enhance stabilize (two-pass)", why: "libvidstab", fallback: "deshake" },
+  { filter: "vidstabtransform", tools: "pipeline enhance stabilize (two-pass)", why: "libvidstab", fallback: "deshake" },
 ];
+
+/** Which stabilizer `enhance { stabilize: true }` uses by default (#432). Pure. */
+export function stabilizerFor(filters: Record<string, boolean>): "vidstab" | "deshake" {
+  return filters.vidstabdetect && filters.vidstabtransform ? "vidstab" : "deshake";
+}
