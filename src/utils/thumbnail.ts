@@ -4,6 +4,7 @@
  * subtitle in one of three looks, drawn by libass. Builders and the frame
  * score are pure.
  */
+import { extname } from "node:path";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { assText } from "./textScene.js";
@@ -124,4 +125,13 @@ export function buildThumbnailArgs(
   if (assFile) f.push(`subtitles=filename=${escapeFilterPath(assFile)}:fontsdir=${escapeFilterPath(fontsDir)}`);
   const jpg = /\.jpe?g$/i.test(output);
   return ["-y", "-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", f.join(","), ...(jpg ? ["-q:v", "3"] : []), output];
+}
+
+/** Where the JPEG fallback of an over-size thumbnail goes: `output` with its
+ * extension, whatever it is, replaced by .jpg. Null when `output` is a JPEG
+ * already, so there is nothing to fall back to. Pure. */
+export function jpegFallbackPath(output: string): string | null {
+  if (/\.jpe?g$/i.test(output)) return null;
+  const ext = extname(output);
+  return `${ext ? output.slice(0, -ext.length) : output}.jpg`;
 }

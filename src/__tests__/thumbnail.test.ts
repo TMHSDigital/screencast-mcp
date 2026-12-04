@@ -1,6 +1,6 @@
 /** #429: thumbnails. */
 import { describe, it, expect } from "vitest";
-import { buildThumbnailArgs, frameScore, thumbnailAss, thumbnailCandidates, SCORE_H, SCORE_W } from "../utils/thumbnail.js";
+import { buildThumbnailArgs, frameScore, jpegFallbackPath, thumbnailAss, thumbnailCandidates, SCORE_H, SCORE_W } from "../utils/thumbnail.js";
 
 const n = SCORE_W * SCORE_H;
 const flat = (v: number) => new Uint8Array(n).fill(v);
@@ -38,5 +38,16 @@ describe("thumbnail builders", () => {
     expect(vf).toContain("subtitles=filename=t.ass:fontsdir=fonts");
     expect(buildThumbnailArgs("in.mp4", 3, "t.jpg", { size: "square" }, { width: 1920, height: 1080 }, null, "f")).toContain("-q:v");
     expect(() => buildThumbnailArgs("in.mp4", 3, "t.png", { focus: { x: 1800, y: 0, width: 400, height: 100 } }, { width: 1920, height: 1080 }, null, "f")).toThrow(/outside/);
+  });
+});
+
+describe("jpegFallbackPath (#448)", () => {
+  it("replaces any extension, and has no fallback for a JPEG", () => {
+    expect(jpegFallbackPath("C:/out/thumb.png")).toBe("C:/out/thumb.jpg");
+    expect(jpegFallbackPath("thumb.BMP")).toBe("thumb.jpg");
+    expect(jpegFallbackPath("a.b/thumb.webp")).toBe("a.b/thumb.jpg");
+    expect(jpegFallbackPath("a.b/thumb")).toBe("a.b/thumb.jpg");
+    expect(jpegFallbackPath("thumb.jpg")).toBeNull();
+    expect(jpegFallbackPath("thumb.JPEG")).toBeNull();
   });
 });

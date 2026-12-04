@@ -22,7 +22,7 @@ import {
 } from "../utils/sheet.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
-import { buildThumbnailArgs, frameScore, thumbnailAss, thumbnailCandidates, thumbnailSchema, SCORE_H, SCORE_W, THUMB_MAX_BYTES, THUMB_SIZES, type ThumbnailOptions } from "../utils/thumbnail.js";
+import { buildThumbnailArgs, frameScore, jpegFallbackPath, thumbnailAss, thumbnailCandidates, thumbnailSchema, SCORE_H, SCORE_W, THUMB_MAX_BYTES, THUMB_SIZES, type ThumbnailOptions } from "../utils/thumbnail.js";
 import { bundledFontPath } from "../utils/fonts.js";
 import { runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { dirname, join } from "node:path";
@@ -71,10 +71,13 @@ async function makeThumbnail(
       runFfmpeg(buildThumbnailArgs(input, at!, out, o, { width: info.width!, height: info.height! }, assFile, fontsDir), jobTimeoutMs(durationSec), { signal });
     await render(output);
     // A detailed PNG can pass YouTube's 2 MB; a JPEG of it will not.
-    if (statSync(output).size > THUMB_MAX_BYTES && !/\.jpe?g$/i.test(output)) {
-      const jpg = output.replace(/\.png$/i, ".jpg");
-      await render(jpg);
+    const fallback = jpegFallbackPath(output);
+    if (fallback && statSync(output).size > THUMB_MAX_BYTES) {
       rmSync(output, { force: true });
+      // A name the caller chose gets the same existing-file check as the
+      // output itself; a generated one is unique.
+      const jpg = args.output ? resolveOutput(fallback, subdir("frames"), "", args.overwrite) : fallback;
+      await render(jpg);
       output = jpg;
     }
   } finally {

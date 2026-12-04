@@ -3,7 +3,7 @@
  * video and audio the same length, and does what it says to the pixels.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -468,6 +468,28 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(content.some((c) => c.type === "image")).toBe(true);
     const dims = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", r.outputPath]);
     expect(dims.stdout.trim()).toBe("1280,720");
+  });
+
+  it("thumbnail's over-2-MB JPEG fallback keeps the result and does not replace an existing file (#448)", async () => {
+    const src = p("thumb448.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", src]);
+    const thumb = async (output: string) => {
+      const res = await client.callTool({ name: "contact_sheet", arguments: { input: src, thumbnail: { at: 0.5 }, output } });
+      return { isError: !!res.isError, text: (res.content as Array<{ type: string; text?: string }>).find((c) => c.type === "text")!.text! };
+    };
+    // A 1280x720 BMP is about 2.7 MB: the fallback writes thumb448.jpg and that file is there.
+    const made = await thumb(p("thumb448.bmp"));
+    expect(made.isError).toBe(false);
+    const { outputPath } = JSON.parse(made.text) as { outputPath: string };
+    expect(outputPath).toBe(p("thumb448.jpg"));
+    expect(existsSync(outputPath)).toBe(true);
+    expect(existsSync(p("thumb448.bmp"))).toBe(false);
+    // A .jpg already beside the requested name is not replaced without overwrite.
+    writeFileSync(p("keep448.jpg"), "mine");
+    const refused = await thumb(p("keep448.bmp"));
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/already exists/);
+    expect(readFileSync(p("keep448.jpg"), "utf8")).toBe("mine");
   });
 
   it("tracked redaction follows a moving secret, in the tool and the pipeline (#427)", async () => {
