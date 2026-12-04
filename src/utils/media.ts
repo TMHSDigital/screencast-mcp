@@ -8,7 +8,7 @@ import { maxGrow, pathExpr, type PathPoint } from "./track.js";
 import { extname } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
-import { encodeTail, aacArgs } from "./encode.js";
+import { encodeTail, aacArgs, DROP_CHAPTERS } from "./encode.js";
 import { validateColor, validateEvenDimension } from "./validate.js";
 import { isStillImage, stillOutput } from "./paths.js";
 import { z } from "zod";
@@ -604,7 +604,7 @@ export function buildSpeedArgs(
   }
   const args = ["-y", "-i", input, "-filter:v", `setpts=PTS/${factor}${interpolate ? `,${interpolate.filter}` : ""}`];
   if (hasAudio) args.push("-filter:a", atempoChain(factor));
-  args.push(...encodeTail({ quality, audio: hasAudio ? "aac" : "none", bitrate: null }), output);
+  args.push(...encodeTail({ quality, audio: hasAudio ? "aac" : "none", bitrate: null }), ...DROP_CHAPTERS, output);
   return args;
 }
 

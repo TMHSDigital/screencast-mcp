@@ -29,7 +29,7 @@ import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
 import { keyframesToViews, planClickZoom, zoomFilter, DEFAULT_TRANSITION_SEC, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
-import { encodeTail } from "./encode.js";
+import { encodeTail, DROP_CHAPTERS } from "./encode.js";
 import type { AnimExportOptions } from "./animExport.js";
 import type { TimeOp } from "./chapters.js";
 import { backdropSteps } from "./backdrop.js";
@@ -863,6 +863,9 @@ export function planPipeline(
     })
     .sort((a, b) => a.t - b.t);
   if (chaptersInput !== -1) args.push("-map_chapters", String(chaptersInput));
+  // No re-timed chapters to mux and the clock changed: the source's own
+  // chapters would be copied at their old times (#453).
+  else if (timeOps.length > 0) args.push(...DROP_CHAPTERS);
   args.push(output);
   return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, stabilize, ...(exported && { export: exported }) };
 }

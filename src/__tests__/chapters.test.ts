@@ -197,7 +197,10 @@ describe("pipeline chapters (#174)", () => {
       { op: "speed", factor: 2 },
     ], SRC);
     expect(plan.timeOps).toEqual([{ op: "trim", start: 10, end: 50 }, { op: "speed", factor: 2 }]);
-    expect(plan.args).not.toContain("-map_chapters");
+    // No re-timed chapters to mux: the source's own are dropped, not copied at their old times (#453).
+    expect(plan.args.slice(-3)).toEqual(["-map_chapters", "-1", "out.mp4"]);
+    // A plan that leaves the clock alone keeps them.
+    expect(planPipeline("in.mp4", "out.mp4", [{ op: "scale", width: 160 }], SRC).args).not.toContain("-map_chapters");
   });
 
   it("adds the FFMETADATA file as the last input and maps chapters from it", () => {

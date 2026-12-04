@@ -161,6 +161,19 @@ describe.skipIf(!AVAILABLE)("markers and chapters against real ffmpeg (#174)", {
     expect(again.youtube).toBe(text.youtube);
   });
 
+  it("an edit that changes the clock does not copy the source's chapters at their old times (#453)", async () => {
+    const made = await call("chapters", { input: av, chapters: [{ start: 0, title: "Intro" }, { start: 20, title: "Late" }], output: "ch453.mp4" });
+    const withChapters = made.outputPath as string;
+    expect(await probeChapters(withChapters)).toHaveLength(2);
+    const faster = await call("pipeline", { input: withChapters, steps: [{ op: "speed", factor: 2 }], quality: "draft" });
+    expect(await probeChapters(faster.outputPath as string)).toEqual([]);
+    const spedUp = await call("speed", { input: withChapters, factor: 2 });
+    expect(await probeChapters(spedUp.outputPath as string)).toEqual([]);
+    // The clock is untouched: the chapters are still right, and stay.
+    const smaller = await call("pipeline", { input: withChapters, steps: [{ op: "scale", width: 160 }], quality: "draft" });
+    expect((await probeChapters(smaller.outputPath as string)).map((c) => c.title)).toEqual(["Intro", "Late"]);
+  });
+
   it("the chapters tool finds chapters at scene changes", async () => {
     const res = await call("chapters", { input: scenes, from: "scenes", textOnly: true });
     expect((res.chapters as Array<{ start: number }>).map((c) => Math.round(c.start))).toEqual([0, 12, 24]);

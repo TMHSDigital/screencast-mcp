@@ -56,3 +56,8 @@ export function encodeTail(opts: {
     ...(opts.faststart ? FASTSTART : []),
   ];
 }
+
+/** For an edit that changes the clock and does not re-time chapters: write
+ * none. ffmpeg would otherwise copy the source's chapters as they are, at
+ * times that no longer match, some past the end of the file (#453). */
+export const DROP_CHAPTERS: readonly string[] = ["-map_chapters", "-1"];

@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
-import { encodeTail } from "./encode.js";
+import { encodeTail, DROP_CHAPTERS } from "./encode.js";
 import { sumExpr } from "./expr.js";
 import { spanSaved } from "./timeline.js";
 import { joinFadesFilter } from "./mix.js";
@@ -286,6 +286,7 @@ export function buildSpeedRangesArgs(
     "-vf", f.video,
     ...(opts.withAudio ? ["-af", f.audio] : ["-an"]),
     ...encodeTail({ quality: opts.quality ?? "standard", audio: opts.withAudio ? "aac" : "omit" }),
+    ...DROP_CHAPTERS,
     output,
   ];
 }
@@ -305,6 +306,7 @@ export function buildCutIdleArgs(
     "-vf", f.video,
     ...(withAudio ? ["-af", f.audio] : ["-an"]),
     ...encodeTail({ quality, audio: withAudio ? "aac" : "omit" }),
+    ...DROP_CHAPTERS,
     output,
   ];
 }
