@@ -49,6 +49,9 @@ export interface SegmentState {
   parts: SegmentPart[];
   /** The segment being recorded now; absent while paused. */
   current?: Omit<SegmentPart, "durationSec">;
+  /** Set once joinSegments has run; parts stay populated after, so this is
+   * what tells a finished join from one still in progress (#505). */
+  joined?: boolean;
 }
 
 /** What resume_recording needs to start the next segment: the capture as

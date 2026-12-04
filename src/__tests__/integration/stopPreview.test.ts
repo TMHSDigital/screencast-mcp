@@ -78,6 +78,21 @@ describe.skipIf(!AVAILABLE)("stop_recording preview (#414)", { timeout: 120_000 
     }
   });
 
+  it("still previews a stopped session whose join already finished (#505)", async () => {
+    const { getStore } = await import("../../context.js");
+    const id = await seed(video);
+    // joinSegments never empties segments.parts (lifecycle.ts), so a session
+    // that was paused or had a webcam keeps its parts after the join finishes,
+    // same shape as the patch joinSegments itself would have written.
+    getStore().tryUpdate(id, { segments: { parts: [{ path: video, startMs: 0, durationSec: 4 }], joined: true } });
+    const r = await stop({ sessionId: id, preview: "poster" });
+    expect(r.isError).toBe(false);
+    const preview = r.data.preview as { kind: string; path?: string; error?: string };
+    expect(preview.error).toBeUndefined();
+    expect(preview.path).toBeTruthy();
+    expect(r.images).toHaveLength(1);
+  });
+
   it("adds nothing by default, and reports a preview it cannot make", async () => {
     const plain = await stop({ sessionId: await seed(video) });
     expect(plain.data.preview).toBeUndefined();
