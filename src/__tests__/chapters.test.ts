@@ -47,7 +47,7 @@ describe("markers (#174)", () => {
   });
 
   it("names the sidecar after the video and round-trips it", () => {
-    expect(markersPath("C:\\rec\\demo.mp4")).toBe("C:\\rec\\demo.markers.json");
+    expect(markersPath("C:\\rec\\demo.mp4")).toBe("C:\\rec\\demo.mp4.markers.json");
     const dir = mkdtempSync(join(tmpdir(), "sc-markers-"));
     try {
       const video = join(dir, "v.mp4");

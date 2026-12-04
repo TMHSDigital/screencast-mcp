@@ -54,6 +54,8 @@ describe("writeRetimedSidecars (#352)", () => {
     writeFileSync(join(dir, "rec.perf.jsonl"), JSON.stringify({ t: 0.5, cpu: 1 }) + "\n");
     const res = writeRetimedSidecars(input, output, { timeOps: [{ op: "trim", start: 1, end: 9 }], geometry: ID, width: 640, height: 360, durationSec: 8 });
     expect(res.note).toBeUndefined();
+    // Read from the input's earlier stem-keyed names, written under the output's full name (#394).
+    expect(res).toMatchObject({ eventsPath: join(dir, "out.mp4.events.jsonl"), logsPath: join(dir, "out.mp4.logs.jsonl"), perfPath: join(dir, "out.mp4.perf.jsonl") });
     expect(parseEventsJsonl(readFileSync(res.eventsPath!, "utf8"))[0]).toMatchObject({ t: 2, keys: "Ctrl+S" });
     expect(readFileSync(res.logsPath!, "utf8")).toContain('"t":3');
     expect(readFileSync(res.perfPath!, "utf8")).toBe(""); // trimmed away
@@ -64,6 +66,7 @@ describe("writeRetimedSidecars (#352)", () => {
     expect(res.eventsPath).toBeUndefined();
     expect(res.note).toMatch(/zoom, reframe or backdrop/);
     expect(existsSync(join(dir, "zoomed.events.jsonl"))).toBe(false);
+    expect(existsSync(join(dir, "zoomed.mp4.events.jsonl"))).toBe(false);
   });
 
   it("writes nothing when the input has no sidecars", () => {

@@ -60,7 +60,7 @@ describe("add_marker (#174)", () => {
     store.update("rec-live", { status: "stopped", stoppedAt: new Date().toISOString(), durationSec: 20 });
     const got = await call("get_session", { sessionId: "rec-live" });
     expect((got.json!.markers as Array<{ label: string }>).map((m) => m.label)).toEqual(["earlier", "bug appears"]);
-    const sidecar = JSON.parse(readFileSync(join(home, "rec.markers.json"), "utf8"));
+    const sidecar = JSON.parse(readFileSync(join(home, "rec.mp4.markers.json"), "utf8"));
     expect(sidecar.sessionId).toBe("rec-live");
     expect(sidecar.markers).toHaveLength(2);
 
@@ -79,7 +79,7 @@ describe("add_marker (#174)", () => {
     expect((await call("add_marker", { input: video, label: "x" })).text).toMatch(/Pass at/);
     const res = await call("add_marker", { input: video, label: "step 2", at: 3.5 });
     expect(res.isError, res.text).toBe(false);
-    expect(existsSync(join(home, "plain.markers.json"))).toBe(true);
+    expect(existsSync(join(home, "plain.mp4.markers.json"))).toBe(true);
     expect((await call("add_marker", { label: "x" })).text).toMatch(/sessionId or input/);
     expect((await call("add_marker", { sessionId: "nope", label: "x" })).text).toMatch(/No session/);
   });

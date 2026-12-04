@@ -88,7 +88,8 @@ export function register(server: McpServer): void {
         writeFileSync(srtPath, formatSrt(narrationCues(placed, info.durationSec)));
         // Timing is unchanged, so the input's markers still hold.
         const inputMarkers = readMarkers(args.video);
-        if (inputMarkers.length > 0) writeMarkers(output, inputMarkers);
+        // Under the output's own name, never a same-stem file's earlier sidecar (#394).
+        if (inputMarkers.length > 0) writeMarkers(output, inputMarkers, undefined, sidecarPath(output, "markers.json"));
 
         return okResponse({
           outputPath: output,

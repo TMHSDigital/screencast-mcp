@@ -1,11 +1,17 @@
 /**
- * Stem-keyed sidecar names (#394): `demo.mp4` -> `demo.events.jsonl`,
- * `demo.markers.json`, `demo.perf.jsonl`, `demo.logs.jsonl`, `demo.srt`.
- * One place builds them, and says when two files would share them. Pure.
+ * Sidecar names (#394). A recording's event log, markers, perf track and app
+ * log are keyed on its full file name, as the index is (#255): `demo.mp4` ->
+ * `demo.mp4.events.jsonl`, `demo.mp4.markers.json`, `demo.mp4.perf.jsonl`,
+ * `demo.mp4.logs.jsonl`, so `demo.mp4` and `demo.mkv` in one folder have their
+ * own. Before, they were keyed on the name without its extension
+ * (`demo.events.jsonl`); those are still read when the full-name file is not
+ * there. The transcript (`demo.srt`, the name players look for), the edit and
+ * timeline specs and the pre-#255 index stay keyed on the stem.
  */
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-/** A sidecar name ending, appended to the video's path without its extension. */
+/** A sidecar name ending. */
 export type SidecarKind =
   | "events.jsonl"
   | "events.raw"
@@ -17,14 +23,34 @@ export type SidecarKind =
   | "edit.json"
   | "srt";
 
+/** The kinds appended to the video's full file name. */
+const FULL_NAME_KINDS: ReadonlySet<SidecarKind> = new Set(["events.jsonl", "events.raw", "markers.json", "perf.jsonl", "logs.jsonl"]);
+
 /** `path` without its extension (the last `.xxx` of the file name). */
 export function stripExt(path: string): string {
   return path.replace(/\.[^./\\]+$/, "");
 }
 
-/** The `kind` sidecar of `video`: `<video without extension>.<kind>`. */
-export function sidecarPath(video: string, kind: SidecarKind): string {
+/** The name the `kind` sidecar had when every kind was keyed on the stem:
+ * `<video without extension>.<kind>`. Pure. */
+export function legacySidecarPath(video: string, kind: SidecarKind): string {
   return `${stripExt(video)}.${kind}`;
+}
+
+/** Where the `kind` sidecar of `video` is written: `<video>.<kind>` for the
+ * full-name kinds, `<video without extension>.<kind>` for the rest. Pure. */
+export function sidecarPath(video: string, kind: SidecarKind): string {
+  return FULL_NAME_KINDS.has(kind) ? `${video}.${kind}` : legacySidecarPath(video, kind);
+}
+
+/** The `kind` sidecar of `video` to read, or to keep writing: its own name,
+ * unless only the stem-keyed one from before exists (a recording made by an
+ * earlier version, or a log a caller wrote under the old name). */
+export function existingSidecarPath(video: string, kind: SidecarKind, exists: (path: string) => boolean = existsSync): string {
+  const own = sidecarPath(video, kind);
+  if (exists(own)) return own;
+  const legacy = legacySidecarPath(video, kind);
+  return legacy !== own && exists(legacy) ? legacy : own;
 }
 
 /** True when `a` and `b` (e.g. demo.mp4 and demo.mkv in one folder) map to

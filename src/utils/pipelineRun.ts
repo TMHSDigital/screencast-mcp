@@ -20,16 +20,16 @@ import type { CalloutAssets } from "./callout.js";
 import { scaledSize, type MediaInfo, type RedactRegion } from "./media.js";
 import { trackRegions } from "./track.js";
 import type { Quality } from "./targets.js";
-import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker } from "./chapters.js";
+import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker, type TimeOp } from "./chapters.js";
 import { cursorSpritePath, loadCursor } from "./cursor.js";
 import { type ClickPoint, readClicks } from "./zoom.js";
-import { DEFAULT_MIN_IDLE_SEC } from "./idle.js";
+import { DEFAULT_MIN_IDLE_SEC, mergeIntervals } from "./idle.js";
 import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor } from "./audio.js";
 import { buildTranscribeArgs, formatSrt, mergePunctuation, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
 import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
-import { retimeAss, retimeCues, type Span } from "./timeline.js";
+import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
 import { applyOverrides, recipeSteps, type Recipe } from "./recipes.js";
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
 import { samePath } from "./recordingIndex.js";
@@ -300,8 +300,46 @@ export function mapBox(
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
+/** The trim and cut steps in `before` as timing ops, from a source of `total`
+ * seconds: what moves a source time onto the clock of the step after them
+ * (#442). The other steps that change the clock are refused before a redact
+ * that reads the source. Pure. */
+export function clockOps(before: readonly PipelineStepInput[], total: number | null): TimeOp[] {
+  const ops: TimeOp[] = [];
+  let dur = total;
+  for (const x of before) {
+    if (x.op === "trim") {
+      const end = Math.min(dur ?? Infinity, x.end ?? (x.duration !== undefined ? x.start + x.duration : Infinity));
+      ops.push({ op: "trim", start: x.start, end });
+      dur = Number.isFinite(end) ? Math.max(0, end - x.start) : null;
+    } else if (x.op === "cut") {
+      const spans = mergeIntervals(x.ranges, dur);
+      ops.push({ op: "cut", spans });
+      if (dur !== null) dur -= spans.reduce((sum, c) => sum + (c.end - c.start), 0);
+    }
+  }
+  return ops;
+}
+
+/** A time on the clock after `ops` (trims and cuts, as clockOps gives them),
+ * back on the source's. A time at a cut's join is the cut's end. Pure. */
+export function unmapTime(t: number, ops: readonly TimeOp[]): number {
+  let v = t;
+  for (const op of [...ops].reverse()) {
+    if (op.op === "trim") v += op.start;
+    else if (op.op === "cut") {
+      for (const c of op.spans) {
+        if (v < c.start) break;
+        v += c.end - c.start;
+      }
+    }
+  }
+  return v;
+}
+
 /** Secrets (#341): OCR the source for on-screen secrets and give each hit a
- * timed region on its redact step's timeline (shifted by an earlier trim, and
+ * timed region on its redact step's timeline (moved through earlier trims
+ * and cuts, a hit only inside a cut dropped (#442), and
  * mapped through earlier crops and scales). Returns the steps ready to plan;
  * a redact left with no regions is dropped. A dry run keeps a secrets step
  * with a placeholder region, so its plan matches the render's. */
@@ -322,7 +360,9 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
         throw new ScreencastError(`step ${i + 1}: put a redact with track before speed, cut_idle, freeze and reverse; it tracks on the source's clock.`);
       }
-      const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
+      // Trims and cuts before this step (#442): its times go back to the
+      // source's to track, and the tracked points come forward again.
+      const ops = clockOps(before, req.info.durationSec);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
       const { g } = frame;
       const toSrc = (r: RedactRegion) => ({
@@ -331,14 +371,21 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
         y: Math.max(0, Math.round((r.y - g.oy) / g.sy)),
         width: Math.max(1, Math.round(r.width / g.sx)),
         height: Math.max(1, Math.round(r.height / g.sy)),
-        start: (r.start ?? 0) + offset,
-        ...(r.end !== undefined && { end: r.end + offset }),
+        start: unmapTime(r.start ?? 0, ops),
+        ...(r.end !== undefined && { end: unmapTime(r.end, ops) }),
       });
       const paths = await trackRegions(req.input, regions.map(toSrc), { width: req.src.width, height: req.src.height, durationSec: req.info.durationSec }, signal);
       regions = regions.map((r, k) => {
         const p = paths[k];
         if (!p) return r;
-        return { ...r, path: p.map((q) => ({ ...q, t: Math.max(0, q.t - offset), x: Math.round(q.x * g.sx + g.ox), y: Math.round(q.y * g.sy + g.oy), ...(q.grow && { grow: Math.round(q.grow * g.sx) }) })) };
+        const pts = p.flatMap((q) => {
+          const t = mapTime(q.t, ops);
+          if (t === null) return [];
+          return [{ ...q, t: Math.round(t * 1000) / 1000, x: Math.round(q.x * g.sx + g.ox), y: Math.round(q.y * g.sy + g.oy), ...(q.grow && { grow: Math.round(q.grow * g.sx) }) }];
+        });
+        // Points inside a cut all land on its join: keep the one from its end.
+        const path = pts.filter((q, n) => n === pts.length - 1 || pts[n + 1]!.t > q.t);
+        return path.length > 0 ? { ...r, path } : r;
       });
       req.warnings.push(`Step ${i + 1}: tracked ${paths.filter(Boolean).length} moving region(s).`);
     }
@@ -347,7 +394,11 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
         throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed, cut_idle, freeze and reverse; it scans the source's clock.`);
       }
-      const offset = before.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
+      // The trims before the first cut pick the window to scan; the cuts (and
+      // any trims after them) then move each hit onto this step's clock (#442).
+      const firstCut = before.findIndex((x) => x.op === "cut");
+      const lead = firstCut < 0 ? before : before.slice(0, firstCut);
+      const offset = lead.reduce((o, x) => (x.op === "trim" ? o + x.start : o), 0);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
       if (dryRun) {
         req.warnings.push(`Step ${i + 1}: the secret scan runs when rendering, not in a dry run.`);
@@ -359,8 +410,9 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
           const total = req.info.durationSec ?? 0;
           // Scan only what the leading trims keep (#391); its times are then
           // already on the trimmed clock.
-          const range = total > 0 ? trimWindow(before, total) : null;
+          const range = total > 0 ? trimWindow(lead, total) : null;
           const shift = range ? 0 : offset;
+          const later = firstCut < 0 ? [] : clockOps(before.slice(firstCut), range?.duration ?? null);
           const scan = await scanVideoFrames(
             req.input,
             {
@@ -374,9 +426,12 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
           const pattern = typeof s.secrets === "string" ? s.secrets : DEFAULT_SECRET_PATTERN;
           for (const r of scanMatches(scan, pattern, true).redactRegions) {
             if (r.end - shift <= 0) continue;
+            // Null: the hit is only on screen in time a cut (or a later trim) removes.
+            const when = mapWindow(Math.max(0, r.start - shift), r.end - shift, later);
+            if (!when) continue;
             const box = mapBox(r, frame);
             if (!box) continue;
-            regions.push({ ...box, start: Math.max(0, r.start - shift), end: r.end - shift });
+            regions.push({ ...box, start: when[0], end: when[1] });
             found++;
           }
         } finally {
@@ -656,11 +711,12 @@ export function writeSidecars(
   markers: Marker[],
 ): { subtitlesPath?: string; markersPath?: string; eventsPath?: string; logsPath?: string; perfPath?: string } {
   const out: ReturnType<typeof writeSidecars> = {};
-  // An output with the input's base name in its folder would write over the
-  // input's own transcript and markers (#394).
+  // The transcript is keyed on the base name (demo.srt): an output with the
+  // input's base name in its folder would write over the input's own (#394).
+  // Markers carry the output's full name, so they are its own file.
   const shared = sharesSidecars(req.input, req.output);
-  if (shared && (transcript || markers.length > 0)) {
-    req.warnings.push("Subtitles and markers were not written beside the output: it has the input's base name in the same folder, so they would replace the input's own. The chapters are in the file.");
+  if (shared && transcript) {
+    req.warnings.push("Subtitles were not written beside the output: it has the input's base name in the same folder, so they would replace the input's own.");
   }
   if (transcript && !shared) {
     try {
@@ -673,9 +729,10 @@ export function writeSidecars(
       /* best effort */
     }
   }
-  if (markers.length > 0 && !shared) {
+  if (markers.length > 0) {
     try {
-      out.markersPath = writeMarkers(req.output, markers.filter((m) => m.t < (plan.durationSec ?? Infinity)));
+      const kept = markers.filter((m) => m.t < (plan.durationSec ?? Infinity));
+      out.markersPath = writeMarkers(req.output, kept, undefined, sidecarPath(req.output, "markers.json"));
     } catch {
       /* best effort: the chapters are in the file */
     }

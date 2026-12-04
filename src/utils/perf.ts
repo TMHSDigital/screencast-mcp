@@ -12,7 +12,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { cpus, freemem, totalmem } from "node:os";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
-import { sidecarPath } from "./sidecars.js";
+import { existingSidecarPath } from "./sidecars.js";
 
 export const PERF_INTERVAL_MS = 1000;
 /** A stretch at or above this CPU share counts as pinned. */
@@ -133,9 +133,10 @@ export function parsePerfJsonl(text: string): PerfSample[] {
   return out;
 }
 
-/** `<recording>.perf.jsonl`. */
+/** `<recording>.perf.jsonl` (rec.mp4.perf.jsonl), or the earlier
+ * `rec.perf.jsonl` when only that exists (#394). */
 export function perfPath(recording: string): string {
-  return sidecarPath(recording, "perf.jsonl");
+  return existingSidecarPath(recording, "perf.jsonl");
 }
 
 /** The PowerShell loop that reads one process every interval; it ends when

@@ -4,12 +4,19 @@
  * work on a trimmed or cut_idle'd result as they do on the raw recording.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { TimeOp } from "./chapters.js";
 import { eventPaths, formatEventsJsonl, parseEventsJsonl, type InputEvent } from "./events.js";
 import { logsPath } from "./logTail.js";
 import { perfPath } from "./perf.js";
 import { mapTime } from "./timeline.js";
-import { sharesSidecars } from "./sidecars.js";
+import { sidecarPath } from "./sidecars.js";
+
+/** Same file, the way Windows compares paths. */
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+  return norm(a) === norm(b);
+}
 
 /** Source pixels -> output pixels (x * sx + ox), as the pipeline tracks it
  * while only crops and scales have changed the frame. */
@@ -77,23 +84,19 @@ export function writeRetimedSidecars(
   plan: { timeOps: readonly TimeOp[]; geometry: Geometry | null; width: number; height: number; durationSec: number | null },
 ): { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } {
   const res: { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } = {};
-  // demo.mp4 -> demo.mkv: the output's sidecar names are the input's own
-  // files, which must not be replaced by retimed copies (#394).
-  if (sharesSidecars(input, output)) {
-    const kept = [eventPaths(input).jsonl, logsPath(input), perfPath(input)].filter((p) => existsSync(p));
-    if (kept.length > 0) {
-      res.note = "The input's event, log and perf sidecars were not carried over: the output has the input's base name in the same folder, so they would replace the input's own. Give the output another name to keep them.";
-    }
-    return res;
-  }
+  // The output's sidecars carry its full file name (demo.mkv.events.jsonl),
+  // so next to a same-stem input (demo.mp4, whose own may still be the
+  // earlier demo.events.jsonl) they are separate files (#394). The input's
+  // are read wherever they are; a file that is the input's own is never
+  // written.
   const evIn = eventPaths(input).jsonl;
   if (existsSync(evIn)) {
+    const path = sidecarPath(output, "events.jsonl");
     if (!plan.geometry) {
       res.note = "The input's event log was not carried over: a zoom, reframe or backdrop moved the content, so logged positions no longer match.";
-    } else {
+    } else if (!samePath(path, evIn)) {
       try {
         const events = retimeEvents(parseEventsJsonl(readFileSync(evIn, "utf8")), plan.timeOps, plan.geometry, plan);
-        const path = eventPaths(output).jsonl;
         writeFileSync(path, formatEventsJsonl(events));
         res.eventsPath = path;
       } catch {
@@ -101,14 +104,15 @@ export function writeRetimedSidecars(
       }
     }
   }
-  for (const [key, pathOf] of [
-    ["logsPath", logsPath],
-    ["perfPath", perfPath],
+  for (const [key, kind, pathOf] of [
+    ["logsPath", "logs.jsonl", logsPath],
+    ["perfPath", "perf.jsonl", perfPath],
   ] as const) {
     const from = pathOf(input);
     if (!existsSync(from)) continue;
+    const path = sidecarPath(output, kind);
+    if (samePath(path, from)) continue;
     try {
-      const path = pathOf(output);
       writeFileSync(path, toJsonl(retimeTimed(readJsonl<{ t: number }>(from), plan.timeOps, plan.durationSec)));
       res[key] = path;
     } catch {

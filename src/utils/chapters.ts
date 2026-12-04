@@ -17,7 +17,7 @@ import { requireFfmpeg, runCapture } from "./ffmpeg.js";
 import type { SceneChange } from "./media.js";
 import type { Cue } from "./captions.js";
 import { cutShift } from "./timeline.js";
-import { sidecarPath } from "./sidecars.js";
+import { existingSidecarPath } from "./sidecars.js";
 
 export interface Marker {
   /** Video seconds. */
@@ -59,9 +59,10 @@ export const YOUTUBE_MIN_CHAPTER_SEC = 10;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** The sidecar holding a video's markers. */
+/** The sidecar holding a video's markers: `demo.mp4.markers.json`, or the
+ * earlier `demo.markers.json` when only that exists (#394). */
 export function markersPath(video: string): string {
-  return sidecarPath(video, "markers.json");
+  return existingSidecarPath(video, "markers.json");
 }
 
 /** A live marker's video time: seconds since the first captured frame. */
@@ -116,9 +117,10 @@ export function readMarkers(video: string): Marker[] {
   }
 }
 
-/** Write a video's markers sidecar atomically (temp + rename). */
-export function writeMarkers(video: string, markers: readonly Marker[], sessionId?: string): string {
-  const path = markersPath(video);
+/** Write a video's markers sidecar atomically (temp + rename). `path` is for
+ * a new file whose sidecar must not be an earlier stem-keyed one in its
+ * folder (a pipeline output next to its same-stem input, #394). */
+export function writeMarkers(video: string, markers: readonly Marker[], sessionId?: string, path: string = markersPath(video)): string {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ ...(sessionId ? { sessionId } : {}), markers }, null, 2));
   renameSync(tmp, path);
