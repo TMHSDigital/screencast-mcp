@@ -113,7 +113,8 @@ describe.skipIf(!RUN)("capture smoke (RUN_CAPTURE_SMOKE)", { retry: RETRY }, () 
     expect(helpers(), "the hook helper is not a child of this process").not.toEqual([]);
     const stop = await call("stop_recording", { sessionId: start.json.sessionId });
     expect(stop.isError, stop.text).toBe(false);
-    const base = (start.json.outputPath as string).replace(/\.mp4$/, "");
+    // Sidecars carry the full file name since #394.
+    const base = start.json.outputPath as string;
     expect(existsSync(`${base}.events.jsonl`), stop.text).toBe(true);
     expect(existsSync(`${base}.events.raw`)).toBe(false);
     let left = helpers();
