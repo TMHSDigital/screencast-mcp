@@ -19,6 +19,8 @@ const home = mkdtempSync(join(tmpdir(), "screencast-player-"));
 process.env.SCREENCAST_HOME = home;
 const { register: registerReview, playerHtml } = await import("../tools/reviewRecording.js");
 const { register: registerStop } = await import("../tools/stopRecording.js");
+const { register: registerAddMarker } = await import("../tools/addMarker.js");
+const { buildChapters, markerPoints, readMarkers } = await import("../utils/chapters.js");
 const {
   buildPlayerFramesArgs, parsePlayerFrameLog, pickPlayerFrames, playerFramePlan, splitJpegs, clientSupportsApps,
   PLAYER_URI, MCP_APP_MIME, MCP_APPS_EXTENSION,
@@ -87,6 +89,7 @@ describe("review player as an MCP App (#128)", () => {
     const server = new McpServer({ name: "t", version: "0" });
     registerReview(server);
     registerStop(server);
+    registerAddMarker(server);
     const [a, b] = InMemoryTransport.createLinkedPair();
     client = new Client(
       { name: "c", version: "0" },
@@ -164,6 +167,18 @@ describe("review player as an MCP App (#128)", () => {
     expect(JSON.parse(defined((rv.content as Array<{ text: string }>)[0]).text)).toMatchObject({ input: src, durationSec: 3, width: 320 });
   }, 60_000);
 
+  it.skipIf(!hasFfmpeg)("a note the player saves with add_marker is a marker on reload and a chapter (#376)", async () => {
+    const src = join(home, "noted.mp4");
+    spawnSync(FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:d=3:r=10", "-pix_fmt", "yuv420p", src]);
+    // The player's own call: the file, the playhead's second, the note as the label.
+    const saved = await client.callTool({ name: "add_marker", arguments: { input: src, at: 1.25, label: "Save does nothing here" } });
+    expect(saved.isError).toBeFalsy();
+    const { meta } = await frames(src, 160);
+    expect((meta as FramesMeta & { markers: unknown }).markers).toEqual([{ t: 1.25, label: "Save does nothing here" }]);
+    // chapters reads the same sidecar.
+    expect(buildChapters(markerPoints(readMarkers(src)), 3)).toContainEqual({ start: 1.25, end: 3, title: "Save does nothing here" });
+  }, 60_000);
+
   it.skipIf(!hasFfmpeg)("shows a 3 s on-screen change in a 10-minute recording that the 5 s grid misses (#232)", async () => {
     const src = join(home, "long.mp4");
     // Gray for ten minutes at 2 fps, with a white "dialog" from 301 s to 304 s.
@@ -193,6 +208,9 @@ describe("the player page's script in jsdom (#243)", () => {
   // player_frames (11 frames, one at a scene change) and pipeline.
   const times = [0, 1, 2, 3, 4, 4.5, 5, 6, 7, 8, 9];
   const calls: Array<{ name: string; arguments: Record<string, unknown> }> = [];
+  /** What the page told the agent, one entry per ui/update-model-context. */
+  interface ModelContext { content: Content; structuredContent: Record<string, unknown> }
+  const contexts: ModelContext[] = [];
   let dom: JSDOM;
   let $: (id: string) => HTMLElement;
 
@@ -215,7 +233,14 @@ describe("the player page's script in jsdom (#243)", () => {
               const r = text({ durationSec: 10, width: 320, height: 180, frameTimes: times, intervalSec: 1, sceneFrames: [5] });
               r.content.push(...times.map(() => ({ type: "image", mimeType: "image/jpeg", data: "AA==" }) as never));
               reply({ id: m.id, result: r });
+            } else if (m.params.name === "add_marker") {
+              const { at, label } = m.params.arguments;
+              if (label === "fail me") reply({ id: m.id, result: { isError: true, content: [{ type: "text", text: "Output not allowed." }] } });
+              else reply({ id: m.id, result: text({ marker: { t: at, label }, count: 1, markersPath: "C:/rec/clip.markers.json" }) });
             } else reply({ id: m.id, result: text({ outputPath: "C:/out/clip-reviewed.mp4" }) });
+          } else if (m.method === "ui/update-model-context") {
+            contexts.push(m.params as unknown as ModelContext);
+            reply({ id: m.id, result: {} });
           } else if (m.id !== undefined) reply({ id: m.id, result: {} });
         }) as typeof w.postMessage;
         (w as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} disconnect() {} };
@@ -571,6 +596,119 @@ describe("the player page's script in jsdom (#243)", () => {
       expect(stageBoxes()).toEqual(["1", "2"]);
       seekToFrame(9); // 8 s
       expect(stageBoxes()).toEqual(["1", "2", "3"]);
+    });
+  });
+
+  describe("notes for the agent at the playhead (#376)", () => {
+    const doc = () => dom.window.document;
+    const keyBody = (k: string) =>
+      doc().body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    const noteText = () => $("noteText") as HTMLInputElement;
+    const submit = () => ($("noteForm") as HTMLFormElement).requestSubmit();
+    const markerCalls = () => calls.filter((c) => c.name === "add_marker");
+
+    it("N opens a labelled one-line field at the playhead, and Esc closes it without saving", () => {
+      expect(($("note") as HTMLButtonElement).disabled).toBe(false);
+      expect($("noteForm").hidden).toBe(true);
+      key("seek", "Home");
+      for (let n = 0; n < 5; n++) key("seek", "ArrowRight"); // 4.5 s, the scene-change frame
+      const n = new dom.window.KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true });
+      doc().body.dispatchEvent(n);
+      expect(n.defaultPrevented).toBe(true); // or the N would land in the field
+      expect($("noteForm").hidden).toBe(false);
+      expect(doc().activeElement).toBe(noteText());
+      expect($("noteAt").textContent).toBe("NOTE at 00:04.5");
+      expect(($("noteAt") as HTMLLabelElement).htmlFor).toBe("noteText");
+      // Typing keeps its keys: N, K and X inside the field are text, not shortcuts.
+      for (const k of ["n", "k", "x"]) noteText().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      expect($("play").textContent).toBe("Play");
+      noteText().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      expect($("noteForm").hidden).toBe(true);
+      expect(doc().activeElement).toBe($("note"));
+      expect(markerCalls()).toHaveLength(0);
+    });
+
+    it("refuses an empty note, and reports a failed save without losing the text", async () => {
+      $("note").click();
+      noteText().value = "   ";
+      submit();
+      expect($("status").className).toBe("err");
+      expect($("status").textContent).toMatch(/needs some text/);
+      expect(markerCalls()).toHaveLength(0);
+      noteText().value = "fail me";
+      submit();
+      await vi.waitFor(() => expect($("status").textContent).toBe("Could not save the note: Output not allowed."));
+      expect($("noteForm").hidden).toBe(false);
+      expect(noteText().value).toBe("fail me");
+      expect($("marks").querySelectorAll("b.note")).toHaveLength(0);
+      $("noteCancel").click();
+    });
+
+    it("saves the note as a marker through add_marker, and shows it on the timeline and in the list", async () => {
+      const before = contexts.length;
+      $("note").click();
+      noteText().value = "  The Save button  does nothing here ";
+      keyBody("l"); // the playhead may move while the field is open: the note stays at 4.5 s
+      submit();
+      await vi.waitFor(() => expect($("status").textContent).toMatch(/^Note saved at 00:04\.5/));
+      expect(markerCalls().at(-1)).toEqual({
+        name: "add_marker",
+        arguments: { input: "C:/rec/clip.mp4", at: 4.5, label: "The Save button does nothing here" },
+      });
+      expect($("status").getAttribute("role")).toBe("status"); // announced to a screen reader
+      expect($("noteForm").hidden).toBe(true);
+      expect(doc().activeElement).toBe($("note"));
+      const ticks = $("marks").querySelectorAll<HTMLElement>("b.note");
+      expect(ticks).toHaveLength(1);
+      expect(defined(ticks[0]).style.left).toBe("45%");
+      expect($("markList").hidden).toBe(false);
+      const entry = defined($("markList").querySelector<HTMLButtonElement>("li.note button") ?? undefined);
+      expect(entry.textContent).toBe("00:04.5The Save button does nothing here");
+      expect(entry.getAttribute("aria-label")).toBe("Go to note The Save button does nothing here at 00:04.5");
+      key("seek", "End");
+      entry.click();
+      expect(value("seek")).toBe("00:04.5 of 00:10.0");
+      await vi.waitFor(() => expect(contexts.length).toBe(before + 1));
+    });
+
+    it("tells the agent each note with its timecode and the frame the person saw", async () => {
+      const before = contexts.length;
+      key("seek", "End"); // 9 s
+      $("note").click();
+      noteText().value = "Cut everything after this";
+      submit();
+      await vi.waitFor(() => expect(contexts.length).toBe(before + 1));
+      const ctx = defined(contexts.at(-1));
+      const text = defined(ctx.content[0]?.text);
+      expect(text).toContain("the user left 2 note(s), saved as markers");
+      expect(text).toContain("1. [00:04.5] (4.5s in clip.mp4) The Save button does nothing here");
+      expect(text).toContain("2. [00:09.0] (9s in clip.mp4) Cut everything after this");
+      // One frame per note, as image content: the host hands it to the model.
+      expect(ctx.content.slice(1)).toEqual([
+        { type: "image", mimeType: "image/jpeg", data: "AA==" },
+        { type: "image", mimeType: "image/jpeg", data: "AA==" },
+      ]);
+      expect(ctx.structuredContent.notes).toEqual([
+        { input: "C:/rec/clip.mp4", t: 4.5, timecode: "00:04.5", note: "The Save button does nothing here" },
+        { input: "C:/rec/clip.mp4", t: 9, timecode: "00:09.0", note: "Cut everything after this" },
+      ]);
+      // Earlier exports in this session are still in the update: the host keeps only the latest one.
+      expect(text).toContain("the user exported C:/rec/clip.mp4");
+      expect(ctx.structuredContent).toMatchObject({ input: "C:/rec/clip.mp4", output: "C:/out/clip-reviewed.mp4" });
+    });
+
+    it("keeps the context bounded: frames for the last 8 notes only", async () => {
+      for (let n = 0; n < 8; n++) {
+        const before = contexts.length;
+        $("note").click();
+        noteText().value = `note ${n}`;
+        submit();
+        await vi.waitFor(() => expect(contexts.length).toBe(before + 1));
+      }
+      const ctx = defined(contexts.at(-1));
+      expect(ctx.structuredContent.notes).toHaveLength(10);
+      expect(ctx.content.filter((c) => c.type === "image")).toHaveLength(8);
+      expect(ctx.content[0]?.text).toContain("The frames at the last 8 notes follow");
     });
   });
 });

@@ -27,6 +27,7 @@
     --amber: #B4690E; --rec: #D92D2D; --ok: #1A7F37;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
   button { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
@@ -70,6 +71,15 @@
   #markList button { font: 12px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .15rem .55rem; cursor: pointer; color: var(--ink); }
   #markList button:hover { border-color: var(--rec); }
   #markList button span { color: var(--rec); margin-right: .4rem; font-variant-numeric: tabular-nums; }
+  /* Notes (#376): markers made here, in amber. */
+  #marks b.note::before { background: var(--amber); }
+  #markList li.note button { border-color: color-mix(in srgb, var(--amber) 55%, var(--line)); }
+  #markList li.note button span { color: var(--amber); }
+  #noteForm { font: 12px var(--mono); color: var(--amber); }
+  #noteText {
+    flex: 1; min-width: 12rem; padding: .3rem .45rem; font: 12px var(--mono); color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  }
   #strip { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: 5px; opacity: .55; }
   #strip img { height: 100%; flex: 1 1 0; min-width: 0; object-fit: cover; pointer-events: none; }
   .shade { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); pointer-events: none; }
@@ -121,8 +131,16 @@
     <button class="btn" id="play" type="button" disabled>Play</button>
     <button class="btn" id="draw" type="button" aria-pressed="false" disabled>Draw redaction box</button>
     <button class="btn" id="cut" type="button" disabled>Cut selection</button>
-    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Set IN and OUT around a mistake and press Cut selection (X) to remove it. Draw or type boxes over anything secret. Press ? for keyboard shortcuts.</span>
+    <button class="btn" id="note" type="button" disabled>Add note</button>
+    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Set IN and OUT around a mistake and press Cut selection (X) to remove it. Draw or type boxes over anything secret. Add note (N) leaves the agent a note at the playhead. Press ? for keyboard shortcuts.</span>
   </div>
+  <!-- #376: a one-line note at the playhead, saved as a marker and sent to the agent. -->
+  <form id="noteForm" class="row" novalidate hidden>
+    <label for="noteText" id="noteAt">NOTE at 00:00.0</label>
+    <input id="noteText" type="text" maxlength="200" autocomplete="off" placeholder="What should the agent know about this moment?">
+    <button class="btn" type="submit" id="noteSave">Save note</button>
+    <button class="btn" type="button" id="noteCancel">Cancel</button>
+  </form>
   <div class="timeline" id="timeline" role="group" aria-label="Timeline">
     <div id="strip"></div>
     <div class="shade" id="shadeIn"></div><div class="shade" id="shadeOut"></div>
@@ -172,6 +190,7 @@
       <li><kbd>I</kbd> / <kbd>O</kbd>: set IN / OUT at the playhead</li>
       <li><kbd>X</kbd>: cut the IN-OUT selection out of the video</li>
       <li><kbd>D</kbd>: toggle draw mode</li>
+      <li><kbd>N</kbd>: add a note for the agent at the playhead</li>
       <li><kbd>Delete</kbd>: remove the focused box or cut</li>
       <li><kbd>Esc</kbd>: cancel a draft box or close this list</li>
     </ul>

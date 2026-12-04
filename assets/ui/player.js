@@ -58,7 +58,7 @@
   // --- state ---------------------------------------------------------------
   // Frames sit at their real times (#232): an even grid plus scene changes,
   // so frame i shows [times[i], end(i)) and the timeline maps by time.
-  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], drawing: false, playing: null, result: null };
+  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, drawing: false, playing: null, result: null };
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
   const end = (i) => (i + 1 < S.times.length ? S.times[i + 1] : S.duration);
   const pct = (t) => (S.duration > 0 ? Math.max(0, Math.min(100, (t / S.duration) * 100)) : 0);
@@ -84,6 +84,7 @@
 
   async function load(input) {
     stop();
+    closeNote(false);
     S.input = input;
     S.boxes = [];
     S.cuts = [];
@@ -123,29 +124,15 @@
       t.style.left = `${pct(S.times[i])}%`;
       return t;
     }));
-    // Markers (#174): a tick on the timeline and a button that seeks to it.
-    const marks = Array.isArray(meta.markers) ? meta.markers.filter((m) => m && typeof m.t === "number" && m.t <= S.duration) : [];
-    $("marks").replaceChildren(...marks.map((m) => {
-      const b = document.createElement("b");
-      b.style.left = `${pct(m.t)}%`;
-      return b;
-    }));
-    $("markList").replaceChildren(...marks.map((m) => {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const tc = document.createElement("span");
-      tc.textContent = fmt(m.t);
-      btn.append(tc, String(m.label || "Marker"));
-      btn.setAttribute("aria-label", `Go to marker ${m.label || ""} at ${fmt(m.t)}`);
-      btn.addEventListener("click", () => { stop(); show(frameAt(m.t)); render(); });
-      li.appendChild(btn);
-      return li;
-    }));
-    $("markList").hidden = marks.length === 0;
+    // Markers (#174). A note made here (#376) comes back as a marker on a
+    // reload; it stays a note, so it is not listed twice.
+    S.marks = (Array.isArray(meta.markers) ? meta.markers : [])
+      .filter((m) => m && typeof m.t === "number" && m.t <= S.duration)
+      .filter((m) => !S.notes.some((n) => n.input === input && n.t === m.t && n.label === m.label));
+    renderMarks();
     const every = meta.intervalSec ?? S.duration / S.frames.length;
     $("sampling").textContent = `1 frame / ${every.toFixed(1)}s` + (S.scene.size ? `, +${S.scene.size} at scene changes` : "");
-    ["play", "draw", "cut"].forEach((id) => ($(id).disabled = false));
+    ["play", "draw", "cut", "note"].forEach((id) => ($(id).disabled = false));
     $("boxFields").disabled = false;
     for (const id of ["seek", "hIn", "hOut"]) $(id).removeAttribute("aria-disabled");
     show(0);
@@ -461,6 +448,112 @@
     });
   }
 
+  // --- markers, and notes for the agent (#174, #376) ----------------------
+  const baseName = (p) => String(p).split(/[\\/]/).pop();
+  const seekTo = (t) => { stop(); show(frameAt(t)); render(); };
+  /** Timeline ticks and the list under it: the recording's markers, plus the
+   * notes made here. */
+  function renderMarks() {
+    const notes = S.notes.filter((n) => n.input === S.input);
+    const all = [...S.marks.map((m) => ({ m, note: false })), ...notes.map((m) => ({ m, note: true }))].sort((a, b) => a.m.t - b.m.t);
+    $("marks").replaceChildren(...all.map(({ m, note }) => {
+      const b = document.createElement("b");
+      b.style.left = `${pct(m.t)}%`;
+      if (note) b.className = "note";
+      return b;
+    }));
+    $("markList").replaceChildren(...all.map(({ m, note }) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const tc = document.createElement("span");
+      tc.textContent = fmt(m.t);
+      btn.append(tc, String(m.label || "Marker"));
+      btn.setAttribute("aria-label", `Go to ${note ? "note" : "marker"} ${m.label || ""} at ${fmt(m.t)}`);
+      btn.addEventListener("click", () => seekTo(m.t));
+      li.appendChild(btn);
+      if (note) li.className = "note";
+      return li;
+    }));
+    $("markList").hidden = all.length === 0;
+  }
+
+  // The note form: one line, pinned to the frame the playhead was on when it opened.
+  let noteDraft = null; // { t, frame } while the form is open
+  function openNote() {
+    if (!S.frames.length) return;
+    stop();
+    noteDraft = { t: r3(S.times[S.i] || 0), frame: S.frames[S.i] };
+    $("noteAt").textContent = `NOTE at ${fmt(noteDraft.t)}`;
+    $("noteText").value = "";
+    $("noteForm").hidden = false;
+    $("noteText").focus();
+  }
+  function closeNote(refocus = true) {
+    if ($("noteForm").hidden) return;
+    noteDraft = null;
+    $("noteForm").hidden = true;
+    if (refocus) $("note").focus();
+  }
+  $("note").addEventListener("click", () => openNote());
+  $("noteCancel").addEventListener("click", () => closeNote());
+  // Typing keeps its keys (isEditableTarget), so Esc is handled on the form.
+  $("noteForm").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    closeNote();
+  });
+  $("noteForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const draft = noteDraft;
+    const label = $("noteText").value.replace(/\s+/g, " ").trim();
+    if (!draft) return;
+    if (!label) return status("A note needs some text.", "err");
+    $("noteSave").disabled = true;
+    try {
+      // Saved as a marker (#174), so it is on the timeline at the next load and in chapters.
+      const r = resultJson(await callTool("add_marker", { input: S.input, at: draft.t, label }));
+      S.notes.push({ input: S.input, t: r?.marker?.t ?? draft.t, label: r?.marker?.label ?? label, frame: draft.frame });
+      closeNote();
+      renderMarks();
+      pushContext();
+      status(`Note saved at ${fmt(draft.t)}; the agent sees it on its next turn.`, "ok");
+    } catch (err) {
+      status(`Could not save the note: ${err.message}`, "err");
+    } finally {
+      $("noteSave").disabled = false;
+    }
+  });
+
+  // --- what the agent is told (#376) --------------------------------------
+  /** Notes whose frame is sent as an image; older ones go as text only, so
+   * the context stays a bounded size. */
+  const MAX_NOTE_FRAMES = 8;
+  /** The host keeps only the latest ui/update-model-context, so each update
+   * carries everything: the export, and every note with its timecode, plus
+   * the frame the person was looking at. */
+  function pushContext() {
+    const lines = [];
+    if (S.exported) lines.push(S.exported.text);
+    const framed = S.notes.slice(-MAX_NOTE_FRAMES);
+    if (S.notes.length) {
+      lines.push(`In the review player the user left ${S.notes.length} note(s), saved as markers:`);
+      S.notes.forEach((n, k) => lines.push(`${k + 1}. [${fmt(n.t)}] (${n.t}s in ${baseName(n.input)}) ${n.label}`));
+      lines.push(framed.length === S.notes.length ? "The frame at each note follows, in order." : `The frames at the last ${framed.length} notes follow, in order.`);
+    }
+    const images = framed.flatMap((n) => {
+      const m = /^data:([^;]+);base64,(.*)$/.exec(n.frame || "");
+      return m ? [{ type: "image", mimeType: m[1], data: m[2] }] : [];
+    });
+    request("ui/update-model-context", {
+      content: [{ type: "text", text: lines.join("\n") }, ...images],
+      structuredContent: {
+        ...(S.exported ? S.exported.data : {}),
+        notes: S.notes.map((n) => ({ input: n.input, t: n.t, timecode: fmt(n.t), note: n.label })),
+      },
+    }).catch(() => {});
+  }
+
   // --- player-wide shortcuts (#380) ---------------------------------------
   /** The player action a key triggers. A pure map, null for other keys; the
    * slider keys (arrows, Page Up/Down, Home/End) stay on the sliders, whose
@@ -474,6 +567,7 @@
       case "o": case "O": return "set-out";
       case "d": case "D": return "toggle-draw";
       case "x": case "X": return "cut-selection";
+      case "n": case "N": return "add-note";
       case "Delete": case "Backspace": return "delete-box";
       case "Escape": return "cancel";
       case "?": return "help";
@@ -544,6 +638,11 @@
         e.preventDefault();
         cutSelection();
         return;
+      case "add-note":
+        if (!S.frames.length) return;
+        e.preventDefault(); // or the N would be typed into the note
+        openNote();
+        return;
       case "toggle-draw":
         e.preventDefault();
         $("draw").click();
@@ -585,10 +684,8 @@
       $("openResult").hidden = false;
       const what = [steps.some((s) => s.op === "trim") ? `trimmed to ${tin}-${tout}s` : "", S.cuts.length ? `${S.cuts.length} range(s) cut` : "", S.boxes.length ? `${S.boxes.length} region(s) redacted` : ""].filter(Boolean).join(", ");
       // Tell the agent what the person did; the host includes it on the next turn.
-      request("ui/update-model-context", {
-        content: [{ type: "text", text: `In the review player the user exported ${S.input}, ${what}, to ${S.result}.` }],
-        structuredContent: { input: S.input, output: S.result, steps },
-      }).catch(() => {});
+      S.exported = { text: `In the review player the user exported ${S.input}, ${what}, to ${S.result}.`, data: { input: S.input, output: S.result, steps } };
+      pushContext();
     } catch (err) {
       status(`Export failed: ${err.message}`, "err");
     } finally {
