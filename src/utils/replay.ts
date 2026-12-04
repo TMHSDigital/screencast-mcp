@@ -453,6 +453,19 @@ export interface ReplayStopResult {
   error?: string;
 }
 
+/** The session record's event-log entry for a replay saved with its events,
+ * as a patch: a replay session keeps its logger under `replay.events`, so
+ * without this read_events, step_guide and bug_report called with the
+ * sessionId find no log although it sits beside the saved file (#451). Pure. */
+export function replayEventsPatch(
+  buf: ReplayBuffer,
+  stop: ReplayStopResult | undefined,
+): { events?: { path: string; keys: KeyMode; summary?: Record<string, number> } } {
+  const path = stop?.save?.eventsPath;
+  if (!path || !buf.events) return {};
+  return { events: { path, keys: buf.events.keys, ...(stop.save?.events ? { summary: stop.save.events } : {}) } };
+}
+
 /**
  * Finish a stopped replay session's buffer: with `save`, write the whole
  * buffer to `output` first. The buffer is discarded unless a requested save

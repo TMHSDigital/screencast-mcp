@@ -14,6 +14,7 @@ import {
   cleanupReplayDirs,
   replayDirNames,
   finishReplay,
+  replayEventsPatch,
   liveSegmentFile,
   parseSegmentList,
   pickSegments,
@@ -175,6 +176,19 @@ describe("replay directories", () => {
     expect(cleanupReplayDirs([], root, atBoot)).toBe(1);
     expect(existsSync(join(root, "buf-old"))).toBe(false);
     expect(existsSync(join(root, "buf-new"))).toBe(true);
+  });
+
+  it("replayEventsPatch puts a saved replay's event log on the session record (#451)", () => {
+    const frame = { x: 0, y: 0, w: 100, h: 100 };
+    const buf = { dir: "d", bufferSec: 10, segmentSec: 2, wrap: 8, events: { raw: "r.jsonl", keys: "masked" as const, startMs: 1, frame } };
+    const save = { outputPath: "o.mp4", durationSec: 5, fromSec: 0, toSec: 5, segments: 3, includesLive: false, eventsPath: "o.mp4.events.jsonl", events: { clicks: 2 } };
+    expect(replayEventsPatch(buf, { saved: true, discarded: true, save })).toEqual({
+      events: { path: "o.mp4.events.jsonl", keys: "masked", summary: { clicks: 2 } },
+    });
+    // Nothing to record: discarded, a failed save, or a buffer without a logger.
+    expect(replayEventsPatch(buf, { saved: false, discarded: true })).toEqual({});
+    expect(replayEventsPatch(buf, undefined)).toEqual({});
+    expect(replayEventsPatch({ ...buf, events: undefined }, { saved: true, discarded: true, save })).toEqual({});
   });
 
   it("finishReplay discards without save, and keeps the buffer when a save fails", async () => {

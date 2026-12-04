@@ -12,7 +12,7 @@ import { stopSession } from "../utils/lifecycle.js";
 import { getStore } from "../context.js";
 import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
 import { disarm, getArm, isArmId, whenStarted } from "../utils/triggers.js";
-import { finishReplay, type ReplayStopResult } from "../utils/replay.js";
+import { finishReplay, replayEventsPatch, type ReplayStopResult } from "../utils/replay.js";
 import { webcamPlacement, type WebcamInfo } from "../utils/pause.js";
 
 /** A replay buffer's fate, for the stop result (#197). */
@@ -149,6 +149,8 @@ export function register(server: McpServer): void {
                   tools: requireFfmpeg,
                 })
               : undefined;
+          const replayEvents = record.replay ? replayEventsPatch(record.replay, replay) : {};
+          if (replayEvents.events) store.tryUpdate(record.id, replayEvents);
           // The exit handler probes the length in the background (#344); if
           // this call beat it, probe now. A segmented one is still joining.
           let durationSec = record.durationSec ?? null;

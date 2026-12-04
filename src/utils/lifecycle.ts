@@ -9,7 +9,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
-import { finishReplay, type ReplayStopResult } from "./replay.js";
+import { finishReplay, replayEventsPatch, type ReplayStopResult } from "./replay.js";
 import { whenFinalized } from "./finalizers.js";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { wgcStopFile } from "./wgc.js";
@@ -382,6 +382,7 @@ async function runStop(
     const durationSec = await opts.probe(record.outputPath);
     const updated = store.update(record.id, {
       ...segmentPatch,
+      ...(record.replay ? replayEventsPatch(record.replay, replay) : {}),
       status: "stopped",
       stoppedAt: new Date().toISOString(),
       durationSec: durationSec ?? undefined,
