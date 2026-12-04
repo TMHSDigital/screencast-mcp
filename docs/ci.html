@@ -52,11 +52,13 @@
       <p>The same tools the MCP server exposes, without an MCP client. The command's exit code passes straight through.</p>
       <pre class="copyable"><code>npx -y @tmhs/screencast-mcp record --target full -- npm run test:e2e</code></pre>
       <ul>
-        <li><code>--target</code>: <code>full</code> (default), <code>monitor:0</code>, <code>window:exe=MyApp.exe</code>, or <code>region:x,y,w,h</code>.</li>
+        <li><code>--target</code>: <code>full</code> (default), <code>monitor:0</code>, <code>window:&lt;title&gt;</code>, <code>window:exe=MyApp.exe</code>, <code>window:hwnd=&lt;n&gt;</code>, or <code>region:x,y,w,h</code>.</li>
         <li><code>--artifacts failure|always|never</code>: when to make <code>evidence.gif</code> and <code>contact-sheet.png</code> (default <code>failure</code>).</li>
         <li><code>--last 30</code>: the GIF covers the last 30 s, where the failure usually is; <code>0</code> keeps it all.</li>
         <li><code>--out</code>, <code>--fps</code>, <code>--no-gif</code>, <code>--no-contact-sheet</code>, <code>--discard-on-success</code>.</li>
         <li><code>--max-duration</code>: whole seconds, 0 to 604800 (0 = no cap; default 3600).</li>
+        <li><code>--replay &lt;sec&gt;</code> (Action input <code>replay-seconds</code>): for long suites, keep only the last 4 to 3600 s in a rolling buffer with no cap instead of recording the whole run, and save them as <code>recording.mp4</code> when the command fails (or on every run with <code>--artifacts always</code>). Must be at least <code>--last</code>. Needs backend gdigrab or ddagrab, not wgc, and cannot be combined with <code>--perf</code> or <code>--log</code>.</li>
+        <li><code>--backend auto|gdigrab|ddagrab|wgc</code>, <code>--quality draft|standard|high</code>, <code>--audio</code>, <code>--elements</code> (Action inputs of the same names): passed to <code>start_recording</code>. <code>--audio</code> records what the machine plays and needs a loopback device; <code>--elements</code> names the UI element each click hits in the event log.</li>
         <li><code>--command-env NAME</code>: run the command line stored in an environment variable, so quotes and <code>&amp;</code> reach the shell unchanged.</li>
         <li><code>--events</code>, <code>--perf</code>, <code>--log &lt;path&gt;</code> (Action inputs <code>events</code>, <code>perf</code>, <code>logs</code>): also keep the input-event log, CPU and memory samples, and app log lines on the recording&apos;s clock (<code>recording.events.jsonl</code>, <code>.perf.jsonl</code>, <code>.logs.jsonl</code>), so a failure can be lined up with what the app logged.</li>
         <li><code>--bug-report</code> (Action input <code>bug-report</code>): when the command fails, also write a <code>bug_report</code> package to <code>bug-report/</code> in the output folder: a secret-scanned clip and GIF, steps from the event log, OCR&apos;d errors and <code>report.md</code>, linked from <code>evidence.json</code> and the PR comment.</li>
@@ -89,11 +91,16 @@
         <thead><tr><th>Input</th><th>Default</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>command</code></td><td>required</td><td>The test command to run while recording, as one line for cmd.exe (so <code>npm test &amp;&amp; npm run e2e</code> and <code>-g "a &amp; b"</code> work as written).</td></tr>
-          <tr><td><code>target</code></td><td><code>full</code></td><td>What to record: full | monitor:&lt;i&gt; | window:&lt;title&gt; | window:exe=&lt;app.exe&gt; | region:x,y,w,h.</td></tr>
+          <tr><td><code>target</code></td><td><code>full</code></td><td>What to record: full | monitor:&lt;i&gt; | window:&lt;title&gt; | window:exe=&lt;app.exe&gt; | window:hwnd=&lt;n&gt; | region:x,y,w,h.</td></tr>
           <tr><td><code>fps</code></td><td><code>15</code></td><td>Capture frame rate (1-120).</td></tr>
           <tr><td><code>artifacts</code></td><td><code>failure</code></td><td>When to make the GIF and contact sheet: failure, always, or never.</td></tr>
           <tr><td><code>last-seconds</code></td><td><code>30</code></td><td>The GIF covers the last this-many seconds of the run (0 = all of it).</td></tr>
           <tr><td><code>max-duration</code></td><td></td><td>Stop recording after this many seconds, an integer up to 604800 (0 = no cap). Empty uses SCREENCAST_MAX_RECORDING_SEC, else 3600. A run longer than the cap gets a warning, since the GIF then shows the end of the recording, not of the run.</td></tr>
+          <tr><td><code>replay-seconds</code></td><td></td><td>Keep only the last this-many seconds (an integer 4-3600, at least last-seconds) in a rolling buffer with no cap, and save them as recording.mp4 when the command fails (or on every run with artifacts: always). Bounded disk for multi-hour runs. Needs backend gdigrab or ddagrab, not wgc; not with perf or logs. Empty records the whole run.</td></tr>
+          <tr><td><code>backend</code></td><td><code>auto</code></td><td>Capture backend: auto (wgc for a window, else gdigrab), gdigrab, ddagrab (one display on the GPU), or wgc (a window even when covered; FFmpeg 8+).</td></tr>
+          <tr><td><code>quality</code></td><td></td><td>Encoder preset: draft, standard, or high. Empty uses the default (standard).</td></tr>
+          <tr><td><code>audio</code></td><td><code>false</code></td><td>Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack.</td></tr>
+          <tr><td><code>elements</code></td><td><code>false</code></td><td>Name the UI element each click hits in recording.events.jsonl (implies events).</td></tr>
           <tr><td><code>discard-on-success</code></td><td><code>true</code></td><td>Delete the recording when the command passes, so green runs upload nothing but evidence.json.</td></tr>
           <tr><td><code>output-dir</code></td><td><code>screencast-evidence</code></td><td>Folder for recording.mp4, evidence.gif, contact-sheet.png, and evidence.json.</td></tr>
           <tr><td><code>upload</code></td><td><code>true</code></td><td>Upload the output folder as a workflow artifact.</td></tr>

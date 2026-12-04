@@ -61,6 +61,23 @@ describe("parseCliArgs record", () => {
       command: ["dotnet", "test", "--filter", "UI"],
     });
   });
+  it("reads --replay, --backend, --quality, --audio and --elements (#401)", () => {
+    const o = recordOpts(["record", "--replay", "120", "--backend=ddagrab", "--quality", "draft", "--audio", "--elements", "--", "x"]);
+    expect(o).toMatchObject({ replaySec: 120, backend: "ddagrab", quality: "draft", audio: true, elements: true });
+    // auto is the default: nothing is forwarded, and a later auto clears an earlier choice.
+    expect(recordOpts(["record", "--backend", "auto", "--", "x"])).not.toHaveProperty("backend");
+    expect(recordOpts(["record", "--backend", "wgc", "--backend=auto", "--", "x"])).not.toHaveProperty("backend");
+    // The bounds are start_recording's replayBufferSec bounds; --last may come after --replay.
+    expect(recordOpts(["record", "--replay", "4", "--last", "4", "--", "x"]).replaySec).toBe(4);
+    expect(recordOpts(["record", "--replay=3600", "--", "x"]).replaySec).toBe(3600);
+    expect(recordOpts(["record", "--replay", "60", "--last", "0", "--", "x"])).toMatchObject({ replaySec: 60, lastSec: 0 });
+  });
+  it("documents the new record options and window targets in the help (#401)", () => {
+    for (const text of ["--replay <sec>", "--backend <name>", "--quality <preset>", "--audio", "--elements", "window:exe=<app.exe>", "window:hwnd=<n>"]) {
+      expect(USAGE).toContain(text);
+    }
+    expect(USAGE).toMatch(/--replay[\s\S]*integer 4-3600[\s\S]*gdigrab or\s+ddagrab, not wgc/);
+  });
   it("keeps flags after -- as part of the command", () => {
     expect(recordOpts(["record", "--", "npx", "vitest", "--fps", "3"]).command).toEqual(["npx", "vitest", "--fps", "3"]);
   });
@@ -74,6 +91,18 @@ describe("parseCliArgs record", () => {
     [["record", "--artifacts", "sometimes", "--", "x"], /failure, always, or never/],
     [["record", "--target", "--", "x"], /--target needs a value/],
     [["record", "--bogus", "--", "x"], /Unknown record option "--bogus"/],
+    [["record", "--replay", "3", "--last", "0", "--", "x"], /--replay must be an integer 4-3600/],
+    [["record", "--replay", "3601", "--", "x"], /--replay must be an integer 4-3600/],
+    [["record", "--replay", "60.5", "--", "x"], /--replay must be an integer 4-3600/],
+    [["record", "--replay", "--", "x"], /--replay needs a value/],
+    // The default --last is 30, so a shorter buffer needs a shorter --last.
+    [["record", "--replay", "20", "--", "x"], /--replay \(20\) must be at least --last \(30\)/],
+    [["record", "--last", "90", "--replay", "60", "--", "x"], /--replay \(60\) must be at least --last \(90\)/],
+    [["record", "--replay", "60", "--backend", "wgc", "--", "x"], /--replay needs --backend gdigrab or ddagrab/],
+    [["record", "--replay", "60", "--perf", "--", "x"], /--replay cannot be combined with --perf or --log/],
+    [["record", "--log", "app.log", "--replay", "60", "--", "x"], /--replay cannot be combined with --perf or --log/],
+    [["record", "--backend", "x11grab", "--", "x"], /--backend must be auto, gdigrab, ddagrab, or wgc, got "x11grab"/],
+    [["record", "--quality", "ultra", "--", "x"], /--quality must be draft, standard, or high, got "ultra"/],
   ])("rejects %j", (argv, message) => {
     expect(() => parseCliArgs(argv)).toThrow(CliUsageError);
     expect(() => parseCliArgs(argv)).toThrow(message);

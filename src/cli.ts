@@ -19,6 +19,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { createServer } from "./server.js";
 import { MAX_RECORDING_CAP_SEC } from "./utils/targets.js";
+import { MAX_REPLAY_SEC, MIN_REPLAY_SEC } from "./utils/replay.js";
 import { MAX_ERROR_LINES } from "./utils/bugReport.js";
 import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "./utils/secrets.js";
 import { defaultSetupDeps, parseSetupArgs, runSetup, SETUP_USAGE, type SetupOptions } from "./setup.js";
@@ -30,6 +31,14 @@ const VERSION = packageVersion();
 /** When record makes the GIF and contact sheet: only after a failing
  * command (the default), after every run, or never. */
 export type ArtifactPolicy = "failure" | "always" | "never";
+
+/** --backend values: auto leaves the choice to start_recording. */
+export const RECORD_BACKENDS = ["auto", "gdigrab", "ddagrab", "wgc"] as const;
+export type RecordBackend = (typeof RECORD_BACKENDS)[number];
+
+/** --quality values: start_recording's encoder presets. */
+export const RECORD_QUALITIES = ["draft", "standard", "high"] as const;
+export type RecordQuality = (typeof RECORD_QUALITIES)[number];
 
 export interface RecordOptions {
   target: string;
@@ -50,6 +59,17 @@ export interface RecordOptions {
   redactSecrets: boolean;
   secretPattern?: string;
   maxDurationSec?: number;
+  /** Keep only a rolling buffer of the last this-many seconds instead of the
+   * whole run, and save it to recording.mp4 when the command ends (#401). */
+  replaySec?: number;
+  /** Also record what the machine plays (start_recording audio: system). */
+  audio?: boolean;
+  /** Name the UI element each click hits in the event log (implies events). */
+  elements?: boolean;
+  /** Capture backend; unset (auto) lets start_recording choose. */
+  backend?: Exclude<RecordBackend, "auto">;
+  /** Encoder preset; unset is start_recording's default. */
+  quality?: RecordQuality;
   /** Also log input events, follow app logs, and sample CPU/memory onto the
    * recording's clock (#355): the sidecars bug_report and index_recording read. */
   events?: boolean;
@@ -91,7 +111,8 @@ Usage:
   screencast-mcp --version | --help
 
 record options:
-  --target <target>       full | monitor:<i> | window:<title> | region:x,y,w,h (default full)
+  --target <target>       full | monitor:<i> | window:<title> | window:exe=<app.exe> |
+                          window:hwnd=<n> | region:x,y,w,h (default full)
   --fps <n>               capture frame rate, 1-120 (default 15)
   --out <dir>             output folder (default screencast-evidence)
   --artifacts <when>      make the GIF and contact sheet on: failure | always | never (default failure)
@@ -105,6 +126,17 @@ record options:
   --secret-pattern <re>   with --redact-secrets, the regex to blur instead of the default
   --max-duration <sec>    stop recording after <sec> seconds, an integer 0-${MAX_RECORDING_CAP_SEC}
                           (0 = no cap; default SCREENCAST_MAX_RECORDING_SEC, else 3600)
+  --replay <sec>          keep only the last <sec> seconds (an integer ${MIN_REPLAY_SEC}-${MAX_REPLAY_SEC}, at least
+                          --last) in a rolling buffer with no cap, and save them to
+                          recording.mp4 when the command fails (or on every run with
+                          --artifacts always): bounded disk for long runs. Needs backend
+                          gdigrab or ddagrab, not wgc; not with --perf or --log
+  --backend <name>        auto | gdigrab | ddagrab | wgc (default auto: wgc for a window,
+                          else gdigrab)
+  --quality <preset>      encoder preset: draft | standard | high (default standard)
+  --audio                 also record what the machine plays (needs a loopback device)
+  --elements              name the UI element each click hits in recording.events.jsonl
+                          (implies --events)
   --events                also log clicks, scrolls and typing bursts to recording.events.jsonl
   --perf                  also sample CPU and memory to recording.perf.jsonl
   --log <path>            follow an app log into recording.logs.jsonl (repeatable)
@@ -130,6 +162,13 @@ function number(value: string, flag: string, min: number, max = Infinity, intege
     throw new CliUsageError(`${flag} must be ${integer ? "an integer" : "a number"} ${range}, got "${value}".`);
   }
   return n;
+}
+
+function oneOf<T extends string>(value: string, flag: string, allowed: readonly T[]): T {
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new CliUsageError(`${flag} must be ${allowed.slice(0, -1).join(", ")}, or ${allowed[allowed.length - 1]}, got "${value}".`);
+  }
+  return value as T;
 }
 
 function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOptions {
@@ -187,6 +226,26 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
         // instead of leaving the run unrecorded (#257).
         options.maxDurationSec = number(value(), flag, 0, MAX_RECORDING_CAP_SEC, true);
         break;
+      case "--replay":
+        // start_recording's replayBufferSec bounds, checked here for the same
+        // reason as --max-duration: a bad value must not cost the recording.
+        options.replaySec = number(value(), flag, MIN_REPLAY_SEC, MAX_REPLAY_SEC, true);
+        break;
+      case "--backend": {
+        const v = oneOf(value(), flag, RECORD_BACKENDS);
+        if (v === "auto") delete options.backend;
+        else options.backend = v;
+        break;
+      }
+      case "--quality":
+        options.quality = oneOf(value(), flag, RECORD_QUALITIES);
+        break;
+      case "--audio":
+        options.audio = true;
+        break;
+      case "--elements":
+        options.elements = true;
+        break;
       case "--command-env":
         commandEnv = value();
         break;
@@ -222,6 +281,20 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
         break;
       default:
         throw new CliUsageError(`Unknown record option "${raw}". Run screencast-mcp --help.`);
+    }
+  }
+  if (options.replaySec !== undefined) {
+    // Checked after the loop, so the flags can come in any order.
+    if (options.replaySec < options.lastSec) {
+      throw new CliUsageError(
+        `--replay (${options.replaySec}) must be at least --last (${options.lastSec}): the GIF cannot cover more than the buffer keeps. Raise --replay or lower --last.`,
+      );
+    }
+    if (options.backend === "wgc") {
+      throw new CliUsageError("--replay needs --backend gdigrab or ddagrab (or auto), not wgc.");
+    }
+    if (options.perf || options.logs?.length) {
+      throw new CliUsageError("--replay cannot be combined with --perf or --log: start_recording keeps no perf or log sidecars for a replay buffer.");
     }
   }
   if (commandEnv !== undefined) {
@@ -462,6 +535,9 @@ export interface Evidence {
   redactions?: number;
   /** With --bug-report on a failing run: the package's report.md. */
   bugReport?: string | null;
+  /** With --replay: the rolling buffer's length in seconds. recording is then
+   * the saved end of the run (null when it was not saved). */
+  replaySec?: number;
   warnings: string[];
 }
 
@@ -509,6 +585,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
     gif: null,
     contactSheet: null,
     errors: null,
+    ...(opts.replaySec !== undefined ? { replaySec: opts.replaySec } : {}),
     warnings: [],
   };
   const warn = (msg: string) => {
@@ -525,7 +602,16 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
         fps: opts.fps,
         output: join(outDir, "recording.mp4"),
         overwrite: true,
-        ...(opts.maxDurationSec !== undefined ? { maxDurationSec: opts.maxDurationSec } : {}),
+        // A replay buffer's disk use is bounded, so it runs uncapped unless a cap was asked for (#401).
+        ...(opts.replaySec !== undefined
+          ? { replayBufferSec: opts.replaySec, maxDurationSec: opts.maxDurationSec ?? 0 }
+          : opts.maxDurationSec !== undefined
+            ? { maxDurationSec: opts.maxDurationSec }
+            : {}),
+        ...(opts.backend ? { backend: opts.backend } : {}),
+        ...(opts.quality ? { quality: opts.quality } : {}),
+        ...(opts.audio ? { audio: { source: "system" } } : {}),
+        ...(opts.elements ? { elements: true } : {}),
         ...(opts.events ? { events: true } : {}),
         ...(opts.perf ? { perf: true } : {}),
         ...(opts.logs?.length ? { logs: opts.logs.map((path) => ({ path })) } : {}),
@@ -541,25 +627,45 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
     evidence.exitCode = await deps.run(opts.command);
     evidence.commandSec = Math.round(deps.now() - began) / 1000;
 
+    const failed = evidence.exitCode !== 0;
+    const replay = opts.replaySec !== undefined;
+    if (sessionId && replay && (failed || opts.artifacts === "always")) {
+      // Saved while the buffer still runs, so the clip reaches the moment the
+      // command ended; stop_recording below then discards the buffer (#401).
+      try {
+        const saved = await mustCall(client, "save_replay", {
+          sessionId,
+          lastSec: opts.replaySec,
+          output: join(outDir, "recording.mp4"),
+          overwrite: true,
+        });
+        evidence.recording = String(saved.outputPath);
+        evidence.durationSec = typeof saved.durationSec === "number" ? saved.durationSec : null;
+      } catch (err) {
+        warn(`save_replay failed, so there is no recording of this run: ${errorMessage(err)}`);
+      }
+    }
     if (sessionId) {
       try {
         const stopped = await mustCall(client, "stop_recording", { sessionId });
-        evidence.recording = String(stopped.outputPath);
-        evidence.durationSec = typeof stopped.durationSec === "number" ? stopped.durationSec : null;
+        if (!replay) {
+          evidence.recording = String(stopped.outputPath);
+          evidence.durationSec = typeof stopped.durationSec === "number" ? stopped.durationSec : null;
+        }
         evidence.status = typeof stopped.status === "string" ? stopped.status : null;
         // stop_recording reports endReason only for a session that had
         // already ended; one it stopped itself ended because we stopped it.
         evidence.endReason =
           typeof stopped.endReason === "string" ? stopped.endReason : evidence.status === "stopped" ? "stopped" : null;
-        const early = earlyEndWarning(evidence.status, evidence.endReason, evidence.durationSec);
+        // A saved buffer's length is not when the capture ended, so no "at N s".
+        const early = earlyEndWarning(evidence.status, evidence.endReason, replay ? null : evidence.durationSec);
         if (early) warn(early);
       } catch (err) {
         warn(`stop_recording failed: ${errorMessage(err)}`);
       }
     }
 
-    const failed = evidence.exitCode !== 0;
-    const wanted = opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
+    const wanted =opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
     if (evidence.recording && wanted) {
       // Blurred copy for the shareable files (#322); the raw recording stays
       // as is. If the scan fails, the files are skipped, never made unblurred.

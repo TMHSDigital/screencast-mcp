@@ -165,6 +165,101 @@ describe("runRecord evidence", () => {
     expect(plain.calls.find((c) => c.name === "start_recording")?.args).not.toHaveProperty("events");
   });
 
+  it("passes --backend, --quality, --audio and --elements to start_recording (#401)", async () => {
+    const stopped = { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 };
+    // The parsed flags, minus outDir so run() keeps its temp folder.
+    const parsed = (argv: string[]): Partial<RecordOptions> => {
+      const { outDir: _outDir, ...rest } = recordOpts(["record", ...argv, "--", "x"]);
+      return rest;
+    };
+    const r = await run({ start_recording: started, stop_recording: stopped }, 0, parsed(["--backend", "ddagrab", "--quality=high", "--audio", "--elements"]));
+    expect(r.calls.find((c) => c.name === "start_recording")?.args).toMatchObject({
+      backend: "ddagrab",
+      quality: "high",
+      audio: { source: "system" },
+      elements: true,
+    });
+    const plain = await run({ start_recording: started, stop_recording: stopped }, 0, parsed(["--backend", "auto"]));
+    const args = plain.calls.find((c) => c.name === "start_recording")?.args ?? {};
+    for (const key of ["backend", "quality", "audio", "elements", "replayBufferSec", "maxDurationSec"]) expect(args).not.toHaveProperty(key);
+    expect(plain.calls.some((c) => c.name === "save_replay")).toBe(false);
+    expect(plain.evidence).not.toHaveProperty("replaySec");
+  });
+
+  describe("--replay (#401)", () => {
+    const stopped = { sessionId: "s1", status: "stopped", outputPath: "session.mp4", durationSec: null };
+    const saved = { sessionId: "s1", outputPath: "replay.mp4", durationSec: 120 };
+    const names = (calls: Array<{ name: string }>) => calls.map((c) => c.name);
+
+    it("starts an uncapped replay buffer and saves it before the artifacts on failure", async () => {
+      const r = await run(
+        {
+          start_recording: started,
+          save_replay: saved,
+          stop_recording: stopped,
+          export_gif: { outputPath: "evidence.gif" },
+          contact_sheet: { outputPath: "contact-sheet.png" },
+          bug_report: { outputDir: join("out", "bug-report") },
+        },
+        1,
+        { replaySec: 120, bugReport: true },
+      );
+      expect(r.calls.find((c) => c.name === "start_recording")?.args).toMatchObject({ replayBufferSec: 120, maxDurationSec: 0 });
+      expect(names(r.calls)).toEqual(["start_recording", "save_replay", "stop_recording", "export_gif", "contact_sheet", "bug_report"]);
+      const save = r.calls.find((c) => c.name === "save_replay")?.args;
+      expect(save).toMatchObject({ sessionId: "s1", lastSec: 120, overwrite: true });
+      expect(String(save?.output)).toMatch(/recording\.mp4$/);
+      // The buffer is discarded by a plain stop; its save is what the artifacts read.
+      expect(r.calls.find((c) => c.name === "stop_recording")?.args).toEqual({ sessionId: "s1" });
+      expect(r.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: "replay.mp4", start: 90, duration: 30 });
+      expect(r.calls.find((c) => c.name === "contact_sheet")?.args).toMatchObject({ input: "replay.mp4" });
+      expect(r.calls.find((c) => c.name === "bug_report")?.args).toMatchObject({ input: "replay.mp4" });
+      expect(r.evidence).toMatchObject({ recording: "replay.mp4", durationSec: 120, replaySec: 120, status: "stopped", endReason: "stopped", warnings: [] });
+    });
+
+    it("saves nothing when the command passes, unless --artifacts always", async () => {
+      const pass = await run({ start_recording: started, save_replay: saved, stop_recording: stopped }, 0, { replaySec: 120 });
+      expect(names(pass.calls)).toEqual(["start_recording", "stop_recording"]);
+      expect(pass.evidence).toMatchObject({ recording: null, durationSec: null, gif: null, replaySec: 120, warnings: [] });
+
+      const always = await run(
+        { start_recording: started, save_replay: saved, stop_recording: stopped, export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
+        0,
+        { replaySec: 120, artifacts: "always" },
+      );
+      expect(names(always.calls)).toEqual(["start_recording", "save_replay", "stop_recording", "export_gif", "contact_sheet"]);
+      expect(always.evidence).toMatchObject({ recording: "replay.mp4", gif: "g.gif" });
+    });
+
+    it("still saves a failing run with --artifacts never, and keeps an explicit cap", async () => {
+      const r = await run({ start_recording: started, save_replay: saved, stop_recording: stopped }, 1, { replaySec: 120, artifacts: "never", maxDurationSec: 7200 });
+      expect(r.calls.find((c) => c.name === "start_recording")?.args).toMatchObject({ replayBufferSec: 120, maxDurationSec: 7200 });
+      expect(names(r.calls)).toEqual(["start_recording", "save_replay", "stop_recording"]);
+      expect(r.evidence.recording).toBe("replay.mp4");
+    });
+
+    it("warns and makes no artifacts when save_replay fails", async () => {
+      const r = await run(
+        { start_recording: started, save_replay: new Error("buffer is empty"), stop_recording: stopped, export_gif: { outputPath: "g.gif" } },
+        1,
+        { replaySec: 120, ocrErrors: true, bugReport: true },
+      );
+      expect(names(r.calls)).toEqual(["start_recording", "save_replay", "stop_recording"]);
+      expect(r.evidence).toMatchObject({ recording: null, gif: null, status: "stopped" });
+      expect(r.evidence.warnings.join(" ")).toMatch(/save_replay failed, so there is no recording of this run: .*buffer is empty/);
+    });
+
+    it("warns without a misleading time when the buffer's capture crashed", async () => {
+      const r = await run(
+        { start_recording: started, save_replay: saved, stop_recording: { ...stopped, status: "failed", endReason: "crashed" } },
+        1,
+        { replaySec: 120, artifacts: "never" },
+      );
+      expect(r.evidence.warnings.join(" ")).toMatch(/the recording failed before the command finished/);
+      expect(r.evidence.warnings.join(" ")).not.toMatch(/at 120 s/);
+    });
+  });
+
   it("records endReason stopped and no warning for a normal run", async () => {
     const r = await run(
       { start_recording: started, stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 } },

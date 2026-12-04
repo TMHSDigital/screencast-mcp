@@ -13,7 +13,7 @@ inputs:
     description: The test command to run while recording, as one line for cmd.exe (so `npm test && npm run e2e` and `-g "a & b"` work as written).
     required: true
   target:
-    description: "What to record: full | monitor:<i> | window:<title> | window:exe=<app.exe> | region:x,y,w,h."
+    description: "What to record: full | monitor:<i> | window:<title> | window:exe=<app.exe> | window:hwnd=<n> | region:x,y,w,h."
     default: full
   fps:
     description: Capture frame rate (1-120).
@@ -27,6 +27,21 @@ inputs:
   max-duration:
     description: Stop recording after this many seconds, an integer up to 604800 (0 = no cap). Empty uses SCREENCAST_MAX_RECORDING_SEC, else 3600. A run longer than the cap gets a warning, since the GIF then shows the end of the recording, not of the run.
     default: ""
+  replay-seconds:
+    description: "Keep only the last this-many seconds (an integer 4-3600, at least last-seconds) in a rolling buffer with no cap, and save them as recording.mp4 when the command fails (or on every run with artifacts: always). Bounded disk for multi-hour runs. Needs backend gdigrab or ddagrab, not wgc; not with perf or logs. Empty records the whole run."
+    default: ""
+  backend:
+    description: "Capture backend: auto (wgc for a window, else gdigrab), gdigrab, ddagrab (one display on the GPU), or wgc (a window even when covered; FFmpeg 8+)."
+    default: auto
+  quality:
+    description: "Encoder preset: draft, standard, or high. Empty uses the default (standard)."
+    default: ""
+  audio:
+    description: Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack.
+    default: "false"
+  elements:
+    description: Name the UI element each click hits in recording.events.jsonl (implies events).
+    default: "false"
   discard-on-success:
     description: Delete the recording when the command passes, so green runs upload nothing but evidence.json.
     default: "true"
@@ -197,6 +212,11 @@ runs:
         SC_PERF: ${{ inputs.perf }}
         SC_LOGS: ${{ inputs.logs }}
         SC_BUG_REPORT: ${{ inputs.bug-report }}
+        SC_REPLAY: ${{ inputs.replay-seconds }}
+        SC_BACKEND: ${{ inputs.backend }}
+        SC_QUALITY: ${{ inputs.quality }}
+        SC_AUDIO: ${{ inputs.audio }}
+        SC_ELEMENTS: ${{ inputs.elements }}
       run: |
         $PSNativeCommandArgumentPassing = 'Windows'
         $cliArgs = @('record', '--target', $env:SC_TARGET, '--fps', $env:SC_FPS, '--out', $env:SC_OUT,
@@ -210,6 +230,11 @@ runs:
         if ($env:SC_PERF -eq 'true') { $cliArgs += '--perf' }
         foreach ($log in ($env:SC_LOGS -split "`r?`n")) { if ($log.Trim()) { $cliArgs += @('--log', $log.Trim()) } }
         if ($env:SC_BUG_REPORT -eq 'true') { $cliArgs += '--bug-report' }
+        if ($env:SC_REPLAY) { $cliArgs += @('--replay', $env:SC_REPLAY) }
+        if ($env:SC_BACKEND) { $cliArgs += @('--backend', $env:SC_BACKEND) }
+        if ($env:SC_QUALITY) { $cliArgs += @('--quality', $env:SC_QUALITY) }
+        if ($env:SC_AUDIO -eq 'true') { $cliArgs += '--audio' }
+        if ($env:SC_ELEMENTS -eq 'true') { $cliArgs += '--elements' }
         if ($env:SC_CLI_PATH) { & node $env:SC_CLI_PATH @cliArgs } else { & npx -y $env:SC_PACKAGE @cliArgs }
         $code = $LASTEXITCODE
         "exit-code=$code" >> $env:GITHUB_OUTPUT
