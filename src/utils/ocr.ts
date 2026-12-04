@@ -226,6 +226,12 @@ export function regexRanges(texts: string[], query: string, budgetMs = REGEX_BUD
  * lines. Plain queries also match through normalizeForMatch. Each hit is
  * boxed around the words it spans. Pure. */
 export function findMatches(lines: OcrLine[], query: string, regex = false): TextMatch[] {
+  return findLineMatches(lines, query, regex).map((m) => m.match);
+}
+
+/** findMatches, with the line each hit is on. Two lines can have the same
+ * text, so a caller that needs the line must not look it up by text. */
+export function findLineMatches(lines: OcrLine[], query: string, regex = false): Array<{ match: TextMatch; line: OcrLine }> {
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ScreencastError(`The query is ${query.length} characters; at most ${MAX_QUERY_LENGTH} are allowed.`);
   }
@@ -241,7 +247,7 @@ export function findMatches(lines: OcrLine[], query: string, regex = false): Tex
     return { line, spans, text };
   });
   const regexHits = regex ? regexRanges(rebuilt.map((r) => r.text), query) : null;
-  const out: TextMatch[] = [];
+  const out: Array<{ match: TextMatch; line: OcrLine }> = [];
   rebuilt.forEach(({ line, spans }, i) => {
     let ranges: Array<[number, number]> = [];
     if (regexHits) {
@@ -263,7 +269,7 @@ export function findMatches(lines: OcrLine[], query: string, regex = false): Tex
       const words = spans.filter((s) => s.start < end && s.end > start).map((s) => s.word);
       if (words.length === 0 || words.every((w) => boxed.has(w))) continue;
       words.forEach((w) => boxed.add(w));
-      out.push({ text: words.map((w) => w.text).join(" "), line: line.text, ...unionRect(words) });
+      out.push({ match: { text: words.map((w) => w.text).join(" "), line: line.text, ...unionRect(words) }, line });
     }
   });
   return out;

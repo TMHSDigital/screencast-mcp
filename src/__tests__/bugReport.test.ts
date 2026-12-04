@@ -136,6 +136,12 @@ describe("secret scan helpers (#198)", () => {
     expect(sampleWindow(5, 2, 6)).toEqual({ start: 3, end: 6 });
   });
 
+  it("boxes every one of several lines with the same text (#449)", () => {
+    const frames = [{ t: 0, width: 400, height: 300, path: "", lines: [line("token = abc12345", 40, 20), line("token = abc12345", 120, 20), line("token = abc12345 token = abc12345", 200, 20)] }];
+    const { redactRegions } = scanMatches({ frames, step: 1, end: 1 }, DEFAULT_SECRET_PATTERN, true, "line");
+    expect(redactRegions.map((r) => r.y)).toEqual([36, 116, 196]);
+  });
+
   it("merges a box that stays on screen across samples, keeping separate ones apart", () => {
     const merged = mergeRedactions([
       { x: 10, y: 10, width: 100, height: 20, start: 0, end: 2 },

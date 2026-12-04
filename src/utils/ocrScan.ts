@@ -12,7 +12,7 @@ import { ScreencastError } from "./errors.js";
 import { probeMedia, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
 import { buildSampleAtTimestampArgs, buildSampleByFpsArgs, planFpsSampling } from "./media.js";
-import { recognize, mergePasses, findMatches, redactionRects, passScales, type OcrLine, type TextMatch } from "./ocr.js";
+import { recognize, mergePasses, findLineMatches, redactionRects, passScales, type OcrLine, type TextMatch } from "./ocr.js";
 import type { Rect } from "./diff.js";
 import { mapPool } from "./pool.js";
 
@@ -184,13 +184,12 @@ export function scanMatches(
   const matches: TimedMatch[] = [];
   const redactRegions: TimedRect[] = [];
   for (const frame of scan.frames) {
-    const hits = findMatches(frame.lines, query, regex);
+    const found = findLineMatches(frame.lines, query, regex);
+    const hits = found.map((f) => f.match);
     const window = sampleWindow(frame.t, scan.step, scan.end);
-    // redactionRects maps boxes one to one.
-    const boxes =
-      scope === "line"
-        ? [...new Set(hits.map((h) => frame.lines.find((l) => l.text === h.line) ?? h))]
-        : hits;
+    // redactionRects maps boxes one to one. One box per matching line, by
+    // the line itself: two lines with the same text each get theirs.
+    const boxes = scope === "line" ? [...new Set(found.map((f) => f.line))] : hits;
     for (const hit of hits) matches.push({ t: frame.t, ...hit });
     for (const rect of redactionRects(boxes, frame)) redactRegions.push({ ...rect, ...window });
   }
