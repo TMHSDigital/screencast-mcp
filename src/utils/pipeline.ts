@@ -47,7 +47,7 @@ import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { layerSteps, type LayerMedia } from "./layers.js";
 import { buildTextAss } from "./textScene.js";
 import { exportArgs, type ExportSpec, type ResolvedExport } from "./export.js";
-import { enhanceParts, transformParts } from "./transform.js";
+import { enhanceParts, transformParts, trfOption, type StabilizeMethod } from "./transform.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -119,7 +119,7 @@ export interface PipelineOptions {
   /** Where libass finds the bundled fonts. */
   fontsDir?: string;
   /** The text file and font per title_card step (#367). */
-  titles?: Record<number, { textFile: string; fontFile: string; assFile?: string }>;
+  titles?: Record<number, { textFile: string; fontFile: string; assFile?: string; qrFile?: string }>;
   /** Codec, rate control and container for the result (#428), with the
    * encoder already chosen and, for two passes, the stats file. */
   export?: { spec: ExportSpec; encoder: string; passlog?: string };
@@ -134,6 +134,19 @@ export interface PipelineOptions {
   layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
   words?: Record<number, { cues: Cue[]; assPath: string }>;
+  /** Where each vidstab stabilize step's motion file goes (#432); without
+   * one the plan names a placeholder, which placeTrf fills in. */
+  trf?: Record<number, string>;
+}
+
+/** A stabilize step (#432): which stabilizer it uses and, for vidstab, the
+ * detect pass to run before the main command. `trf` is the motion file as
+ * both commands name it (a placeholder until placeTrf). */
+export interface StabilizePass {
+  step: number;
+  method: StabilizeMethod;
+  trf?: string;
+  args?: string[];
 }
 
 export interface PipelinePlan {
@@ -155,14 +168,36 @@ export interface PipelinePlan {
   geometry: { sx: number; sy: number; ox: number; oy: number } | null;
   /** Probes still to run, in step order; until then the plan uses stand-ins. */
   pending: PipelinePending[];
-  /** Files the command reads that the plan wrote the text of (cursor sendcmd
-   * scripts): the caller writes them before running it. */
-  files: Array<{ path: string; content: string }>;
+  /** Files the command reads that the plan made the content of (cursor sendcmd
+   * scripts, .ass text, a title card's QR PNG): the caller writes them before
+   * running it. */
+  files: Array<{ path: string; content: string | Uint8Array }>;
   /** The export settings that applied (#428); with twoPass, run
    * firstPassArgs(args, output) first. */
   export?: ResolvedExport;
   /** Where edits begin or change, on the result's clock (#430). */
   marks: Array<{ t: number; label: string }>;
+  /** Stabilize steps in order (#432); run each one's `args` before `args`. */
+  stabilize: StabilizePass[];
+}
+
+/** Where a title card's QR PNG goes: next to its text file, real or a dry run's placeholder. */
+const qrFileBeside = (textFile: string) => (/\.txt>?$/.test(textFile) ? textFile.replace(/\.txt(>?)$/, "_qr.png$1") : `${textFile}.qr.png`);
+
+const trfPlaceholder = (step: number) => `<stabilize ${step + 1}.trf>`;
+
+/** Put real motion-file paths into a plan whose vidstab steps still name
+ * placeholders (#432): `pathFor(step)` is where that step's .trf goes; it is
+ * escaped for the filter graph here. Pure. */
+export function placeTrf(plan: PipelinePlan, pathFor: (step: number) => string): PipelinePlan {
+  const swaps = plan.stabilize.filter((s) => s.trf === trfPlaceholder(s.step)).map((s) => [s.trf!, trfOption(pathFor(s.step))] as const);
+  if (swaps.length === 0) return plan;
+  const fix = (a: string) => swaps.reduce((t, [from, to]) => t.split(from).join(to), a);
+  return {
+    ...plan,
+    args: plan.args.map(fix),
+    stabilize: plan.stabilize.map((s) => ({ ...s, ...(s.trf && { trf: fix(s.trf) }), ...(s.args && { args: s.args.map(fix) }) })),
+  };
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -240,6 +275,7 @@ export function planPipeline(
   const timeOps: TimeOp[] = [];
   const pending: PipelinePending[] = [];
   const files: PipelinePlan["files"] = [];
+  const stabilize: StabilizePass[] = [];
   // An audio step that mixed in other files (#426): a later probe cannot
   // rebuild that audio, which needs those inputs.
   let mixedInAt = 0;
@@ -623,7 +659,20 @@ export function planPipeline(
       }
       case "enhance": {
         const { op: _op, ...eo } = s;
-        const e = enhanceParts(eo);
+        const given = opts.trf?.[i];
+        const trf = given ? trfOption(given) : trfPlaceholder(i);
+        const e = enhanceParts(eo, { trf, fps });
+        if (e.detect) {
+          // The detect pass decodes the same input through the same graph so
+          // far, so it measures the frames the transform will get (#432).
+          const detectGraph = [...graph, `${cur}${e.detect}[${tag}d]`].join(";");
+          stabilize.push({
+            step: i,
+            method: "vidstab",
+            trf,
+            args: ["-y", ...inputArgs, "-i", input, ...extraInputs, "-filter_complex", detectGraph, "-map", `[${tag}d]`, "-an", "-f", "null", "-"],
+          });
+        } else if (e.stabilize) stabilize.push({ step: i, method: e.stabilize });
         chain(e.video);
         summary.push(e.summary);
         break;
@@ -686,8 +735,11 @@ export function planPipeline(
           fontSize,
           ...(a.assFile && { assFile: a.assFile }),
           ...(opts.fontsDir && { fontsDir: opts.fontsDir }),
+          // The QR's PNG goes beside the card's text file (#434).
+          ...(s.qr && { qrFile: a.qrFile ?? qrFileBeside(a.textFile), tag }),
         });
         if (card.ass && a.assFile) files.push({ path: a.assFile, content: card.ass });
+        if (card.qr) files.push({ path: card.qr.file, content: card.qr.png });
         graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${cur}setsar=1,format=yuv420p[${tag}v]`);
         const [first, second] = intro ? ["c", "v"] : ["v", "c"];
         if (src.hasAudio) {
@@ -708,7 +760,7 @@ export function planPipeline(
         if (dur !== null) dur += card.duration;
         // Markers, cues and logged events land after the intro.
         if (intro) timeOps.push({ op: "shift", sec: card.duration });
-        summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s`);
+        summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s${card.qr ? `, QR code ${card.qr.side} px${card.qr.plate ? " on a white plate" : ""}` : ""}`);
         break;
       }
       case "music": {
@@ -812,5 +864,5 @@ export function planPipeline(
     .sort((a, b) => a.t - b.t);
   if (chaptersInput !== -1) args.push("-map_chapters", String(chaptersInput));
   args.push(output);
-  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, ...(exported && { export: exported }) };
+  return { args, width: W, height: H, fps, durationSec: dur === null ? null : r3(dur), gif, summary, timeOps, geometry: geo, pending, files, marks, stabilize, ...(exported && { export: exported }) };
 }

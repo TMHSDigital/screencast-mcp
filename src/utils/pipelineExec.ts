@@ -6,11 +6,11 @@
 import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type { ImageContent } from "./errors.js";
+import { ScreencastError, type ImageContent } from "./errors.js";
 import { DEFAULT_MAX_IMAGE_WIDTH, encodeInlineImages } from "./images.js";
-import { requireFfmpeg, runFfmpeg } from "./ffmpeg.js";
+import { hasFilter, requireFfmpeg, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs, runEditJob, type ToolExtra } from "./jobs.js";
-import type { AudioMeasurements, PipelinePlan } from "./pipeline.js";
+import { placeTrf, type AudioMeasurements, type PipelinePlan, type PipelineStep } from "./pipeline.js";
 import { exportAnimation } from "./animExport.js";
 import { sourceStamp, writeEditSpec } from "./editSpec.js";
 import { packageVersion } from "./packageRoot.js";
@@ -26,7 +26,7 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
     const req = await resolveRequest(args);
     const clicks = checkSteps(req.steps, req.input);
     const idle = await scanIdle(ffmpeg, req, extra.signal);
-    const steps = await resolveSecrets(req, dryRun, extra.signal);
+    const steps = pickStabilizers(await resolveSecrets(req, dryRun, extra.signal));
     const work = mkdtempSync(join(tmpdir(), "screencast-pipeline-"));
     // Two-pass stats stay in the temporary folder (#428).
     if (req.encode) req.encode.passlog = join(work, "pass");
@@ -35,17 +35,22 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       // An export_gif tail renders to a temporary mp4 first; a dry run names it plainly.
       const target = req.gif ? (dryRun ? "<temporary stage1.mp4>" : join(work, "stage1.mp4")) : req.output;
       const measured = { idle, clicks, audio: {} as Record<number, AudioMeasurements>, subtitles: {} as Record<number, string> };
-      const planner = makePlanner(steps, req, assets, measured, target);
+      // A vidstab step's motion file lives in the temporary folder, so it goes with it (#432).
+      const basePlanner = makePlanner(steps, req, assets, measured, target);
+      const planner = (chaptersFile?: string) => (dryRun ? basePlanner(chaptersFile) : placeTrf(basePlanner(chaptersFile), (i) => join(work, `s${i}_stabilize.trf`)));
       // A dry run skips the probes and reports them as measuredOnRun.
       const resolved = dryRun ? { plan: planner() } : await resolvePending(ffmpeg, steps, req, planner, measured, work, extra.signal);
       const { plan, chapters, markers } = req.chapters
         ? await addChapters(resolved.plan, planner, req, work, dryRun, extra.signal)
         : { plan: resolved.plan, chapters: [], markers: [] };
+      const detects = plan.stabilize.flatMap((s) => (s.args ? [s.args] : []));
       const result = {
         ...(args.recipe && { recipe: args.recipe, expandedSteps: steps }),
         steps: plan.summary,
         ...(dryRun && plan.pending.length > 0 && { measuredOnRun: plan.pending.map((p) => `step ${p.step + 1}: ${p.kind}`) }),
-        processes: plan.gif ? 2 : 1,
+        processes: (plan.gif ? 2 : 1) + detects.length,
+        // Which stabilizer ran (#432).
+        ...(plan.stabilize.length > 0 && { stabilize: [...new Set(plan.stabilize.map((s) => s.method))].join(", ") }),
         width: plan.width,
         height: plan.height,
         durationSec: plan.durationSec,
@@ -58,6 +63,8 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
 
       for (const f of plan.files) writeFileSync(f.path, f.content);
       const began = Date.now();
+      // vidstab's first pass (#432): measure the motion each stabilize step corrects, in step order.
+      for (const d of detects) await runFfmpeg(d, jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
       // A size target with two passes: the first only measures (#428).
       if (plan.export?.twoPass) await runFfmpeg(firstPassArgs(plan.args, target), jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
       // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
@@ -75,6 +82,23 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+}
+
+/** Choose each stabilize step's method (#432): vidstab when this ffmpeg has
+ * both of its filters, else deshake; asking for vidstab without them fails. */
+export function pickStabilizers(steps: PipelineStep[], has: (filter: string) => boolean = hasFilter): PipelineStep[] {
+  let vidstab: boolean | undefined;
+  return steps.map((s, i) => {
+    if (s.op !== "enhance" || !s.stabilize || s.method === "deshake") return s;
+    vidstab ??= has("vidstabdetect") && has("vidstabtransform");
+    if (s.method === "vidstab" && !vidstab) {
+      throw new ScreencastError(
+        `step ${i + 1}: this ffmpeg has no vidstab filters (it needs libvidstab).`,
+        "Leave method out to use deshake, or install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.",
+      );
+    }
+    return { ...s, method: vidstab ? ("vidstab" as const) : ("deshake" as const) };
+  });
 }
 
 /** A preview's result (#430): the small render, how long it took, the

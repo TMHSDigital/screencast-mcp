@@ -17,6 +17,7 @@ import {
   ocrStatus,
   parseDevices,
   parseFfmpegVersion,
+  stabilizerFor,
   versionText,
 } from "../utils/capabilities.js";
 import { parseToolsets, SELECTABLE_TOOLSETS } from "../utils/toolsets.js";
@@ -104,7 +105,7 @@ export function register(server: McpServer): void {
         if (tools) {
           for (const f of KEY_FILTERS) {
             filters[f.filter] = f.filter === "gfxcapture" ? wgcAvailable() : hasFilter(f.filter);
-            if (!filters[f.filter] && !(f.filter === "gfxcapture" && process.platform !== "win32")) {
+            if (!filters[f.filter] && !f.fallback && !(f.filter === "gfxcapture" && process.platform !== "win32")) {
               problems.push(`No ${f.filter} filter: ${f.tools} unavailable (needs ${f.why}).`);
             }
           }
@@ -164,6 +165,8 @@ export function register(server: McpServer): void {
           ffmpeg: { ...ffmpeg, meetsFfmpeg8 },
           ffprobe,
           filters,
+          // What enhance { stabilize: true } uses unless a method is given (#432).
+          ...(tools ? { stabilizer: stabilizerFor(filters) } : {}),
           devices,
           wgc: { available: filters.gfxcapture === true },
           ...(gpu ? { gpu } : {}),
