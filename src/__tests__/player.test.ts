@@ -23,8 +23,11 @@ const { register: registerAddMarker } = await import("../tools/addMarker.js");
 const { buildChapters, markerPoints, readMarkers } = await import("../utils/chapters.js");
 const {
   buildPlayerFramesArgs, parsePlayerFrameLog, pickPlayerFrames, playerFramePlan, splitJpegs, clientSupportsApps,
+  playerSecretScan, SECRET_KINDS,
   PLAYER_URI, MCP_APP_MIME, MCP_APPS_EXTENSION,
 } = await import("../utils/player.js");
+const { DEFAULT_SECRET_PATTERN } = await import("../utils/secrets.js");
+const { MAX_QUERY_LENGTH } = await import("../utils/ocr.js");
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -211,6 +214,8 @@ describe("the player page's script in jsdom (#243)", () => {
   /** What the page told the agent, one entry per ui/update-model-context. */
   interface ModelContext { content: Content; structuredContent: Record<string, unknown> }
   const contexts: ModelContext[] = [];
+  /** What the stubbed find_text answers the secret scan with; null fails the call (#374). */
+  let scanResult: Record<string, unknown> | null = null;
   let dom: JSDOM;
   let $: (id: string) => HTMLElement;
 
@@ -230,9 +235,11 @@ describe("the player page's script in jsdom (#243)", () => {
           } else if (m.method === "tools/call") {
             calls.push(m.params);
             if (m.params.name === "player_frames") {
-              const r = text({ durationSec: 10, width: 320, height: 180, frameTimes: times, intervalSec: 1, sceneFrames: [5] });
+              const r = text({ durationSec: 10, width: 320, height: 180, frameTimes: times, intervalSec: 1, sceneFrames: [5], secretScan: playerSecretScan() });
               r.content.push(...times.map(() => ({ type: "image", mimeType: "image/jpeg", data: "AA==" }) as never));
               reply({ id: m.id, result: r });
+            } else if (m.params.name === "find_text") {
+              reply({ id: m.id, result: scanResult ? text(scanResult) : { isError: true, content: [{ type: "text", text: "OCR is not available." }] } });
             } else if (m.params.name === "add_marker") {
               const { at, label } = m.params.arguments;
               if (label === "fail me") reply({ id: m.id, result: { isError: true, content: [{ type: "text", text: "Output not allowed." }] } });
@@ -709,6 +716,128 @@ describe("the player page's script in jsdom (#243)", () => {
       expect(ctx.structuredContent.notes).toHaveLength(10);
       expect(ctx.content.filter((c) => c.type === "image")).toHaveLength(8);
       expect(ctx.content[0]?.text).toContain("The frames at the last 8 notes follow");
+    });
+  });
+
+  describe("scan for secrets (#374)", () => {
+    // One text per alternative of the shared secret pattern, and the kind the player should name it.
+    const SAMPLES: Array<[text: string, kind: string]> = [
+      ["sk-abcdefgh1234", "API key"],
+      ["ghp_abcdefghij1234", "GitHub token"],
+      ["ghp-abcdefghij1234", "GitHub token"], // OCR read the _ as -
+      ["github_pat_abcdefghij12", "GitHub token"],
+      ["xoxb-12345678-abcd", "Slack token"],
+      ["AKIAABCDEFGHIJKLMNOP", "AWS access key"],
+      ["AIzaSyA-abcdefghijklmnopqrstuv", "Google API key"],
+      ["eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0", "JWT"],
+      ["password: hunter2", "password"],
+      ["api key = 12345", "API key"],
+      ["Bearer abc.def", "token"],
+      ["token=ghp_abcdefghij1234", "GitHub token"], // the token's shape wins over the label
+      ["secret=xyzzy", "secret"],
+    ];
+    const hit = (text: string, y: number, start = 0, end = 2) => ({
+      match: { t: start, text, line: `export KEY ${text}`, x: 14, y: y + 4, width: 92, height: 12 },
+      region: { x: 10, y, width: 100, height: 20, start, end },
+    });
+    const answer = (hits: Array<ReturnType<typeof hit>>, framesScanned = 10) => ({
+      input: "C:/rec/clip.mp4", imageSize: { width: 320, height: 180 }, scan: { everySec: 1, framesScanned },
+      matchCount: hits.length, matches: hits.map((h) => h.match), redactRegions: hits.map((h) => h.region),
+    });
+    const scan = async (result: Record<string, unknown> | null, done: RegExp) => {
+      scanResult = result;
+      $("scan").click();
+      await vi.waitFor(() => expect($("status").textContent).toMatch(done));
+    };
+    const labels = () => [...$("boxList").children].map((li) => li.firstChild!.textContent ?? "");
+    const suggested = () => labels().filter((l) => l.includes("suggested"));
+    let drawn = 0;
+
+    it("ships a query find_text accepts and a kind for every shape the pattern finds", () => {
+      const { query, kinds } = playerSecretScan();
+      expect(query).toBe(DEFAULT_SECRET_PATTERN);
+      expect(query.length).toBeLessThanOrEqual(MAX_QUERY_LENGTH);
+      expect(kinds).toBe(SECRET_KINDS);
+      for (const k of kinds) expect(() => new RegExp(k.pattern, "i")).not.toThrow();
+      for (const [text] of SAMPLES) {
+        const variants = [text, text.replace(/-/g, "_"), text.replace(/_/g, "-")];
+        expect(variants.some((v) => new RegExp(DEFAULT_SECRET_PATTERN, "i").test(v)), text).toBe(true);
+      }
+    });
+
+    it("one click asks find_text for redaction boxes and adds a box per hit, named by kind and never by text", async () => {
+      drawn = labels().length;
+      const scanBtn = $("scan") as HTMLButtonElement;
+      expect(scanBtn.tagName).toBe("BUTTON"); // focusable, and Enter or Space presses it
+      expect(scanBtn.disabled).toBe(false);
+      await scan(answer(SAMPLES.map(([text], i) => hit(text, i * 12))), /suggested box/);
+      expect(calls.at(-1)).toEqual({
+        name: "find_text",
+        arguments: { input: "C:/rec/clip.mp4", scanEverySec: 1, maxFrames: 60, query: DEFAULT_SECRET_PATTERN, regex: true, redact: true, returnImage: false },
+      });
+      expect($("status").textContent).toMatch(/^13 suggested boxes in 10 frames\./);
+      expect($("status").getAttribute("role")).toBe("status");
+      expect(scanBtn.disabled).toBe(false);
+      expect(scanBtn.hasAttribute("aria-busy")).toBe(false);
+      expect(labels()).toHaveLength(drawn + SAMPLES.length);
+      SAMPLES.forEach(([, kind], i) => {
+        const n = drawn + i + 1;
+        expect(suggested()[i]).toBe(`#${n} suggested: ${kind}, 100${String.fromCharCode(0xd7)}20 at 10,${i * 12} 00:00.0${String.fromCharCode(0x2013)}00:02.0`);
+      });
+      expect($("boxList").querySelectorAll("li.suggested button")[0]?.getAttribute("aria-label")).toBe(`Remove suggested box ${drawn + 1} (API key)`);
+      // No matched text, or the line it was on, reaches the page.
+      const page = dom.window.document.body.innerHTML + [...dom.window.document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).join(" ");
+      for (const leak of ["hunter2", "abcdefghij", "xyzzy", "12345", "export KEY", "eyJ", "AKIA", "AIza"]) expect(page, leak).not.toContain(leak);
+      // On the stage, at a frame inside the windows, the tag carries the number and the kind.
+      key("seek", "Home");
+      const tags = [...$("stage").querySelectorAll(".box.suggested span")].map((s) => s.textContent);
+      expect(tags).toHaveLength(SAMPLES.length);
+      expect(tags[1]).toBe(`${drawn + 2} GitHub token`);
+    });
+
+    it("merges one secret seen on several sampled frames into one box, and a new scan replaces the last one's boxes", async () => {
+      const [gh, pw] = [defined(SAMPLES[1])[0], defined(SAMPLES[8])[0]];
+      await scan(answer([hit(gh, 40, 0, 2), hit(pw, 90, 0, 2), hit(gh, 42, 1, 3), hit(gh, 40, 2, 4), hit(gh, 40, 7, 9)], 8), /suggested box/);
+      expect($("status").textContent).toMatch(/^3 suggested boxes in 8 frames\./);
+      expect(labels()).toHaveLength(drawn + 3); // the drawn boxes stay
+      expect(suggested().map((l) => l.replace(/^#\d+ /, ""))).toEqual([
+        `suggested: GitHub token, 100${String.fromCharCode(0xd7)}22 at 10,40 00:00.0${String.fromCharCode(0x2013)}00:04.0`,
+        `suggested: password, 100${String.fromCharCode(0xd7)}20 at 10,90 00:00.0${String.fromCharCode(0x2013)}00:02.0`,
+        `suggested: GitHub token, 100${String.fromCharCode(0xd7)}20 at 10,40 00:07.0${String.fromCharCode(0x2013)}00:09.0`,
+      ]);
+    });
+
+    it("removes a suggested box from the keyboard, like a drawn one", () => {
+      const rm = defined($("boxList").querySelectorAll<HTMLButtonElement>("li.suggested button")[1]);
+      rm.focus();
+      rm.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+      expect(suggested()).toHaveLength(2);
+      expect(suggested().some((l) => l.includes("password"))).toBe(false);
+      expect(dom.window.document.activeElement?.closest("#boxList")).not.toBeNull();
+    });
+
+    it("exports suggested boxes as ordinary regions with their windows", async () => {
+      const before = calls.length;
+      $("apply").click();
+      await vi.waitFor(() => expect(calls).toHaveLength(before + 1));
+      const regions = defined((calls.at(-1)?.arguments.steps as Array<{ op: string; regions?: object[] }>)[0]?.regions);
+      expect(regions).toHaveLength(drawn + 2);
+      expect(regions.slice(-2)).toEqual([
+        { x: 10, y: 40, width: 100, height: 22, start: 0, end: 4 },
+        { x: 10, y: 40, width: 100, height: 20, start: 7, end: 9 },
+      ]);
+      await vi.waitFor(() => expect($("status").textContent).toBe("Saved C:/out/clip-reviewed.mp4"));
+    });
+
+    it("says so when nothing is found or the scan fails, and leaves the drawn boxes alone", async () => {
+      await scan(answer([], 10), /No secrets found/);
+      expect($("status").textContent).toMatch(/^No secrets found in 10 frames\./);
+      expect(labels()).toHaveLength(drawn);
+      await scan(null, /scan failed/);
+      expect($("status").textContent).toBe("The secret scan failed: OCR is not available.");
+      expect($("status").className).toBe("err");
+      expect(($("scan") as HTMLButtonElement).disabled).toBe(false);
+      expect(labels()).toHaveLength(drawn);
     });
   });
 });

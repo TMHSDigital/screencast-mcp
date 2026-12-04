@@ -51,6 +51,10 @@
   .box { position: absolute; border: 2px solid var(--rec); background: color-mix(in srgb, var(--rec) 28%, transparent); pointer-events: none; }
   .box.draft { border-style: dashed; }
   .box span { position: absolute; top: -1.3rem; left: -2px; font: 11px var(--mono); background: var(--rec); color: #fff; padding: 0 .3rem; border-radius: 3px 3px 0 0; }
+  /* Suggested by the secret scan (#374): amber and dashed until the person exports or removes them. */
+  .box.suggested { border-color: var(--amber); border-style: dashed; background: color-mix(in srgb, var(--amber) 24%, transparent); }
+  .box.suggested span { background: var(--amber); color: #111; white-space: nowrap; }
+  #boxList li.suggested { border-style: dashed; border-color: var(--amber); }
   .controls, .row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .btn {
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
@@ -130,9 +134,10 @@
   <div class="controls">
     <button class="btn" id="play" type="button" disabled>Play</button>
     <button class="btn" id="draw" type="button" aria-pressed="false" disabled>Draw redaction box</button>
+    <button class="btn" id="scan" type="button" disabled>Scan for secrets</button>
     <button class="btn" id="cut" type="button" disabled>Cut selection</button>
     <button class="btn" id="note" type="button" disabled>Add note</button>
-    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Set IN and OUT around a mistake and press Cut selection (X) to remove it. Draw or type boxes over anything secret. Add note (N) leaves the agent a note at the playhead. Press ? for keyboard shortcuts.</span>
+    <span id="hint">Drag the amber handles to trim (or focus one and use the arrow keys). Set IN and OUT around a mistake and press Cut selection (X) to remove it. Draw or type boxes over anything secret, or let Scan for secrets suggest them. Add note (N) leaves the agent a note at the playhead. Press ? for keyboard shortcuts.</span>
   </div>
   <!-- #376: a one-line note at the playhead, saved as a marker and sent to the agent. -->
   <form id="noteForm" class="row" novalidate hidden>

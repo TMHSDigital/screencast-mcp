@@ -9,6 +9,7 @@
  */
 import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
+import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 
 /** The MCP Apps resource the player is served as, and its MIME type. */
 export const PLAYER_URI = "ui://screencast/player";
@@ -31,6 +32,28 @@ export function clientSupportsApps(caps: unknown): boolean {
     | undefined;
   if (!ext || typeof ext !== "object") return false;
   return !Array.isArray(ext.mimeTypes) || ext.mimeTypes.includes(MCP_APP_MIME);
+}
+
+/** What kind of secret a match of DEFAULT_SECRET_PATTERN is (#374). The
+ * player labels a suggested redaction box with the kind, never with the text
+ * it covers. Tried in order (case-insensitive, `_`/`-` swapped as the scan
+ * does), so a token shape wins over a `token=` label in front of it; a match
+ * none of them names is a plain "secret". */
+export const SECRET_KINDS: ReadonlyArray<{ kind: string; pattern: string }> = [
+  { kind: "GitHub token", pattern: "\\bgh[pousr]_[a-z0-9]{10,}|\\bgithub_pat_[a-z0-9_]{10,}" },
+  { kind: "Slack token", pattern: "\\bxox[abprs]-[a-z0-9-]{8,}" },
+  { kind: "AWS access key", pattern: "\\bAKIA[0-9A-Z]{12,}" },
+  { kind: "Google API key", pattern: "\\bAIza[0-9a-z_-]{20,}" },
+  { kind: "JWT", pattern: "\\beyJ[a-z0-9_-]{8,}\\.[a-z0-9_-]{8,}" },
+  { kind: "API key", pattern: "\\b(?:sk|pk|rk)-[a-z0-9_-]{8,}|api.?key" },
+  { kind: "password", pattern: "passw(?:or)?d" },
+  { kind: "token", pattern: "token|bearer|authorization" },
+];
+
+/** What the player's Scan for secrets button needs (#374): the query it gives
+ * find_text (the server's shared secret pattern), and how to name each hit. */
+export function playerSecretScan(): { query: string; kinds: ReadonlyArray<{ kind: string; pattern: string }> } {
+  return { query: DEFAULT_SECRET_PATTERN, kinds: SECRET_KINDS };
 }
 
 export const DEFAULT_PLAYER_FRAMES = 120;

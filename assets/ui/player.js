@@ -58,7 +58,7 @@
   // --- state ---------------------------------------------------------------
   // Frames sit at their real times (#232): an even grid plus scene changes,
   // so frame i shows [times[i], end(i)) and the timeline maps by time.
-  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, drawing: false, playing: null, result: null };
+  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, secretScan: null, drawing: false, playing: null, result: null };
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
   const end = (i) => (i + 1 < S.times.length ? S.times[i + 1] : S.duration);
   const pct = (t) => (S.duration > 0 ? Math.max(0, Math.min(100, (t / S.duration) * 100)) : 0);
@@ -133,6 +133,9 @@
     const every = meta.intervalSec ?? S.duration / S.frames.length;
     $("sampling").textContent = `1 frame / ${every.toFixed(1)}s` + (S.scene.size ? `, +${S.scene.size} at scene changes` : "");
     ["play", "draw", "cut", "note"].forEach((id) => ($(id).disabled = false));
+    // The scan needs the server's secret pattern (#374); an older server sends none.
+    S.secretScan = meta.secretScan && typeof meta.secretScan.query === "string" ? meta.secretScan : null;
+    $("scan").disabled = !S.secretScan;
     $("boxFields").disabled = false;
     for (const id of ["seek", "hIn", "hOut"]) $(id).removeAttribute("aria-disabled");
     show(0);
@@ -358,9 +361,9 @@
     S.boxes.forEach((r, n) => {
       if (!activeAt(r, t)) return;
       const el = document.createElement("div");
-      el.className = "box";
+      el.className = r.suggested ? "box suggested" : "box";
       const tag = document.createElement("span");
-      tag.textContent = String(n + 1);
+      tag.textContent = r.suggested ? `${n + 1} ${r.kind}` : String(n + 1);
       el.appendChild(tag);
       stage.appendChild(el);
       placeBox(el, r);
@@ -372,12 +375,14 @@
     list.replaceChildren();
     S.boxes.forEach((r, n) => {
       const li = document.createElement("li");
-      li.textContent = `#${n + 1} ${r.width}\u00d7${r.height} at ${r.x},${r.y}`;
+      // A suggested box (#374) is named by its kind of secret, never by the text under it.
+      li.textContent = `#${n + 1} ${r.suggested ? `suggested: ${r.kind}, ` : ""}${r.width}\u00d7${r.height} at ${r.x},${r.y}`;
       if (windowText(r)) li.textContent += ` ${windowText(r)}`;
+      if (r.suggested) li.className = "suggested";
       const rm = document.createElement("button");
       rm.type = "button";
       rm.textContent = "\u2715";
-      rm.setAttribute("aria-label", `Remove box ${n + 1}`);
+      rm.setAttribute("aria-label", r.suggested ? `Remove suggested box ${n + 1} (${r.kind})` : `Remove box ${n + 1}`);
       rm.addEventListener("click", () => {
         S.boxes.splice(n, 1);
         render();
@@ -390,6 +395,73 @@
       list.appendChild(li);
     });
   }
+  // --- scan for secrets (#374): OCR suggests boxes, the person checks them ---
+  /** Frames the scan reads at most (about a second each), and boxes it adds at most. */
+  const SCAN_MAX_FRAMES = 60, SCAN_MAX_BOXES = 60;
+  /** The kind of secret a matched text is, by the server's list; "secret" when none names it. Pure. */
+  function secretKind(text, kinds) {
+    const variants = [text, text.replace(/-/g, "_"), text.replace(/_/g, "-")];
+    for (const k of kinds || []) {
+      let re;
+      try { re = new RegExp(k.pattern, "i"); } catch { continue; }
+      if (variants.some((v) => re.test(v))) return String(k.kind);
+    }
+    return "secret";
+  }
+  /** One box per secret: the scan reports a hit on every sampled frame, so the
+   * same kind at the same place over touching windows becomes one box. Pure. */
+  function mergeSuggested(boxes) {
+    const near = (a, b) => ["x", "y", "width", "height"].every((f) => Math.abs(a[f] - b[f]) <= 6);
+    const out = [];
+    for (const b of [...boxes].sort((p, q) => p.start - q.start)) {
+      const prev = out.find((o) => o.kind === b.kind && near(o, b) && b.start <= o.end + 0.001);
+      if (!prev) { out.push({ ...b }); continue; }
+      const x = Math.min(prev.x, b.x), y = Math.min(prev.y, b.y);
+      prev.width = Math.max(prev.x + prev.width, b.x + b.width) - x;
+      prev.height = Math.max(prev.y + prev.height, b.y + b.height) - y;
+      prev.x = x;
+      prev.y = y;
+      prev.end = Math.max(prev.end, b.end);
+    }
+    return out;
+  }
+  $("scan").addEventListener("click", async () => {
+    const input = S.input, scan = S.secretScan;
+    if (!input || !scan) return;
+    $("scan").disabled = true;
+    $("scan").setAttribute("aria-busy", "true");
+    status("Scanning for secrets (this reads the frames with OCR and can take a minute)...");
+    try {
+      const j = resultJson(await callTool("find_text", {
+        input, scanEverySec: 1, maxFrames: SCAN_MAX_FRAMES, query: scan.query, regex: true, redact: true, returnImage: false,
+      })) || {};
+      if (S.input !== input) return; // another recording was opened meanwhile
+      const matches = Array.isArray(j.matches) ? j.matches : [];
+      // redactRegions[i] is the padded, timed box of matches[i]; only the kind of the text is kept.
+      const found = (Array.isArray(j.redactRegions) ? j.redactRegions : [])
+        .filter((r) => r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width >= 1 && r.height >= 1)
+        .map((r, i) => ({
+          x: r.x, y: r.y, width: r.width, height: r.height,
+          start: Number.isFinite(r.start) ? r.start : 0, end: Number.isFinite(r.end) ? r.end : S.duration,
+          suggested: true, kind: secretKind(String(matches[i]?.text ?? ""), scan.kinds),
+        }));
+      const merged = mergeSuggested(found);
+      const boxes = merged.slice(0, SCAN_MAX_BOXES);
+      // A new scan replaces the last one's suggestions; drawn and typed boxes stay.
+      S.boxes = [...S.boxes.filter((b) => !b.suggested), ...boxes];
+      render();
+      const frames = j.scan?.framesScanned ? ` in ${j.scan.framesScanned} frames` : "";
+      const more = merged.length > boxes.length ? ` (the first ${boxes.length} of ${merged.length})` : "";
+      if (boxes.length === 0) status(`No secrets found${frames}. OCR can miss small or brief text: look before sharing.`);
+      else status(`${boxes.length} suggested box${boxes.length === 1 ? "" : "es"}${more}${frames}. Check them, and remove any that are wrong, before exporting.`, "ok");
+    } catch (err) {
+      if (S.input === input) status(`The secret scan failed: ${err.message}`, "err");
+    } finally {
+      $("scan").removeAttribute("aria-busy");
+      $("scan").disabled = !S.secretScan;
+    }
+  });
+
   img.addEventListener("load", placeBoxes);
   new ResizeObserver(placeBoxes).observe(stage);
 
@@ -670,7 +742,8 @@
     const steps = [];
     // Redact first, so a box covers every frame of the kept range. That also
     // keeps a box's start/end in the original video's time, not the trimmed copy's.
-    if (S.boxes.length) steps.push({ op: "redact", regions: S.boxes.map((b) => ({ ...b })) });
+    // A suggested box goes out as an ordinary region: its kind stays in the player.
+    if (S.boxes.length) steps.push({ op: "redact", regions: S.boxes.map(({ suggested: _s, kind: _k, ...region }) => region) });
     // Cuts are in the original video's time too, so they go before the trim.
     if (S.cuts.length) steps.push({ op: "cut", ranges: S.cuts.map((c) => ({ ...c })) });
     const tin = Math.round((S.times[S.inI] || 0) * 1000) / 1000, tout = Math.round(end(S.outI) * 1000) / 1000;
