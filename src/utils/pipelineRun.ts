@@ -711,11 +711,12 @@ export function writeSidecars(
   markers: Marker[],
 ): { subtitlesPath?: string; markersPath?: string; eventsPath?: string; logsPath?: string; perfPath?: string } {
   const out: ReturnType<typeof writeSidecars> = {};
-  // An output with the input's base name in its folder would write over the
-  // input's own transcript and markers (#394).
+  // The transcript is keyed on the base name (demo.srt): an output with the
+  // input's base name in its folder would write over the input's own (#394).
+  // Markers carry the output's full name, so they are its own file.
   const shared = sharesSidecars(req.input, req.output);
-  if (shared && (transcript || markers.length > 0)) {
-    req.warnings.push("Subtitles and markers were not written beside the output: it has the input's base name in the same folder, so they would replace the input's own. The chapters are in the file.");
+  if (shared && transcript) {
+    req.warnings.push("Subtitles were not written beside the output: it has the input's base name in the same folder, so they would replace the input's own.");
   }
   if (transcript && !shared) {
     try {
@@ -728,9 +729,10 @@ export function writeSidecars(
       /* best effort */
     }
   }
-  if (markers.length > 0 && !shared) {
+  if (markers.length > 0) {
     try {
-      out.markersPath = writeMarkers(req.output, markers.filter((m) => m.t < (plan.durationSec ?? Infinity)));
+      const kept = markers.filter((m) => m.t < (plan.durationSec ?? Infinity));
+      out.markersPath = writeMarkers(req.output, kept, undefined, sidecarPath(req.output, "markers.json"));
     } catch {
       /* best effort: the chapters are in the file */
     }

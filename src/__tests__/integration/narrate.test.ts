@@ -109,7 +109,7 @@ describe.skipIf(!TTS)("narrate against the Windows speech engine (#175)", { time
     expect((res.lines as Array<{ t: number }>).map((l) => l.t)).toEqual([2, 2.5]);
     expect((res.warnings as string[]).join(" ")).toMatch(/past the next line/);
     const out = res.outputPath as string;
-    expect(existsSync(out.replace(/\.mp4$/, ".markers.json"))).toBe(true);
+    expect(existsSync(`${out}.markers.json`)).toBe(true);
     // The tone is untouched before the narration and back after it.
     const lv = await levels(out);
     const before = lv.filter((w) => w.t > 0.5 && w.t < 1.8);

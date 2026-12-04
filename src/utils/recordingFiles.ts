@@ -1,40 +1,48 @@
 /**
  * Every file a recording can leave next to it (#321), for delete_recording:
  * the event logs, webcam sidecar, transcript, index (beside the video or in
- * the edits/indexes fallback), markers, pause parts, and a WGC stop file.
+ * the edits/indexes fallback), markers, pause parts, and a WGC stop file,
+ * under their current names and the stem-keyed ones from before (#394).
  */
 import { basename } from "node:path";
-import { markersPath } from "./chapters.js";
-import { eventPaths } from "./events.js";
-import { logsPath } from "./logTail.js";
-import { perfPath } from "./perf.js";
 import { partsDir, webcamOutputPath } from "./pause.js";
 import { allowedOutputDirs, assertLocalPath, homeRoot, isWithin } from "./paths.js";
 import { ScreencastError } from "./errors.js";
 import { defaultTranscriptPath, fallbackIndexPath, indexSidecarPath } from "./recordingIndex.js";
 import { wgcStopFile } from "./wgc.js";
-import { stripExt } from "./sidecars.js";
+import { legacySidecarPath, sidecarPath, stripExt, type SidecarKind } from "./sidecars.js";
 
 /** Media a folder can hold next to a recording that would share its
  * stem-keyed sidecars (an export, a second container). */
 const MEDIA = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|flv|ts|mpg|mpeg|gif|webp)$/i;
 
-/** The sidecar paths of `video` (they may not exist). `siblings` are the
- * file names in its folder: when another media file there has the same base
- * name (demo.mp4 and demo.gif), the stem-keyed sidecars (events, webcam,
- * markers, logs, perf, `<base>.srt`) could be its own, so they are left alone
- * and listed in `shared` (#394). Pure. */
+/** The sidecar paths of `video` (they may not exist). Those named after the
+ * whole file (`demo.mp4.events.jsonl`, markers, logs, perf, the index) are
+ * its own. `siblings` are the file names in its folder: when another media
+ * file there has the same base name (demo.mp4 and demo.gif), the stem-keyed
+ * ones (the webcam file, `<base>.srt`, and the events, markers, logs and perf
+ * sidecars under their earlier names, `demo.events.jsonl`) could be the
+ * other's, so they are left alone and listed in `shared` (#394). Pure. */
 export function recordingSidecars(
   video: string,
   siblings: readonly string[],
   editsDir: string,
 ): { files: string[]; dirs: string[]; shared: string[] } {
-  const events = eventPaths(video);
   const transcript = defaultTranscriptPath(video, siblings);
   const own = basename(video).toLowerCase();
   const rival = siblings.some((n) => n.toLowerCase() !== own && MEDIA.test(n) && stripExt(n).toLowerCase() === stripExt(own));
-  const stemKeyed = [events.jsonl, events.raw, `${events.raw}.stop`, webcamOutputPath(video), markersPath(video), logsPath(video), perfPath(video)];
+  const named = (path: (kind: SidecarKind) => string) => [
+    path("events.jsonl"),
+    path("events.raw"),
+    `${path("events.raw")}.stop`,
+    path("markers.json"),
+    path("logs.jsonl"),
+    path("perf.jsonl"),
+  ];
+  const fullName = named((kind) => sidecarPath(video, kind));
+  const stemKeyed = [...named((kind) => legacySidecarPath(video, kind)), webcamOutputPath(video)].filter((p) => !fullName.includes(p));
   const files = [
+    ...fullName,
     ...(rival ? [] : stemKeyed),
     indexSidecarPath(video),
     fallbackIndexPath(video, editsDir),

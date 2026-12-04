@@ -39,7 +39,7 @@ describe("app logs (#334)", () => {
     const lines = convertLogLines(raw, { startMs: 1000, endSec: 5 });
     expect(lines).toEqual([{ t: 0.5, source: "app", line: "ERROR at 0.5", level: "error" }]);
     expect(parseLogsJsonl(formatLogsJsonl(lines) + "{torn")).toEqual(lines);
-    expect(logsPath("C:/r/rec.mp4")).toBe("C:/r/rec.logs.jsonl");
+    expect(logsPath("C:/r/rec.mp4")).toBe("C:/r/rec.mp4.logs.jsonl");
   });
 
   it("follows a file from its end, through rotation and truncation", async () => {

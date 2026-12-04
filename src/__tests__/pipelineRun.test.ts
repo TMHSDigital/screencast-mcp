@@ -282,13 +282,24 @@ describe("writeSidecars", () => {
     expect(req.warnings).toEqual([]);
   });
 
-  it("does not write markers over the input's own when the output shares its base name (#394)", () => {
+  it("writes a same-stem output's markers to its own file, not over the input's (#394)", () => {
     const req = { ...request([{ op: "trim", start: 1, end: 5 }]), output: join(dir, "in.mkv"), srtPath: join(dir, "in.srt") };
-    const markers = join(dir, "in.markers.json");
-    writeFileSync(markers, "original");
+    // The input's markers under the earlier stem-keyed name, and the current one.
+    const own = [join(dir, "in.markers.json"), join(dir, "in.mp4.markers.json")];
+    for (const p of own) writeFileSync(p, "original");
     const res = writeSidecars(req, plan({}), undefined, [{ t: 1, label: "x", at: "2026-01-01T00:00:00Z" }]);
-    expect(res.markersPath).toBeUndefined();
-    expect(readFileSync(markers, "utf8")).toBe("original");
-    expect(req.warnings.join(" ")).toMatch(/base name/);
+    expect(res.markersPath).toBe(join(dir, "in.mkv.markers.json"));
+    expect(JSON.parse(readFileSync(res.markersPath!, "utf8")).markers).toHaveLength(1);
+    for (const p of own) expect(readFileSync(p, "utf8")).toBe("original");
+    expect(req.warnings).toEqual([]);
+  });
+
+  it("still leaves the input's transcript alone when the output shares its base name (#394)", () => {
+    const req = { ...request([{ op: "trim", start: 1, end: 5 }]), output: join(dir, "in.mkv"), srtPath: join(dir, "in.srt") };
+    writeFileSync(req.srtPath, "original");
+    const res = writeSidecars(req, plan({}), { cues: [{ start: 1, end: 2, text: "hi" }], opsBefore: 0 }, []);
+    expect(res.subtitlesPath).toBeUndefined();
+    expect(readFileSync(req.srtPath, "utf8")).toBe("original");
+    expect(req.warnings.join(" ")).toMatch(/Subtitles were not written.*base name/);
   });
 });

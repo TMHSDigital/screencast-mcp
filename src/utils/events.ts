@@ -36,7 +36,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
-import { sidecarPath } from "./sidecars.js";
+import { legacySidecarPath, sidecarPath } from "./sidecars.js";
 
 export type KeyMode = "masked" | "shortcuts";
 export const DEFAULT_KEY_MODE: KeyMode = "masked";
@@ -668,9 +668,15 @@ export function stopEventLogger(child: ChildProcess): Promise<void> {
   });
 }
 
-/** Sibling paths for a recording's raw and converted event logs. */
+/** Sibling paths for a recording's raw and converted event logs:
+ * `rec.mp4.events.raw` and `rec.mp4.events.jsonl`. When neither is there but
+ * a log under the earlier stem-keyed name is (`rec.events.jsonl`, #394), that
+ * pair, so older recordings and caller-written logs are still found. */
 export function eventPaths(recording: string): { raw: string; jsonl: string } {
-  return { raw: sidecarPath(recording, "events.raw"), jsonl: sidecarPath(recording, "events.jsonl") };
+  const own = { raw: sidecarPath(recording, "events.raw"), jsonl: sidecarPath(recording, "events.jsonl") };
+  if (existsSync(own.jsonl) || existsSync(own.raw)) return own;
+  const legacy = { raw: legacySidecarPath(recording, "events.raw"), jsonl: legacySidecarPath(recording, "events.jsonl") };
+  return legacy.jsonl !== own.jsonl && (existsSync(legacy.jsonl) || existsSync(legacy.raw)) ? legacy : own;
 }
 
 /** Apply the output's existing-file protection to its event log siblings

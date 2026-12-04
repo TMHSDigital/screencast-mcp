@@ -14,6 +14,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A recording's event log, markers, perf track and app log are now named after its whole file name, as the index already is: `demo.mp4` gets `demo.mp4.events.jsonl`, `demo.mp4.markers.json`, `demo.mp4.perf.jsonl` and `demo.mp4.logs.jsonl` (before: `demo.events.jsonl` and so on). `demo.mp4` and `demo.mkv` in one folder no longer share them, so a pipeline output named like its input now gets its own re-timed event log, markers, logs and perf instead of going without, and `delete_recording` always removes a file's full-name sidecars. Nothing needs renaming: every tool still reads the earlier name when the new file is not there (older recordings, and an event log a caller wrote as `<name>.events.jsonl`), and `add_marker` on such a recording keeps writing to the file it has. The transcript stays `demo.srt` (#394).
 - OCR scans of long videos are much faster: when samples are 4 s or more apart (`find_text { scanEverySec }`, bug_report's secret scan, pipeline `redact { secrets: true }`), each sample is grabbed with its own seek instead of decoding every frame of the video. 30 samples from a 20-minute 1080p30 file went from 17.7 s to 1.5 s of decoding. A pipeline secret scan after a leading `trim` now reads only the part the trim keeps (#391).
 
 ### Fixed

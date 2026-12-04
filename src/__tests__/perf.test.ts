@@ -16,7 +16,7 @@ describe("perf track (#335)", () => {
     expect(procCpuPct({ epochMs: 0, cpuMs: 0 }, { epochMs: 0, cpuMs: 10 }, 4)).toBe(0);
     expect(procLoopScript(42, 7, 1000)).toContain("Get-Process -Id 42");
     expect(procLoopScript(42, 7, 1000)).toContain("Get-Process -Id 7");
-    expect(perfPath("C:/r/rec.mp4")).toBe("C:/r/rec.perf.jsonl");
+    expect(perfPath("C:/r/rec.mp4")).toBe("C:/r/rec.mp4.perf.jsonl");
   });
 
   it("moves samples onto the video clock", () => {

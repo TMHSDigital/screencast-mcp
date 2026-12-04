@@ -182,7 +182,7 @@ describe.skipIf(!AVAILABLE)("bug_report against real ffmpeg (#198)", { timeout: 
     const out = join(home, "cut.mp4");
     const res = await call("pipeline", { input: video, steps: [{ op: "trim", start: 0.5, end: 6 }, { op: "crop", x: 100, y: 50, width: 400, height: 300 }], output: out });
     expect(res.isError, res.text).toBe(false);
-    expect(res.data!.eventsPath).toBe(join(home, "cut.events.jsonl"));
+    expect(res.data!.eventsPath).toBe(join(home, "cut.mp4.events.jsonl"));
     const read = await call("read_events", { input: out });
     expect(read.isError, read.text).toBe(false);
     const events = (read.data as { events: Array<{ t: number; type: string; x: number; y: number }> }).events;
