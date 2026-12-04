@@ -7,7 +7,10 @@ import { regexRanges, trustPattern } from "./ocr.js";
 
 /** Token shapes and labelled values that should never reach a shared report:
  * provider API keys (OpenAI, GitHub, Slack, AWS, Google, Stripe), JWTs, and a
- * `password:`, `token=`, `api key` label with the value after it. Matched
+ * `password:`, `token=`, `api key` label with the value after it (also quoted,
+ * as in JSON, and after a longer key such as `aws_secret_access_key`), an
+ * `Authorization` header's value, a private key header, and `user:password@`
+ * in a URL. Matched
  * case-insensitively and with `_`/`-` swapped (OCR misreads, #236). */
 export const DEFAULT_SECRET_PATTERN = trustPattern(
   [
@@ -18,7 +21,15 @@ export const DEFAULT_SECRET_PATTERN = trustPattern(
     "\\bAKIA[0-9A-Z]{12,}",
     "\\bAIza[0-9a-z_-]{20,}",
     "\\beyJ[a-z0-9_-]{8,}\\.[a-z0-9_-]{8,}",
-    "(?:api.?key|secret|token|passw(?:or)?d|bearer|authorization)\\s*[:=]?\\s*\\S+",
+    "-----BEGIN[A-Z ]*PRIVATE KEY-----",
+    // user:password@ in a URL.
+    "://[^\\s/:@]+:[^\\s/@]+@",
+    // An Authorization header with its scheme: the value is the word after
+    // "Bearer"/"Basic", not the scheme itself (#450).
+    "authorization\\s*[:=]?\\s*(?:(?:bearer|basic|digest|token)\\s+)?\\S+",
+    // A labelled value. The label may go on (aws_secret_access_key,
+    // token_value), and label and value may be quoted ("password": "x").
+    "(?:api.?key|secret|token|passw(?:or)?d|bearer)[\\w-]*[\"']?\\s*[:=]?\\s*[\"']?\\S+",
   ].join("|"),
 );
 

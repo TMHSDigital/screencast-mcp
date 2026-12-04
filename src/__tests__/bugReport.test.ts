@@ -119,6 +119,28 @@ describe("secret scan helpers (#198)", () => {
     expect(maskSecrets(["a token=ghp_abcdefghijklmnop b"], DEFAULT_SECRET_PATTERN)).toEqual([`a ${MASK} b`]);
   });
 
+  it("masks the value after an auth scheme, a quoted JSON key and a longer key name (#450)", () => {
+    const texts = [
+      "Authorization: Bearer abc123opaque",
+      "Authorization: Basic dXNlcjpwYXNz trailing",
+      'curl -H "authorization:Bearer abc123opaque"',
+      '"password": "hunter2",',
+      "{'client_secret' : 'hunter2'}",
+      "aws_secret_access_key = wJalrXUtnFEMIK7MDENGbPxRfiCY",
+      "token_value=hunter2 ok",
+      "Bearer abc123opaque",
+      "postgres://admin:hunter2@db/app",
+      "-----BEGIN RSA PRIVATE KEY-----",
+    ];
+    const masked = maskSecrets(texts, DEFAULT_SECRET_PATTERN);
+    for (const m of masked) expect(m).not.toMatch(/abc123opaque|dXNlcjpwYXNz|hunter2|wJalr|PRIVATE/);
+    expect(masked[1]).toBe(`${MASK} trailing`);
+    expect(masked[6]).toBe(`${MASK} ok`);
+    expect(masked[8]).toBe(`postgres${MASK}db/app`);
+    const plain = ["see https://example.com/a:b and x@y.z", "the keys are in the drawer"];
+    expect(maskSecrets(plain, DEFAULT_SECRET_PATTERN)).toEqual(plain);
+  });
+
   it("rejects an invalid regex", () => {
     expect(() => maskSecrets(["x"], "(")).toThrow(/Invalid regex/);
   });
