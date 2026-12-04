@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- Pipeline and timeline overlay layers no longer change how long the result is. A still layer that starts late (or has `start` and `end` adding up to more than the video's length) and a video layer longer than the footage made the output run past the end, holding the last frame with no audio; a video layer with `loop: true` never ended, so the encode ran into the job timeout. Each layer is now read for its own window, holds its last frame, and the overlay ends with the footage (#444).
+
 ## [0.60.0] - 2026-12-03
 
 ### Added

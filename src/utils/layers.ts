@@ -245,7 +245,13 @@ export function layerSteps(
     }
     const length = (end ?? start + 10) - start;
     const input = firstInput + k;
-    if (m.still) inputs.push("-loop", "1", "-framerate", n(frame.fps), "-t", n(end ?? start + 3600), "-i", l.file);
+    // A layer never sets the output's length: a still is read for its own
+    // window only, every finite layer then holds its last frame for good
+    // (tpad, below), and the overlay ends with the footage (shortest=1).
+    // A plain overlay runs until its longest input ends instead, holding
+    // the footage's last frame.
+    const endless = m.still ? end === undefined : !!l.loop;
+    if (m.still) inputs.push("-loop", "1", "-framerate", n(frame.fps), ...(end !== undefined ? ["-t", n(length)] : []), "-i", l.file);
     else inputs.push(...(l.loop ? ["-stream_loop", "-1"] : []), "-i", l.file);
     const { w, h } = layerSize(l, m);
     const d = Math.min(l.transition ?? 0.4, length / 2);
@@ -296,6 +302,7 @@ export function layerSteps(
     else if (l.opacity !== undefined && l.opacity < 1) chain.push(`colorchannelmixer=aa=${n(l.opacity)}`);
     if (l.enter === "fade") chain.push(`fade=t=in:st=${n(start)}:d=${n(d)}:alpha=1`);
     if (l.exit === "fade" && end !== undefined) chain.push(`fade=t=out:st=${n(end - d)}:d=${n(d)}:alpha=1`);
+    if (!endless) chain.push("tpad=stop=-1:stop_mode=clone");
     steps.push(`[${input}:v]${chain.join(",")}[${lt}]`);
 
     // Position: keyframes or static, then slides; a pop stays centred.
@@ -318,7 +325,7 @@ export function layerSteps(
     const enable = `:enable='between(t,${n(start)},${n(end ?? 1e9)})'`;
     const out = `[${tag}o${k}]`;
     if (blend === "normal") {
-      steps.push(`${base}[${lt}]overlay=x='${x}':y='${y}':eval=frame${enable}${out}`);
+      steps.push(`${base}[${lt}]overlay=x='${x}':y='${y}':eval=frame:shortest=1${enable}${out}`);
     } else {
       // Blend the layer's rectangle into the frame below it, in RGB.
       const x0 = Math.round(l.x ?? 0);
@@ -326,7 +333,7 @@ export function layerSteps(
       const inside = `between(X,${x0},${x0 + w - 1})*between(Y,${y0},${y0 + h - 1})*between(T,${n(start)},${n(end ?? 1e9)})`;
       steps.push(
         `${base}split[${tag}a${k}][${tag}b${k}]`,
-        `[${tag}b${k}][${lt}]overlay=x=${x0}:y=${y0}${enable},format=gbrp[${tag}c${k}]`,
+        `[${tag}b${k}][${lt}]overlay=x=${x0}:y=${y0}:shortest=1${enable},format=gbrp[${tag}c${k}]`,
         `[${tag}a${k}]format=gbrp[${tag}d${k}]`,
         `[${tag}d${k}][${tag}c${k}]blend=all_expr='if(${inside},${BLEND_EXPR[blend]},A)',format=yuv420p${out}`,
       );

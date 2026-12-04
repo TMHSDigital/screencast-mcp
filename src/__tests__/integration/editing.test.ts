@@ -341,6 +341,34 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect((await px(3.5, 200, 30))[1]).toBeLessThan(80);
   });
 
+  it("overlay layers never run the output past the footage: late stills, long and looped videos (#444)", async () => {
+    const base = p("base444.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", base]);
+    const red = p("red444.png");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=80x60", "-frames:v", "1", red]);
+    const clip = (name: string, d: number) => runFfmpeg(["-y", "-f", "lavfi", "-i", `color=c=blue:s=64x48:r=30:d=${d}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", name]);
+    const long = p("long444.mp4");
+    const short = p("short444.mp4");
+    await clip(long, 7);
+    await clip(short, 1);
+    const run = async (name: string, layers: unknown[]) => {
+      const out = p(name);
+      const r = await call("pipeline", { input: base, output: out, steps: [{ op: "overlay", layers }] });
+      expect(r.durationSec).toBeCloseTo(4, 0);
+      expect(Math.abs((await streams(out)).video! - 4)).toBeLessThan(0.2);
+      return out;
+    };
+    // start + end is past the footage's end; so is start alone with no end.
+    await run("late-still.mp4", [{ file: red, x: 0, y: 0, start: 2, end: 3.5 }, { file: red, x: 100, y: 0, start: 3 }]);
+    await run("long-video.mp4", [{ file: long, x: 0, y: 0 }]);
+    await run("looped-video.mp4", [{ file: short, x: 0, y: 0, loop: true }]);
+    // A video layer shorter than the footage still holds its last frame, and does not cut the output short.
+    const held = await run("short-video.mp4", [{ file: short, x: 0, y: 0 }]);
+    const b = await runFfmpegBuffer(["-v", "error", "-ss", "3", "-i", held, "-frames:v", "1", "-vf", "crop=2:2:10:10,format=rgb24", "-f", "rawvideo", "-"]);
+    expect(b[2]!).toBeGreaterThan(200);
+    expect(b[0]!).toBeLessThan(60);
+  });
+
   it("webcam framing: chroma key, rounded corners, border and shadow (#425)", async () => {
     const base = p("white.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", base]);

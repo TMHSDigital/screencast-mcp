@@ -31,11 +31,11 @@ describe("layerSize", () => {
 describe("layerSteps", () => {
   it("places a still at a fixed spot with opacity and fades", () => {
     const p = plan([{ file: "logo.png", x: 40, y: 30, width: 200, opacity: 0.5, start: 1, end: 5, enter: "fade", exit: "fade" }], [IMG]);
-    expect(p.inputs).toEqual(["-loop", "1", "-framerate", "30", "-t", "5", "-i", "logo.png"]);
+    expect(p.inputs).toEqual(["-loop", "1", "-framerate", "30", "-t", "4", "-i", "logo.png"]);
     expect(p.steps[0]).toBe(
-      "[1:v]setpts=PTS-STARTPTS+1/TB,scale=200:100,format=rgba,colorchannelmixer=aa=0.5,fade=t=in:st=1:d=0.4:alpha=1,fade=t=out:st=4.6:d=0.4:alpha=1[p0l0]",
+      "[1:v]setpts=PTS-STARTPTS+1/TB,scale=200:100,format=rgba,colorchannelmixer=aa=0.5,fade=t=in:st=1:d=0.4:alpha=1,fade=t=out:st=4.6:d=0.4:alpha=1,tpad=stop=-1:stop_mode=clone[p0l0]",
     );
-    expect(p.steps[1]).toBe("[0:v][p0l0]overlay=x='40':y='30':eval=frame:enable='between(t,1,5)'[p0o0]");
+    expect(p.steps[1]).toBe("[0:v][p0l0]overlay=x='40':y='30':eval=frame:shortest=1:enable='between(t,1,5)'[p0o0]");
     expect(p.out).toBe("[p0o0]");
   });
   it("animates position and width from keyframes and slides in", () => {
@@ -65,6 +65,11 @@ describe("layerSteps", () => {
   it("chains several layers and limits how many", () => {
     const p = plan([{ file: "a.png" }, { file: "b.mp4", loop: true }], [IMG, VID]);
     expect(p.inputs).toContain("-stream_loop");
+    // #444: an endless layer gets no pad, and neither a still's window nor a video sets the output's length.
+    expect(p.inputs.slice(0, 7)).toEqual(["-loop", "1", "-framerate", "30", "-t", "10", "-i"]);
+    expect(p.steps[0]).toMatch(/tpad=stop=-1:stop_mode=clone\[p0l0\]$/);
+    expect(p.steps[2]).not.toContain("tpad");
+    expect(layerSteps([{ file: "a.png", start: 2 }], [IMG], FRAME, null, "[0:v]", 1, "p0").inputs).toEqual(["-loop", "1", "-framerate", "30", "-i", "a.png"]);
     expect(p.steps.at(-1)).toMatch(/^\[p0o0\]\[p0l1\]overlay/);
     expect(() => plan(Array.from({ length: 9 }, () => ({ file: "a.png" })), Array(9).fill(IMG))).toThrow(/At most 8/);
   });
