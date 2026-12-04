@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A pipeline `redact { secrets: true }` after a `cut` step now blurs at the right times: each hit the scan finds is moved through the cut ranges (and any trim after them) onto the redact step's clock, shortened where a cut removes part of it, and dropped when it is only on screen in removed time. Before, the blur came late by the length of the cuts before it, so the secret stayed readable. A tracked region (`track: "motion"`) after a `cut` is mapped the same way (#442).
 - A pipeline output with its input's base name in the same folder (`demo.mp4` to `demo.mkv`) no longer replaces the input's event log, markers, app logs, perf track or transcript with retimed copies; it leaves them alone and says so in the warnings. `delete_recording` on a file that shares its base name with another video or GIF in the folder (an export next to its source) no longer deletes those shared sidecars, and lists them as `keptShared`. Every stem-keyed sidecar name now comes from one helper (#394).
 
 ### Internal

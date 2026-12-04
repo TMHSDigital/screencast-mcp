@@ -1,11 +1,36 @@
 /**
  * The pipeline tool's phases (#368), each on its own: no ffmpeg runs here.
  */
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addChapters, checkSteps, mapBox, resolveSecrets, secretsFrame, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
+
+// The secret scan and the tracker run ffmpeg: stand-ins return what a test
+// sets, on the source's clock (or the scanned range's), and record the call.
+const scan = vi.hoisted(() => ({
+  hits: [] as Array<{ x: number; y: number; width: number; height: number; start: number; end: number }>,
+  opts: null as { range?: { start: number; duration: number } } | null,
+  tracked: [] as Array<{ start?: number; end?: number }>,
+  path: [] as Array<{ t: number; x: number; y: number }>,
+}));
+vi.mock("../utils/ocrScan.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/ocrScan.js")>()),
+  scanVideoFrames: async (_input: string, opts: { range?: { start: number; duration: number } }) => {
+    scan.opts = opts;
+    return {};
+  },
+  scanMatches: () => ({ redactRegions: scan.hits }),
+}));
+vi.mock("../utils/track.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/track.js")>()),
+  trackRegions: async (_input: string, regions: Array<{ start?: number; end?: number }>) => {
+    scan.tracked = regions;
+    return regions.map(() => scan.path);
+  },
+}));
+
+import { addChapters, checkSteps, clockOps, mapBox, resolveSecrets, secretsFrame, unmapTime, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
 import type { PipelinePlan } from "../utils/pipeline.js";
 import type { PipelineStepInput } from "../utils/pipelineStep.js";
 
@@ -77,6 +102,116 @@ describe("resolveSecrets", () => {
     await resolveSecrets(req, true);
     expect(req.steps).toBe(asked);
     expect(asked[0]).toEqual({ op: "redact", secrets: true, regions: [box] });
+  });
+});
+
+describe("a redact that reads the source after a cut (#442)", () => {
+  const token = { x: 10, y: 20, width: 40, height: 10 };
+  const secretRegions = async (steps: PipelineStepInput[], hits: typeof scan.hits) => {
+    scan.hits = hits;
+    scan.opts = null;
+    const out = await resolveSecrets(request(steps), false);
+    const redact = out.find((s) => s.op === "redact");
+    return redact?.op === "redact" ? redact.regions : [];
+  };
+
+  it("blurs a secret found after the cut on the post-cut clock", async () => {
+    const regions = await secretRegions(
+      [{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", secrets: true }],
+      [{ ...token, start: 8, end: 12 }],
+    );
+    expect(regions).toEqual([{ ...token, start: 5, end: 9 }]);
+  });
+
+  it("leaves a hit before the cut alone, shortens one across it, and drops one inside it", async () => {
+    const regions = await secretRegions(
+      [{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", secrets: true, regions: [box] }],
+      [
+        { ...token, start: 0, end: 1.5 },
+        { ...token, start: 1, end: 6 },
+        { ...token, start: 3, end: 4 },
+      ],
+    );
+    expect(regions).toEqual([box, { ...token, start: 0, end: 1.5 }, { ...token, start: 1, end: 3 }]);
+  });
+
+  it("drops a redact whose only hit was cut away", async () => {
+    scan.hits = [{ ...token, start: 3, end: 4.5 }];
+    const steps = await resolveSecrets(request([{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", secrets: true }]), false);
+    expect(steps).toEqual([{ op: "cut", ranges: [{ start: 2, end: 5 }] }]);
+  });
+
+  it("scans the window the trims before the cut keep, then maps through the cut and a later trim", async () => {
+    // Scan times are on the scanned range's clock (source 4-16 s).
+    const regions = await secretRegions(
+      [
+        { op: "trim", start: 4, end: 16 },
+        { op: "cut", ranges: [{ start: 1, end: 3 }, { start: 6, end: 7 }] },
+        { op: "trim", start: 1 },
+        { op: "redact", secrets: true },
+      ],
+      [{ ...token, start: 8, end: 10 }],
+    );
+    expect(scan.opts?.range).toEqual({ start: 4, duration: 12 });
+    // 8-10 s, less the 3 s cut before it, less the later trim's 1 s.
+    expect(regions).toEqual([{ ...token, start: 4, end: 6 }]);
+  });
+
+  it("without a cut, a trim still scans its own window and keeps the hit times", async () => {
+    const regions = await secretRegions([{ op: "trim", start: 4, end: 16 }, { op: "redact", secrets: true }], [{ ...token, start: 8, end: 10 }]);
+    expect(scan.opts?.range).toEqual({ start: 4, duration: 12 });
+    expect(regions).toEqual([{ ...token, start: 8, end: 10 }]);
+  });
+
+  it("tracks a region on the source's clock and brings its path back onto the post-cut clock", async () => {
+    scan.path = [
+      { t: 10, x: 10, y: 20 },
+      { t: 11, x: 12, y: 20 },
+      { t: 12, x: 14, y: 20 },
+    ];
+    const steps = await resolveSecrets(
+      request([{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", regions: [{ ...token, start: 7, end: 9, track: "motion" }] }]),
+      false,
+    );
+    expect(scan.tracked).toMatchObject([{ start: 10, end: 12 }]);
+    const redact = steps[1];
+    expect(redact?.op === "redact" && redact.regions[0]?.path).toEqual([
+      { t: 7, x: 10, y: 20 },
+      { t: 8, x: 12, y: 20 },
+      { t: 9, x: 14, y: 20 },
+    ]);
+  });
+
+  it("keeps one tracked point at a cut's join", async () => {
+    scan.path = [
+      { t: 1, x: 1, y: 0 },
+      { t: 3, x: 3, y: 0 },
+      { t: 4, x: 4, y: 0 },
+      { t: 5, x: 5, y: 0 },
+      { t: 6, x: 6, y: 0 },
+    ];
+    const steps = await resolveSecrets(
+      request([{ op: "cut", ranges: [{ start: 2, end: 5 }] }, { op: "redact", regions: [{ ...token, track: "motion" }] }]),
+      false,
+    );
+    const redact = steps[1];
+    expect(redact?.op === "redact" && redact.regions[0]?.path).toEqual([
+      { t: 1, x: 1, y: 0 },
+      { t: 2, x: 5, y: 0 },
+      { t: 3, x: 6, y: 0 },
+    ]);
+  });
+
+  it("clockOps follows each step's own clock; unmapTime undoes it", () => {
+    const ops = clockOps([{ op: "trim", start: 4, end: 16 }, { op: "scale", width: 160 }, { op: "cut", ranges: [{ start: 1, end: 3 }, { start: 2, end: 4 }, { start: 50, end: 60 }] }], 20);
+    expect(ops).toEqual([
+      { op: "trim", start: 4, end: 16 },
+      { op: "cut", spans: [{ start: 1, end: 4 }] },
+    ]);
+    expect(unmapTime(0.5, ops)).toBe(4.5);
+    expect(unmapTime(2, ops)).toBe(9);
+    expect(clockOps([{ op: "trim", start: 2, duration: 5 }], null)).toEqual([{ op: "trim", start: 2, end: 7 }]);
+    expect(unmapTime(6, [{ op: "cut", spans: [{ start: 2, end: 5 }, { start: 8, end: 9 }] }])).toBe(10);
   });
 });
 
