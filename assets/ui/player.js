@@ -58,7 +58,7 @@
   // --- state ---------------------------------------------------------------
   // Frames sit at their real times (#232): an even grid plus scene changes,
   // so frame i shows [times[i], end(i)) and the timeline maps by time.
-  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, secretScan: null, drawing: false, playing: null, result: null };
+  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, secretScan: null, clicks: [], captions: [], captionI: -1, cross: null, showClicks: true, showCaptions: true, drawing: false, playing: null, result: null };
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
   const end = (i) => (i + 1 < S.times.length ? S.times[i + 1] : S.duration);
   const pct = (t) => (S.duration > 0 ? Math.max(0, Math.min(100, (t / S.duration) * 100)) : 0);
@@ -130,6 +130,7 @@
       .filter((m) => m && typeof m.t === "number" && m.t <= S.duration)
       .filter((m) => !S.notes.some((n) => n.input === input && n.t === m.t && n.label === m.label));
     renderMarks();
+    renderTracks(meta);
     const every = meta.intervalSec ?? S.duration / S.frames.length;
     $("sampling").textContent = `1 frame / ${every.toFixed(1)}s` + (S.scene.size ? `, +${S.scene.size} at scene changes` : "");
     ["play", "draw", "cut", "note"].forEach((id) => ($(id).disabled = false));
@@ -151,6 +152,7 @@
     $("head").style.left = `${pct(t)}%`;
     setSlider($("seek"), t, `${fmt(t)} of ${fmt(S.duration)}`);
     placeBoxes(); // the stage shows only the boxes active at this frame (#377)
+    showCaption();
   }
 
   function setSlider(el, t, text) {
@@ -368,6 +370,7 @@
       stage.appendChild(el);
       placeBox(el, r);
     });
+    placeCross(); // it follows the image through a resize too
   }
   function renderBoxes() {
     placeBoxes();
@@ -517,6 +520,123 @@
       });
       li.appendChild(rm);
       list.appendChild(li);
+    });
+  }
+
+  // --- clicks and captions (#378): what happened, on the timeline ---------
+  /** One tab stop for a row or list of buttons: the given keys (and Home/End)
+   * move focus between them, and the button last focused keeps the tab stop. */
+  function roving(container, prevKeys, nextKeys) {
+    container.addEventListener("keydown", (e) => {
+      const items = [...container.querySelectorAll("button")];
+      const at = items.indexOf(document.activeElement);
+      if (at < 0) return;
+      const to = prevKeys.includes(e.key) ? at - 1 : nextKeys.includes(e.key) ? at + 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      items[Math.max(0, Math.min(items.length - 1, to))].focus();
+    });
+    container.addEventListener("focusin", (e) => {
+      for (const b of container.querySelectorAll("button")) b.tabIndex = b === e.target ? 0 : -1;
+    });
+  }
+  roving($("clickRow"), ["ArrowLeft", "ArrowUp"], ["ArrowRight", "ArrowDown"]);
+  roving($("capList"), ["ArrowUp", "ArrowLeft"], ["ArrowDown", "ArrowRight"]);
+
+  /** "left click at 00:03.2 on Save": a tick's name for a screen reader and its tooltip. */
+  const clickLabel = (c) => `${c.button || "left"} click at ${fmt(c.t)}${c.name ? ` on ${c.name}` : ""}`;
+  /** The crosshair marks where the hovered or focused click landed, in video pixels. */
+  function placeCross() {
+    const c = S.cross, el = $("cross");
+    el.hidden = !c || !S.showClicks;
+    if (el.hidden) return;
+    const ir = img.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const k = S.W ? ir.width / S.W : 0;
+    el.style.left = `${ir.left - sr.left + c.x * k}px`;
+    el.style.top = `${ir.top - sr.top + c.y * k}px`;
+  }
+  const setCross = (c) => { S.cross = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? c : null; placeCross(); };
+
+  /** The caption on screen at frame i: the line covering its start, else the first inside it. */
+  function captionAt(i) {
+    const t = S.times[i] || 0, to = end(i);
+    const covering = S.captions.findIndex((c) => c.t <= t && t < c.end);
+    return covering >= 0 ? covering : S.captions.findIndex((c) => c.t >= t && c.t < to);
+  }
+  function showCaption() {
+    if (!S.captions.length) return;
+    const at = captionAt(S.i);
+    const line = at >= 0 ? S.captions[at].text : "";
+    $("caption").textContent = line;
+    if (line && S.showCaptions) $("frame").alt += `. Caption: ${line}`;
+    if (at === S.captionI) return;
+    const items = $("capList").children;
+    items[S.captionI]?.firstChild.removeAttribute("aria-current");
+    items[at]?.firstChild.setAttribute("aria-current", "true");
+    S.captionI = at;
+    // Keep the current line in view inside the list (never scrolling the page),
+    // unless the person is moving through the list themselves.
+    const list = $("capList");
+    if (items[at] && !list.contains(document.activeElement)) list.scrollTop = items[at].offsetTop - (list.clientHeight - items[at].offsetHeight) / 2;
+  }
+
+  /** Builds both tracks for a loaded recording; without them nothing is shown. */
+  function renderTracks(meta) {
+    const within = (v) => v && typeof v.t === "number" && v.t >= 0 && v.t <= S.duration;
+    S.clicks = (Array.isArray(meta.clicks) ? meta.clicks : []).filter(within);
+    S.captions = (Array.isArray(meta.captions) ? meta.captions : []).filter((c) => within(c) && typeof c.end === "number" && typeof c.text === "string");
+    S.captionI = -1;
+    setCross(null);
+    $("clickRow").replaceChildren(...S.clicks.map((c, n) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = n === 0 ? 0 : -1;
+      b.style.left = `${pct(c.t)}%`;
+      b.title = clickLabel(c);
+      b.setAttribute("aria-label", clickLabel(c));
+      b.addEventListener("click", () => seekTo(c.t));
+      // Hovering or focusing a tick shows where on the frame the click landed.
+      for (const type of ["mouseenter", "focus"]) b.addEventListener(type, () => setCross(c));
+      for (const type of ["mouseleave", "blur"]) b.addEventListener(type, () => setCross(null));
+      return b;
+    }));
+    $("capList").replaceChildren(...S.captions.map((c, n) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = n === 0 ? 0 : -1;
+      const tc = document.createElement("span");
+      tc.textContent = fmt(c.t);
+      b.append(tc, c.text);
+      b.setAttribute("aria-label", `Go to caption at ${fmt(c.t)}: ${c.text}`);
+      b.addEventListener("click", () => seekTo(c.t));
+      li.appendChild(b);
+      return li;
+    }));
+    const note = [
+      meta.clicksTotal > S.clicks.length ? `${S.clicks.length} of ${meta.clicksTotal} clicks shown` : "",
+      meta.captionsTotal > S.captions.length ? `the first ${S.captions.length} of ${meta.captionsTotal} captions shown` : "",
+    ].filter(Boolean).join(", ");
+    $("trackNote").textContent = note;
+    $("tClicks").hidden = S.clicks.length === 0;
+    $("tCaptions").hidden = S.captions.length === 0;
+    $("tracks").hidden = S.clicks.length === 0 && S.captions.length === 0;
+    applyTracks();
+  }
+  /** Shows or hides each track by its toggle; a track the recording lacks stays hidden. */
+  function applyTracks() {
+    $("tClicks").setAttribute("aria-pressed", String(S.showClicks));
+    $("tCaptions").setAttribute("aria-pressed", String(S.showCaptions));
+    $("clickRow").hidden = !S.showClicks || S.clicks.length === 0;
+    $("caption").hidden = $("capList").hidden = !S.showCaptions || S.captions.length === 0;
+    placeCross();
+  }
+  for (const [id, flag, name] of [["tClicks", "showClicks", "Clicks"], ["tCaptions", "showCaptions", "Captions"]]) {
+    $(id).addEventListener("click", () => {
+      S[flag] = !S[flag];
+      applyTracks();
+      if (S.frames.length) show(S.i);
+      status(`${name} ${S[flag] ? "shown" : "hidden"}.`);
     });
   }
 

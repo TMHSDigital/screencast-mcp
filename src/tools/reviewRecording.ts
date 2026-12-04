@@ -13,6 +13,8 @@ import {
   clientSupportsApps,
   parsePlayerFrameLog,
   pickPlayerFrames,
+  playerCaptions,
+  playerClicks,
   playerFramePlan,
   playerSecretScan,
   splitJpegs,
@@ -25,6 +27,9 @@ import {
   PLAYER_URI,
 } from "../utils/player.js";
 import { markersOrChapters } from "../utils/chapters.js";
+import { eventPaths, parseEventsJsonl } from "../utils/events.js";
+import { parseSrt } from "../utils/captions.js";
+import { sidecarPath } from "../utils/sidecars.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
 
 const uiAsset = (name: string) => readFileSync(assetPath("ui", name), "utf8");
@@ -41,6 +46,31 @@ export function playerHtml(): string {
 /** The markers to report, as { t, label }, or nothing when there are none. */
 function markersField(markers: Array<{ t: number; label: string }> | undefined) {
   return markers && markers.length > 0 ? { markers: markers.map(({ t, label }) => ({ t, label })) } : {};
+}
+
+/** The recording's click ticks and caption lines for the player (#378), from
+ * its event log and transcript sidecars. A missing, empty or unreadable
+ * sidecar adds nothing, so such a recording's result is as it was before. */
+export function playerTracks(input: string, durationSec: number): Record<string, unknown> {
+  const read = (path: string) => {
+    try {
+      return existsSync(path) ? readFileSync(path, "utf8") : null;
+    } catch {
+      return null;
+    }
+  };
+  const out: Record<string, unknown> = {};
+  const log = read(eventPaths(input).jsonl);
+  if (log !== null) {
+    const { clicks, total } = playerClicks(parseEventsJsonl(log), durationSec);
+    if (clicks.length > 0) Object.assign(out, { clicks }, total > clicks.length ? { clicksTotal: total } : {});
+  }
+  const srt = read(sidecarPath(input, "srt"));
+  if (srt !== null) {
+    const { captions, total } = playerCaptions(parseSrt(srt), durationSec);
+    if (captions.length > 0) Object.assign(out, { captions }, total > captions.length ? { captionsTotal: total } : {});
+  }
+  return out;
 }
 
 export function register(server: McpServer): void {
@@ -162,6 +192,14 @@ export function register(server: McpServer): void {
         } catch {
           /* ticks are optional */
         }
+        // Click ticks and captions (#378), when the recording has an event log
+        // or a transcript beside it. Both are capped; neither is required.
+        let tracks: Record<string, unknown> = {};
+        try {
+          tracks = playerTracks(args.input, durationSec);
+        } catch {
+          /* the tracks are optional */
+        }
         const frameTimes = keep.map(({ frame }) => Math.round((frame.timeSec - t0) * 1000) / 1000);
         const sceneFrames = keep.flatMap(({ frame }, k) => (frame.scene ? [k] : []));
         return {
@@ -179,6 +217,7 @@ export function register(server: McpServer): void {
                 sceneFrames,
                 markers,
                 secretScan: playerSecretScan(),
+                ...tracks,
               }),
             },
             ...keep.map(({ jpeg }) => ({ type: "image" as const, data: jpeg.toString("base64"), mimeType: "image/jpeg" })),

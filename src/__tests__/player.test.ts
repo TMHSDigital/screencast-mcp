@@ -17,15 +17,18 @@ import { JSDOM } from "jsdom";
 
 const home = mkdtempSync(join(tmpdir(), "screencast-player-"));
 process.env.SCREENCAST_HOME = home;
-const { register: registerReview, playerHtml } = await import("../tools/reviewRecording.js");
+const { register: registerReview, playerHtml, playerTracks } = await import("../tools/reviewRecording.js");
 const { register: registerStop } = await import("../tools/stopRecording.js");
 const { register: registerAddMarker } = await import("../tools/addMarker.js");
 const { buildChapters, markerPoints, readMarkers } = await import("../utils/chapters.js");
 const {
   buildPlayerFramesArgs, parsePlayerFrameLog, pickPlayerFrames, playerFramePlan, splitJpegs, clientSupportsApps,
   playerSecretScan, SECRET_KINDS,
+  playerClicks, playerCaptions, MAX_PLAYER_CLICKS, MAX_PLAYER_CAPTIONS, MAX_PLAYER_CLICK_NAME, MAX_PLAYER_CAPTION_CHARS,
   PLAYER_URI, MCP_APP_MIME, MCP_APPS_EXTENSION,
 } = await import("../utils/player.js");
+const { eventPaths, formatEventsJsonl } = await import("../utils/events.js");
+const { sidecarPath } = await import("../utils/sidecars.js");
 const { DEFAULT_SECRET_PATTERN } = await import("../utils/secrets.js");
 const { MAX_QUERY_LENGTH } = await import("../utils/ocr.js");
 
@@ -78,6 +81,82 @@ describe("player helpers", () => {
     expect(clientSupportsApps({ extensions: { [MCP_APPS_EXTENSION]: { mimeTypes: ["text/x-other"] } } })).toBe(false);
     expect(clientSupportsApps({ experimental: { [MCP_APPS_EXTENSION]: {} } })).toBe(true);
   });
+  describe("click and caption tracks (#378)", () => {
+    /** An hour of logged input: a press every 0.36 s (10 000 of them), each with its release and a move. */
+    const busyLog = () =>
+      Array.from({ length: 10_000 }, (_, i) => {
+        const t = Math.round(i * 360) / 1000;
+        const at = { x: (i * 7) % 1920, y: (i * 3) % 1080, inFrame: true };
+        return [
+          { t, type: "move" as const, ...at },
+          { t, type: "down" as const, button: "left", ...at, element: { role: "Button", name: `Item ${i}` } },
+          { t: t + 0.05, type: "up" as const, button: "left", ...at },
+        ];
+      }).flat();
+
+    it("keeps a 10 000-click log to a bounded number of ticks, spread over the whole recording", () => {
+      const { clicks, total } = playerClicks(busyLog(), 3600);
+      expect(total).toBe(10_000);
+      expect(clicks).toHaveLength(MAX_PLAYER_CLICKS);
+      expect(JSON.stringify(clicks).length).toBeLessThan(25_000);
+      expect(clicks[0]).toEqual({ t: 0, button: "left", x: 0, y: 0, name: "Item 0" });
+      expect(defined(clicks.at(-1)).t).toBeGreaterThan(3500);
+      expect(clicks.map((c) => c.t)).toEqual([...clicks.map((c) => c.t)].sort((a, b) => a - b));
+      // Thinned evenly: no stretch of the hour is left without a tick.
+      const gaps = clicks.slice(1).map((c, i) => c.t - defined(clicks[i]).t);
+      expect(Math.max(...gaps)).toBeLessThan(13);
+    });
+
+    it("keeps presses only, drops the ones past the video's end, and hides the position of one outside the frame", () => {
+      const { clicks, total } = playerClicks(
+        [
+          { t: 5, type: "down", x: 10.4, y: 20.6, inFrame: true, button: "right", element: { role: "MenuItem" } },
+          { t: 1, type: "down", x: -40, y: 9000, inFrame: false, button: "left", element: { role: "Edit", name: `  ${"n".repeat(200)}  ` } },
+          { t: 2, type: "key", x: 0, y: 0, inFrame: true },
+          { t: 3, type: "up", x: 1, y: 1, inFrame: true, button: "left" },
+          { t: 99, type: "down", x: 1, y: 1, inFrame: true, button: "left" },
+        ],
+        10,
+      );
+      expect(total).toBe(2);
+      expect(clicks).toEqual([
+        { t: 1, button: "left", name: `${"n".repeat(MAX_PLAYER_CLICK_NAME - 3)}...` },
+        { t: 5, button: "right", x: 10, y: 21, name: "MenuItem" },
+      ]);
+      expect(playerClicks([], 10)).toEqual({ clicks: [], total: 0 });
+    });
+
+    it("turns cues into one-line captions inside the video, capped in number and length", () => {
+      const cues = Array.from({ length: 1000 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.5, text: `Line ${i}\nsecond row ${"x".repeat(i === 1 ? 500 : 0)}` }));
+      const { captions, total } = playerCaptions(cues, 1000);
+      expect(total).toBe(500); // the cues starting before the video ends
+      expect(captions).toHaveLength(MAX_PLAYER_CAPTIONS);
+      expect(captions[0]).toEqual({ t: 0, end: 1.5, text: "Line 0 second row" });
+      expect(defined(captions[1]).text).toHaveLength(MAX_PLAYER_CAPTION_CHARS);
+      expect(JSON.stringify(captions).length).toBeLessThan(25_000);
+      expect(playerCaptions([{ start: 9, end: 30, text: "tail" }, { start: 3, end: 3, text: "empty" }, { start: 1, end: 2, text: "  " }], 10).captions)
+        .toEqual([{ t: 9, end: 10, text: "tail" }]);
+    });
+
+    it("reads both sidecars next to a recording through the shared path helpers, and adds nothing when there are none", () => {
+      const video = join(home, "tracked.mp4");
+      writeFileSync(video, "");
+      expect(playerTracks(video, 3600)).toEqual({});
+      writeFileSync(eventPaths(video).jsonl, formatEventsJsonl(busyLog() as never));
+      writeFileSync(sidecarPath(video, "srt"), "1\n00:00:01,000 --> 00:00:02,500\nHello there\n\n2\n00:00:03,000 --> 00:00:04,000\nSecond line\n");
+      const tracks = playerTracks(video, 3600) as { clicks: unknown[]; clicksTotal: number; captions: unknown[] };
+      expect(tracks.clicks).toHaveLength(MAX_PLAYER_CLICKS);
+      expect(tracks.clicksTotal).toBe(10_000);
+      expect(tracks.captions).toEqual([{ t: 1, end: 2.5, text: "Hello there" }, { t: 3, end: 4, text: "Second line" }]);
+      expect(tracks).not.toHaveProperty("captionsTotal");
+      expect(JSON.stringify(tracks).length).toBeLessThan(25_000); // from a log of over 2 MB
+      // A torn or foreign file is skipped, not an error.
+      writeFileSync(eventPaths(video).jsonl, "not json\n{\"t\":1}\n");
+      writeFileSync(sidecarPath(video, "srt"), "garbage");
+      expect(playerTracks(video, 3600)).toEqual({});
+    });
+  });
+
   it("splits concatenated JPEGs at their markers", () => {
     const a = Buffer.from([0xff, 0xd8, 1, 2, 0xff, 0x00, 3, 0xff, 0xd9]);
     const b = Buffer.from([0xff, 0xd8, 9, 0xff, 0xd9]);
@@ -182,6 +261,26 @@ describe("review player as an MCP App (#128)", () => {
     expect(buildChapters(markerPoints(readMarkers(src)), 3)).toContainEqual({ start: 1.25, end: 3, title: "Save does nothing here" });
   }, 60_000);
 
+  it.skipIf(!hasFfmpeg)("player_frames adds bounded click and caption tracks only when the sidecars exist (#378)", async () => {
+    const plain = join(home, "plain.mp4");
+    const src = join(home, "busy.mp4");
+    for (const f of [plain, src]) spawnSync(FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:d=2:r=10", "-pix_fmt", "yuv420p", f]);
+    const bare = await client.callTool({ name: "player_frames", arguments: { input: plain, width: 160 } });
+    const bareText = defined((bare.content as Content)[0]?.text);
+    for (const k of ["clicks", "clicksTotal", "captions", "captionsTotal"]) expect(JSON.parse(bareText), k).not.toHaveProperty(k);
+    // 10 000 presses inside the 2 s video, and a transcript.
+    const events = Array.from({ length: 10_000 }, (_, i) => ({ t: i * 0.0002, type: "down" as const, button: "left", x: i % 160, y: i % 90, inFrame: true }));
+    writeFileSync(eventPaths(src).jsonl, formatEventsJsonl(events));
+    writeFileSync(sidecarPath(src, "srt"), "1\n00:00:00,200 --> 00:00:01,000\nPress Save\n");
+    const r = await client.callTool({ name: "player_frames", arguments: { input: src, width: 160 } });
+    const text = defined((r.content as Content)[0]?.text);
+    const meta = JSON.parse(text) as { clicks: Array<{ t: number }>; clicksTotal: number; captions: unknown[] };
+    expect(meta.clicks).toHaveLength(MAX_PLAYER_CLICKS);
+    expect(meta.clicksTotal).toBe(10_000);
+    expect(meta.captions).toEqual([{ t: 0.2, end: 1, text: "Press Save" }]);
+    expect(text.length - bareText.length).toBeLessThan(20_000); // what the tracks add to the result
+  }, 60_000);
+
   it.skipIf(!hasFfmpeg)("shows a 3 s on-screen change in a 10-minute recording that the 5 s grid misses (#232)", async () => {
     const src = join(home, "long.mp4");
     // Gray for ten minutes at 2 fps, with a white "dialog" from 301 s to 304 s.
@@ -216,6 +315,20 @@ describe("the player page's script in jsdom (#243)", () => {
   const contexts: ModelContext[] = [];
   /** What the stubbed find_text answers the secret scan with; null fails the call (#374). */
   let scanResult: Record<string, unknown> | null = null;
+  /** The click and caption tracks player_frames adds for a recording with sidecars (#378). */
+  const TRACKS = {
+    clicks: [
+      { t: 1.2, button: "left", x: 160, y: 90, name: "Save" },
+      { t: 4.6, button: "right", x: 10, y: 20 },
+      { t: 8, button: "left" }, // outside the recorded area: no position
+    ],
+    clicksTotal: 10_000,
+    captions: [
+      { t: 0.5, end: 2.4, text: "First we open the settings." },
+      { t: 4.2, end: 4.4, text: "Short one." },
+      { t: 6, end: 9, text: "Then press Save." },
+    ],
+  };
   let dom: JSDOM;
   let $: (id: string) => HTMLElement;
 
@@ -235,7 +348,9 @@ describe("the player page's script in jsdom (#243)", () => {
           } else if (m.method === "tools/call") {
             calls.push(m.params);
             if (m.params.name === "player_frames") {
-              const r = text({ durationSec: 10, width: 320, height: 180, frameTimes: times, intervalSec: 1, sceneFrames: [5], secretScan: playerSecretScan() });
+              // Only the exported copy has an event log and a transcript beside it (#378).
+              const tracks = m.params.arguments.input === "C:/out/clip-reviewed.mp4" ? TRACKS : {};
+              const r = text({ durationSec: 10, width: 320, height: 180, frameTimes: times, intervalSec: 1, sceneFrames: [5], secretScan: playerSecretScan(), ...tracks });
               r.content.push(...times.map(() => ({ type: "image", mimeType: "image/jpeg", data: "AA==" }) as never));
               reply({ id: m.id, result: r });
             } else if (m.params.name === "find_text") {
@@ -838,6 +953,127 @@ describe("the player page's script in jsdom (#243)", () => {
       expect($("status").className).toBe("err");
       expect(($("scan") as HTMLButtonElement).disabled).toBe(false);
       expect(labels()).toHaveLength(drawn);
+    });
+  });
+
+  describe("clicks and captions on the timeline (#378)", () => {
+    const doc = () => dom.window.document;
+    const ticks = () => [...$("clickRow").querySelectorAll<HTMLButtonElement>("button")];
+    const lines = () => [...$("capList").querySelectorAll<HTMLButtonElement>("button")];
+    const seekToFrame = (i: number) => {
+      key("seek", "Home");
+      for (let n = 0; n < i; n++) key("seek", "ArrowRight");
+    };
+    const press = (el: HTMLElement, k: string) => el.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+    it("a recording without an event log or transcript shows neither track", () => {
+      for (const id of ["clickRow", "caption", "capList", "tracks", "cross"]) expect($(id).hidden, id).toBe(true);
+      expect(ticks()).toHaveLength(0);
+      expect(lines()).toHaveLength(0);
+      seekToFrame(1);
+      expect(($("frame") as HTMLImageElement).alt).toBe("Frame at 00:01.0");
+    });
+
+    it("draws a tick per click under the timeline, named for a screen reader, with one tab stop", async () => {
+      $("openResult").click(); // the exported copy has both sidecars
+      await vi.waitFor(() => expect($("clickRow").hidden).toBe(false));
+      expect($("file").textContent).toBe("clip-reviewed.mp4");
+      expect($("clickRow").getAttribute("role")).toBe("group");
+      expect(ticks().map((b) => b.style.left)).toEqual(["12%", "46%", "80%"]);
+      expect(ticks().map((b) => b.getAttribute("aria-label"))).toEqual([
+        "left click at 00:01.2 on Save",
+        "right click at 00:04.6",
+        "left click at 00:08.0",
+      ]);
+      expect(ticks().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+      expect($("tracks").hidden).toBe(false);
+      expect($("trackNote").textContent).toBe("3 of 10000 clicks shown");
+    });
+
+    it("moves between ticks with the arrow keys, and a tick seeks when activated", () => {
+      const [a, b, c] = ticks() as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+      a.focus();
+      press(a, "ArrowRight");
+      expect(doc().activeElement).toBe(b);
+      expect(ticks().map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+      press(b, "End");
+      expect(doc().activeElement).toBe(c);
+      press(c, "ArrowRight"); // stays on the last one
+      expect(doc().activeElement).toBe(c);
+      press(c, "Home");
+      expect(doc().activeElement).toBe(a);
+      press(a, "ArrowRight");
+      const before = value("seek");
+      b.click(); // Enter or Space on the focused button
+      expect(value("seek")).toBe("00:04.5 of 00:10.0"); // the frame showing 4.6 s
+      expect(value("seek")).not.toBe(before);
+    });
+
+    it("shows a crosshair at the click point while a tick is focused or hovered", () => {
+      const [a, , c] = ticks() as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+      a.focus();
+      expect($("cross").hidden).toBe(false);
+      expect($("cross").style.left).toMatch(/px$/);
+      a.blur();
+      expect($("cross").hidden).toBe(true);
+      a.dispatchEvent(new dom.window.MouseEvent("mouseenter"));
+      expect($("cross").hidden).toBe(false);
+      a.dispatchEvent(new dom.window.MouseEvent("mouseleave"));
+      expect($("cross").hidden).toBe(true);
+      c.focus(); // a click outside the recorded area has no point to mark
+      expect($("cross").hidden).toBe(true);
+      c.blur();
+    });
+
+    it("shows the caption for the current frame, in the frame's alt text too", () => {
+      const caption = () => $("caption").textContent;
+      const alt = () => ($("frame") as HTMLImageElement).alt;
+      expect($("caption").hidden).toBe(false);
+      seekToFrame(0); // 0-1 s: the first line starts inside it
+      expect(caption()).toBe("First we open the settings.");
+      seekToFrame(2); // 2 s: still on screen (until 2.4 s)
+      expect(caption()).toBe("First we open the settings.");
+      expect(alt()).toBe("Frame at 00:02.0. Caption: First we open the settings.");
+      seekToFrame(3); // 3-4 s: silence
+      expect(caption()).toBe("");
+      expect(alt()).toBe("Frame at 00:03.0");
+      seekToFrame(4); // 4-4.5 s: a line shorter than the frame, inside it
+      expect(caption()).toBe("Short one.");
+      seekToFrame(7); // 6 s
+      expect(caption()).toBe("Then press Save.");
+      expect(lines().map((b) => b.getAttribute("aria-current"))).toEqual([null, null, "true"]);
+    });
+
+    it("lists the caption lines: each seeks when activated, with one tab stop and arrow keys", () => {
+      expect($("capList").hidden).toBe(false);
+      expect(lines().map((b) => b.textContent)).toEqual(["00:00.5First we open the settings.", "00:04.2Short one.", "00:06.0Then press Save."]);
+      expect(lines()[1]?.getAttribute("aria-label")).toBe("Go to caption at 00:04.2: Short one.");
+      expect(lines().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+      const [first, second] = lines() as [HTMLButtonElement, HTMLButtonElement];
+      first.focus();
+      press(first, "ArrowDown");
+      expect(doc().activeElement).toBe(second);
+      second.click();
+      expect(value("seek")).toBe("00:04.0 of 00:10.0"); // the frame showing 4.2 s
+      expect($("caption").textContent).toBe("Short one.");
+      expect(lines().map((b) => b.getAttribute("aria-current"))).toEqual([null, "true", null]);
+    });
+
+    it("toggles each track off and on", () => {
+      $("tClicks").click();
+      expect($("tClicks").getAttribute("aria-pressed")).toBe("false");
+      expect($("clickRow").hidden).toBe(true);
+      expect($("status").textContent).toBe("Clicks hidden.");
+      expect($("caption").hidden).toBe(false); // the other track is untouched
+      $("tCaptions").click();
+      expect($("tCaptions").getAttribute("aria-pressed")).toBe("false");
+      expect($("caption").hidden).toBe(true);
+      expect($("capList").hidden).toBe(true);
+      expect(($("frame") as HTMLImageElement).alt).toBe("Frame at 00:04.0");
+      $("tClicks").click();
+      $("tCaptions").click();
+      for (const id of ["clickRow", "caption", "capList"]) expect($(id).hidden, id).toBe(false);
+      expect(($("frame") as HTMLImageElement).alt).toBe("Frame at 00:04.0. Caption: Short one.");
     });
   });
 });
