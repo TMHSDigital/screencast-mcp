@@ -58,7 +58,7 @@
   // --- state ---------------------------------------------------------------
   // Frames sit at their real times (#232): an even grid plus scene changes,
   // so frame i shows [times[i], end(i)) and the timeline maps by time.
-  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], drawing: false, playing: null, result: null };
+  const S = { input: null, duration: 0, W: 0, H: 0, frames: [], times: [], scene: new Set(), i: 0, inI: 0, outI: 0, boxes: [], cuts: [], marks: [], notes: [], exported: null, secretScan: null, clicks: [], captions: [], captionI: -1, cross: null, showClicks: true, showCaptions: true, drawing: false, playing: null, result: null };
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
   const end = (i) => (i + 1 < S.times.length ? S.times[i + 1] : S.duration);
   const pct = (t) => (S.duration > 0 ? Math.max(0, Math.min(100, (t / S.duration) * 100)) : 0);
@@ -84,6 +84,7 @@
 
   async function load(input) {
     stop();
+    closeNote(false);
     S.input = input;
     S.boxes = [];
     S.cuts = [];
@@ -123,29 +124,19 @@
       t.style.left = `${pct(S.times[i])}%`;
       return t;
     }));
-    // Markers (#174): a tick on the timeline and a button that seeks to it.
-    const marks = Array.isArray(meta.markers) ? meta.markers.filter((m) => m && typeof m.t === "number" && m.t <= S.duration) : [];
-    $("marks").replaceChildren(...marks.map((m) => {
-      const b = document.createElement("b");
-      b.style.left = `${pct(m.t)}%`;
-      return b;
-    }));
-    $("markList").replaceChildren(...marks.map((m) => {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const tc = document.createElement("span");
-      tc.textContent = fmt(m.t);
-      btn.append(tc, String(m.label || "Marker"));
-      btn.setAttribute("aria-label", `Go to marker ${m.label || ""} at ${fmt(m.t)}`);
-      btn.addEventListener("click", () => { stop(); show(frameAt(m.t)); render(); });
-      li.appendChild(btn);
-      return li;
-    }));
-    $("markList").hidden = marks.length === 0;
+    // Markers (#174). A note made here (#376) comes back as a marker on a
+    // reload; it stays a note, so it is not listed twice.
+    S.marks = (Array.isArray(meta.markers) ? meta.markers : [])
+      .filter((m) => m && typeof m.t === "number" && m.t <= S.duration)
+      .filter((m) => !S.notes.some((n) => n.input === input && n.t === m.t && n.label === m.label));
+    renderMarks();
+    renderTracks(meta);
     const every = meta.intervalSec ?? S.duration / S.frames.length;
     $("sampling").textContent = `1 frame / ${every.toFixed(1)}s` + (S.scene.size ? `, +${S.scene.size} at scene changes` : "");
-    ["play", "draw", "cut"].forEach((id) => ($(id).disabled = false));
+    ["play", "draw", "cut", "note"].forEach((id) => ($(id).disabled = false));
+    // The scan needs the server's secret pattern (#374); an older server sends none.
+    S.secretScan = meta.secretScan && typeof meta.secretScan.query === "string" ? meta.secretScan : null;
+    $("scan").disabled = !S.secretScan;
     $("boxFields").disabled = false;
     for (const id of ["seek", "hIn", "hOut"]) $(id).removeAttribute("aria-disabled");
     show(0);
@@ -161,6 +152,7 @@
     $("head").style.left = `${pct(t)}%`;
     setSlider($("seek"), t, `${fmt(t)} of ${fmt(S.duration)}`);
     placeBoxes(); // the stage shows only the boxes active at this frame (#377)
+    showCaption();
   }
 
   function setSlider(el, t, text) {
@@ -371,13 +363,14 @@
     S.boxes.forEach((r, n) => {
       if (!activeAt(r, t)) return;
       const el = document.createElement("div");
-      el.className = "box";
+      el.className = r.suggested ? "box suggested" : "box";
       const tag = document.createElement("span");
-      tag.textContent = String(n + 1);
+      tag.textContent = r.suggested ? `${n + 1} ${r.kind}` : String(n + 1);
       el.appendChild(tag);
       stage.appendChild(el);
       placeBox(el, r);
     });
+    placeCross(); // it follows the image through a resize too
   }
   function renderBoxes() {
     placeBoxes();
@@ -385,12 +378,14 @@
     list.replaceChildren();
     S.boxes.forEach((r, n) => {
       const li = document.createElement("li");
-      li.textContent = `#${n + 1} ${r.width}\u00d7${r.height} at ${r.x},${r.y}`;
+      // A suggested box (#374) is named by its kind of secret, never by the text under it.
+      li.textContent = `#${n + 1} ${r.suggested ? `suggested: ${r.kind}, ` : ""}${r.width}\u00d7${r.height} at ${r.x},${r.y}`;
       if (windowText(r)) li.textContent += ` ${windowText(r)}`;
+      if (r.suggested) li.className = "suggested";
       const rm = document.createElement("button");
       rm.type = "button";
       rm.textContent = "\u2715";
-      rm.setAttribute("aria-label", `Remove box ${n + 1}`);
+      rm.setAttribute("aria-label", r.suggested ? `Remove suggested box ${n + 1} (${r.kind})` : `Remove box ${n + 1}`);
       rm.addEventListener("click", () => {
         S.boxes.splice(n, 1);
         render();
@@ -403,6 +398,73 @@
       list.appendChild(li);
     });
   }
+  // --- scan for secrets (#374): OCR suggests boxes, the person checks them ---
+  /** Frames the scan reads at most (about a second each), and boxes it adds at most. */
+  const SCAN_MAX_FRAMES = 60, SCAN_MAX_BOXES = 60;
+  /** The kind of secret a matched text is, by the server's list; "secret" when none names it. Pure. */
+  function secretKind(text, kinds) {
+    const variants = [text, text.replace(/-/g, "_"), text.replace(/_/g, "-")];
+    for (const k of kinds || []) {
+      let re;
+      try { re = new RegExp(k.pattern, "i"); } catch { continue; }
+      if (variants.some((v) => re.test(v))) return String(k.kind);
+    }
+    return "secret";
+  }
+  /** One box per secret: the scan reports a hit on every sampled frame, so the
+   * same kind at the same place over touching windows becomes one box. Pure. */
+  function mergeSuggested(boxes) {
+    const near = (a, b) => ["x", "y", "width", "height"].every((f) => Math.abs(a[f] - b[f]) <= 6);
+    const out = [];
+    for (const b of [...boxes].sort((p, q) => p.start - q.start)) {
+      const prev = out.find((o) => o.kind === b.kind && near(o, b) && b.start <= o.end + 0.001);
+      if (!prev) { out.push({ ...b }); continue; }
+      const x = Math.min(prev.x, b.x), y = Math.min(prev.y, b.y);
+      prev.width = Math.max(prev.x + prev.width, b.x + b.width) - x;
+      prev.height = Math.max(prev.y + prev.height, b.y + b.height) - y;
+      prev.x = x;
+      prev.y = y;
+      prev.end = Math.max(prev.end, b.end);
+    }
+    return out;
+  }
+  $("scan").addEventListener("click", async () => {
+    const input = S.input, scan = S.secretScan;
+    if (!input || !scan) return;
+    $("scan").disabled = true;
+    $("scan").setAttribute("aria-busy", "true");
+    status("Scanning for secrets (this reads the frames with OCR and can take a minute)...");
+    try {
+      const j = resultJson(await callTool("find_text", {
+        input, scanEverySec: 1, maxFrames: SCAN_MAX_FRAMES, query: scan.query, regex: true, redact: true, returnImage: false,
+      })) || {};
+      if (S.input !== input) return; // another recording was opened meanwhile
+      const matches = Array.isArray(j.matches) ? j.matches : [];
+      // redactRegions[i] is the padded, timed box of matches[i]; only the kind of the text is kept.
+      const found = (Array.isArray(j.redactRegions) ? j.redactRegions : [])
+        .filter((r) => r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width >= 1 && r.height >= 1)
+        .map((r, i) => ({
+          x: r.x, y: r.y, width: r.width, height: r.height,
+          start: Number.isFinite(r.start) ? r.start : 0, end: Number.isFinite(r.end) ? r.end : S.duration,
+          suggested: true, kind: secretKind(String(matches[i]?.text ?? ""), scan.kinds),
+        }));
+      const merged = mergeSuggested(found);
+      const boxes = merged.slice(0, SCAN_MAX_BOXES);
+      // A new scan replaces the last one's suggestions; drawn and typed boxes stay.
+      S.boxes = [...S.boxes.filter((b) => !b.suggested), ...boxes];
+      render();
+      const frames = j.scan?.framesScanned ? ` in ${j.scan.framesScanned} frames` : "";
+      const more = merged.length > boxes.length ? ` (the first ${boxes.length} of ${merged.length})` : "";
+      if (boxes.length === 0) status(`No secrets found${frames}. OCR can miss small or brief text: look before sharing.`);
+      else status(`${boxes.length} suggested box${boxes.length === 1 ? "" : "es"}${more}${frames}. Check them, and remove any that are wrong, before exporting.`, "ok");
+    } catch (err) {
+      if (S.input === input) status(`The secret scan failed: ${err.message}`, "err");
+    } finally {
+      $("scan").removeAttribute("aria-busy");
+      $("scan").disabled = !S.secretScan;
+    }
+  });
+
   img.addEventListener("load", placeBoxes);
   new ResizeObserver(placeBoxes).observe(stage);
 
@@ -461,6 +523,229 @@
     });
   }
 
+  // --- clicks and captions (#378): what happened, on the timeline ---------
+  /** One tab stop for a row or list of buttons: the given keys (and Home/End)
+   * move focus between them, and the button last focused keeps the tab stop. */
+  function roving(container, prevKeys, nextKeys) {
+    container.addEventListener("keydown", (e) => {
+      const items = [...container.querySelectorAll("button")];
+      const at = items.indexOf(document.activeElement);
+      if (at < 0) return;
+      const to = prevKeys.includes(e.key) ? at - 1 : nextKeys.includes(e.key) ? at + 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      items[Math.max(0, Math.min(items.length - 1, to))].focus();
+    });
+    container.addEventListener("focusin", (e) => {
+      for (const b of container.querySelectorAll("button")) b.tabIndex = b === e.target ? 0 : -1;
+    });
+  }
+  roving($("clickRow"), ["ArrowLeft", "ArrowUp"], ["ArrowRight", "ArrowDown"]);
+  roving($("capList"), ["ArrowUp", "ArrowLeft"], ["ArrowDown", "ArrowRight"]);
+
+  /** "left click at 00:03.2 on Save": a tick's name for a screen reader and its tooltip. */
+  const clickLabel = (c) => `${c.button || "left"} click at ${fmt(c.t)}${c.name ? ` on ${c.name}` : ""}`;
+  /** The crosshair marks where the hovered or focused click landed, in video pixels. */
+  function placeCross() {
+    const c = S.cross, el = $("cross");
+    el.hidden = !c || !S.showClicks;
+    if (el.hidden) return;
+    const ir = img.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const k = S.W ? ir.width / S.W : 0;
+    el.style.left = `${ir.left - sr.left + c.x * k}px`;
+    el.style.top = `${ir.top - sr.top + c.y * k}px`;
+  }
+  const setCross = (c) => { S.cross = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? c : null; placeCross(); };
+
+  /** The caption on screen at frame i: the line covering its start, else the first inside it. */
+  function captionAt(i) {
+    const t = S.times[i] || 0, to = end(i);
+    const covering = S.captions.findIndex((c) => c.t <= t && t < c.end);
+    return covering >= 0 ? covering : S.captions.findIndex((c) => c.t >= t && c.t < to);
+  }
+  function showCaption() {
+    if (!S.captions.length) return;
+    const at = captionAt(S.i);
+    const line = at >= 0 ? S.captions[at].text : "";
+    $("caption").textContent = line;
+    if (line && S.showCaptions) $("frame").alt += `. Caption: ${line}`;
+    if (at === S.captionI) return;
+    const items = $("capList").children;
+    items[S.captionI]?.firstChild.removeAttribute("aria-current");
+    items[at]?.firstChild.setAttribute("aria-current", "true");
+    S.captionI = at;
+    // Keep the current line in view inside the list (never scrolling the page),
+    // unless the person is moving through the list themselves.
+    const list = $("capList");
+    if (items[at] && !list.contains(document.activeElement)) list.scrollTop = items[at].offsetTop - (list.clientHeight - items[at].offsetHeight) / 2;
+  }
+
+  /** Builds both tracks for a loaded recording; without them nothing is shown. */
+  function renderTracks(meta) {
+    const within = (v) => v && typeof v.t === "number" && v.t >= 0 && v.t <= S.duration;
+    S.clicks = (Array.isArray(meta.clicks) ? meta.clicks : []).filter(within);
+    S.captions = (Array.isArray(meta.captions) ? meta.captions : []).filter((c) => within(c) && typeof c.end === "number" && typeof c.text === "string");
+    S.captionI = -1;
+    setCross(null);
+    $("clickRow").replaceChildren(...S.clicks.map((c, n) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = n === 0 ? 0 : -1;
+      b.style.left = `${pct(c.t)}%`;
+      b.title = clickLabel(c);
+      b.setAttribute("aria-label", clickLabel(c));
+      b.addEventListener("click", () => seekTo(c.t));
+      // Hovering or focusing a tick shows where on the frame the click landed.
+      for (const type of ["mouseenter", "focus"]) b.addEventListener(type, () => setCross(c));
+      for (const type of ["mouseleave", "blur"]) b.addEventListener(type, () => setCross(null));
+      return b;
+    }));
+    $("capList").replaceChildren(...S.captions.map((c, n) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = n === 0 ? 0 : -1;
+      const tc = document.createElement("span");
+      tc.textContent = fmt(c.t);
+      b.append(tc, c.text);
+      b.setAttribute("aria-label", `Go to caption at ${fmt(c.t)}: ${c.text}`);
+      b.addEventListener("click", () => seekTo(c.t));
+      li.appendChild(b);
+      return li;
+    }));
+    const note = [
+      meta.clicksTotal > S.clicks.length ? `${S.clicks.length} of ${meta.clicksTotal} clicks shown` : "",
+      meta.captionsTotal > S.captions.length ? `the first ${S.captions.length} of ${meta.captionsTotal} captions shown` : "",
+    ].filter(Boolean).join(", ");
+    $("trackNote").textContent = note;
+    $("tClicks").hidden = S.clicks.length === 0;
+    $("tCaptions").hidden = S.captions.length === 0;
+    $("tracks").hidden = S.clicks.length === 0 && S.captions.length === 0;
+    applyTracks();
+  }
+  /** Shows or hides each track by its toggle; a track the recording lacks stays hidden. */
+  function applyTracks() {
+    $("tClicks").setAttribute("aria-pressed", String(S.showClicks));
+    $("tCaptions").setAttribute("aria-pressed", String(S.showCaptions));
+    $("clickRow").hidden = !S.showClicks || S.clicks.length === 0;
+    $("caption").hidden = $("capList").hidden = !S.showCaptions || S.captions.length === 0;
+    placeCross();
+  }
+  for (const [id, flag, name] of [["tClicks", "showClicks", "Clicks"], ["tCaptions", "showCaptions", "Captions"]]) {
+    $(id).addEventListener("click", () => {
+      S[flag] = !S[flag];
+      applyTracks();
+      if (S.frames.length) show(S.i);
+      status(`${name} ${S[flag] ? "shown" : "hidden"}.`);
+    });
+  }
+
+  // --- markers, and notes for the agent (#174, #376) ----------------------
+  const baseName = (p) => String(p).split(/[\\/]/).pop();
+  const seekTo = (t) => { stop(); show(frameAt(t)); render(); };
+  /** Timeline ticks and the list under it: the recording's markers, plus the
+   * notes made here. */
+  function renderMarks() {
+    const notes = S.notes.filter((n) => n.input === S.input);
+    const all = [...S.marks.map((m) => ({ m, note: false })), ...notes.map((m) => ({ m, note: true }))].sort((a, b) => a.m.t - b.m.t);
+    $("marks").replaceChildren(...all.map(({ m, note }) => {
+      const b = document.createElement("b");
+      b.style.left = `${pct(m.t)}%`;
+      if (note) b.className = "note";
+      return b;
+    }));
+    $("markList").replaceChildren(...all.map(({ m, note }) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const tc = document.createElement("span");
+      tc.textContent = fmt(m.t);
+      btn.append(tc, String(m.label || "Marker"));
+      btn.setAttribute("aria-label", `Go to ${note ? "note" : "marker"} ${m.label || ""} at ${fmt(m.t)}`);
+      btn.addEventListener("click", () => seekTo(m.t));
+      li.appendChild(btn);
+      if (note) li.className = "note";
+      return li;
+    }));
+    $("markList").hidden = all.length === 0;
+  }
+
+  // The note form: one line, pinned to the frame the playhead was on when it opened.
+  let noteDraft = null; // { t, frame } while the form is open
+  function openNote() {
+    if (!S.frames.length) return;
+    stop();
+    noteDraft = { t: r3(S.times[S.i] || 0), frame: S.frames[S.i] };
+    $("noteAt").textContent = `NOTE at ${fmt(noteDraft.t)}`;
+    $("noteText").value = "";
+    $("noteForm").hidden = false;
+    $("noteText").focus();
+  }
+  function closeNote(refocus = true) {
+    if ($("noteForm").hidden) return;
+    noteDraft = null;
+    $("noteForm").hidden = true;
+    if (refocus) $("note").focus();
+  }
+  $("note").addEventListener("click", () => openNote());
+  $("noteCancel").addEventListener("click", () => closeNote());
+  // Typing keeps its keys (isEditableTarget), so Esc is handled on the form.
+  $("noteForm").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    closeNote();
+  });
+  $("noteForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const draft = noteDraft;
+    const label = $("noteText").value.replace(/\s+/g, " ").trim();
+    if (!draft) return;
+    if (!label) return status("A note needs some text.", "err");
+    $("noteSave").disabled = true;
+    try {
+      // Saved as a marker (#174), so it is on the timeline at the next load and in chapters.
+      const r = resultJson(await callTool("add_marker", { input: S.input, at: draft.t, label }));
+      S.notes.push({ input: S.input, t: r?.marker?.t ?? draft.t, label: r?.marker?.label ?? label, frame: draft.frame });
+      closeNote();
+      renderMarks();
+      pushContext();
+      status(`Note saved at ${fmt(draft.t)}; the agent sees it on its next turn.`, "ok");
+    } catch (err) {
+      status(`Could not save the note: ${err.message}`, "err");
+    } finally {
+      $("noteSave").disabled = false;
+    }
+  });
+
+  // --- what the agent is told (#376) --------------------------------------
+  /** Notes whose frame is sent as an image; older ones go as text only, so
+   * the context stays a bounded size. */
+  const MAX_NOTE_FRAMES = 8;
+  /** The host keeps only the latest ui/update-model-context, so each update
+   * carries everything: the export, and every note with its timecode, plus
+   * the frame the person was looking at. */
+  function pushContext() {
+    const lines = [];
+    if (S.exported) lines.push(S.exported.text);
+    const framed = S.notes.slice(-MAX_NOTE_FRAMES);
+    if (S.notes.length) {
+      lines.push(`In the review player the user left ${S.notes.length} note(s), saved as markers:`);
+      S.notes.forEach((n, k) => lines.push(`${k + 1}. [${fmt(n.t)}] (${n.t}s in ${baseName(n.input)}) ${n.label}`));
+      lines.push(framed.length === S.notes.length ? "The frame at each note follows, in order." : `The frames at the last ${framed.length} notes follow, in order.`);
+    }
+    const images = framed.flatMap((n) => {
+      const m = /^data:([^;]+);base64,(.*)$/.exec(n.frame || "");
+      return m ? [{ type: "image", mimeType: m[1], data: m[2] }] : [];
+    });
+    request("ui/update-model-context", {
+      content: [{ type: "text", text: lines.join("\n") }, ...images],
+      structuredContent: {
+        ...(S.exported ? S.exported.data : {}),
+        notes: S.notes.map((n) => ({ input: n.input, t: n.t, timecode: fmt(n.t), note: n.label })),
+      },
+    }).catch(() => {});
+  }
+
   // --- player-wide shortcuts (#380) ---------------------------------------
   /** The player action a key triggers. A pure map, null for other keys; the
    * slider keys (arrows, Page Up/Down, Home/End) stay on the sliders, whose
@@ -474,6 +759,7 @@
       case "o": case "O": return "set-out";
       case "d": case "D": return "toggle-draw";
       case "x": case "X": return "cut-selection";
+      case "n": case "N": return "add-note";
       case "Delete": case "Backspace": return "delete-box";
       case "Escape": return "cancel";
       case "?": return "help";
@@ -544,6 +830,11 @@
         e.preventDefault();
         cutSelection();
         return;
+      case "add-note":
+        if (!S.frames.length) return;
+        e.preventDefault(); // or the N would be typed into the note
+        openNote();
+        return;
       case "toggle-draw":
         e.preventDefault();
         $("draw").click();
@@ -571,7 +862,8 @@
     const steps = [];
     // Redact first, so a box covers every frame of the kept range. That also
     // keeps a box's start/end in the original video's time, not the trimmed copy's.
-    if (S.boxes.length) steps.push({ op: "redact", regions: S.boxes.map((b) => ({ ...b })) });
+    // A suggested box goes out as an ordinary region: its kind stays in the player.
+    if (S.boxes.length) steps.push({ op: "redact", regions: S.boxes.map(({ suggested: _s, kind: _k, ...region }) => region) });
     // Cuts are in the original video's time too, so they go before the trim.
     if (S.cuts.length) steps.push({ op: "cut", ranges: S.cuts.map((c) => ({ ...c })) });
     const tin = Math.round((S.times[S.inI] || 0) * 1000) / 1000, tout = Math.round(end(S.outI) * 1000) / 1000;
@@ -585,10 +877,8 @@
       $("openResult").hidden = false;
       const what = [steps.some((s) => s.op === "trim") ? `trimmed to ${tin}-${tout}s` : "", S.cuts.length ? `${S.cuts.length} range(s) cut` : "", S.boxes.length ? `${S.boxes.length} region(s) redacted` : ""].filter(Boolean).join(", ");
       // Tell the agent what the person did; the host includes it on the next turn.
-      request("ui/update-model-context", {
-        content: [{ type: "text", text: `In the review player the user exported ${S.input}, ${what}, to ${S.result}.` }],
-        structuredContent: { input: S.input, output: S.result, steps },
-      }).catch(() => {});
+      S.exported = { text: `In the review player the user exported ${S.input}, ${what}, to ${S.result}.`, data: { input: S.input, output: S.result, steps } };
+      pushContext();
     } catch (err) {
       status(`Export failed: ${err.message}`, "err");
     } finally {
