@@ -151,12 +151,28 @@ export function procLoopScript(pid: number, parentPid: number, intervalMs: numbe
   );
 }
 
+/** One reading of the watched process and when it arrived. */
+export interface ProcReading {
+  at: number;
+  cpu: number;
+  rssMB: number;
+}
+
+/** The process fields for a sample taken at `nowMs`: the latest reading while
+ * it is at most about two intervals old, else nothing. A process that exited
+ * (or a reader that stalled) must not keep its last CPU and memory on every
+ * later sample (#452). Pure. */
+export function freshProc(reading: ProcReading | null, nowMs: number, intervalMs: number): { cpu?: number; rssMB?: number } {
+  if (!reading || nowMs - reading.at > intervalMs * 2.5) return {};
+  return { cpu: reading.cpu, rssMB: reading.rssMB };
+}
+
 /** Samples the machine (and optionally one process) until stopped. */
 export class PerfSampler {
   private samples: RawPerfSample[] = [];
   private timer: NodeJS.Timeout | null = null;
   private child: ChildProcess | null = null;
-  private proc: { cpu?: number; rssMB?: number } = {};
+  private proc: ProcReading | null = null;
 
   constructor(private readonly pid?: number, private readonly intervalMs = PERF_INTERVAL_MS) {}
 
@@ -180,10 +196,16 @@ export class PerfSampler {
         for (const line of lines) {
           const r = parseProcLine(line);
           if (!r) continue;
-          if (last) this.proc = { cpu: procCpuPct(last, r, cores), rssMB: Math.round(r.rss / 1048576) };
+          if (last) this.proc = { at: Date.now(), cpu: procCpuPct(last, r, cores), rssMB: Math.round(r.rss / 1048576) };
           last = r;
         }
       });
+      // The loop ends with the process: its last reading is not the next one.
+      const gone = () => {
+        this.proc = null;
+      };
+      this.child.on("exit", gone);
+      this.child.stdout?.on("end", gone);
     }
     this.timer = setInterval(() => {
       const now = cpus();
@@ -192,7 +214,7 @@ export class PerfSampler {
         epochMs: Date.now(),
         sysCpu: cpuBusyPct(prev, now),
         sysMem: total > 0 ? Math.round(((total - freemem()) / total) * 1000) / 10 : 0,
-        ...this.proc,
+        ...freshProc(this.proc, Date.now(), this.intervalMs),
       });
       prev = now;
     }, this.intervalMs);

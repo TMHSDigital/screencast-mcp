@@ -1,7 +1,7 @@
 /** The performance track (#335): CPU math, the clock, the summary, and the
  * report lines. Pure. */
 import { describe, it, expect } from "vitest";
-import { convertPerfSamples, cpuBusyPct, parseProcLine, perfPath, procCpuPct, procLoopScript, summarizePerf, type PerfSample } from "../utils/perf.js";
+import { convertPerfSamples, cpuBusyPct, freshProc, parseProcLine, perfPath, procCpuPct, procLoopScript, summarizePerf, type PerfSample } from "../utils/perf.js";
 import { perfLines } from "../utils/bugReport.js";
 
 const cpu = (user: number, idle: number) => ({ model: "x", speed: 1, times: { user, nice: 0, sys: 0, idle, irq: 0 } });
@@ -52,5 +52,15 @@ describe("perf track (#335)", () => {
       "CPU pinned (>= 90%) from 0:00.0 to 0:04.0",
     ]);
     expect(perfLines(samples, { start: 20, end: 30 })).toEqual([]);
+  });
+});
+
+describe("freshProc (#452)", () => {
+  it("keeps a recent reading and drops a missing or stale one", () => {
+    const reading = { at: 10_000, cpu: 95, rssMB: 300 };
+    expect(freshProc(reading, 10_900, 1000)).toEqual({ cpu: 95, rssMB: 300 });
+    expect(freshProc(reading, 12_400, 1000)).toEqual({ cpu: 95, rssMB: 300 });
+    expect(freshProc(reading, 12_600, 1000)).toEqual({});
+    expect(freshProc(null, 10_000, 1000)).toEqual({});
   });
 });
