@@ -1,7 +1,7 @@
 /** Multi-language subtitles (#339): translations keep each cue's timing, and
  * the mux tags and orders tracks. Pure. */
 import { describe, it, expect } from "vitest";
-import { applyTranslations, translatedSrtPath, type Cue } from "../utils/captions.js";
+import { applyTranslations, restoreLineBreaks, translatedSrtPath, type Cue } from "../utils/captions.js";
 import { buildChaptersMuxArgs, MAX_SUBTITLE_TRACKS } from "../utils/chapters.js";
 
 const cues: Cue[] = [
@@ -23,6 +23,12 @@ describe("translate_subtitles (#339)", () => {
   it("rejects a count mismatch or an empty translation", () => {
     expect(() => applyTranslations(cues, ["Hola"])).toThrow(/1 translations for 2 cues/);
     expect(() => applyTranslations(cues, ["Hola", "  "])).toThrow(/Translation 2 is empty/);
+  });
+
+  it("restores only as many line breaks as the source cue had (#486)", () => {
+    expect(restoreLineBreaks("Pulsa Ctrl / Cmd + S", 0)).toBe("Pulsa Ctrl / Cmd + S");
+    expect(restoreLineBreaks("Haz clic / para terminar", 1)).toBe("Haz clic\npara terminar");
+    expect(restoreLineBreaks("y / o aquí / y allí", 1)).toBe("y\no aquí / y allí");
   });
 
   it("names the output after the language", () => {

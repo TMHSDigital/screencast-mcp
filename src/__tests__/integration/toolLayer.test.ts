@@ -543,5 +543,10 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     const replaced = await call({ translations: ["A", "B"], language: "spa", output, overwrite: true });
     expect(replaced.res.isError ?? false, replaced.text).toBe(false);
     expect(readFileSync(output, "utf8")).toMatch(/^A$/m);
+
+    // #486: a relative output lands in SCREENCAST_HOME (its folder created), not the server's cwd.
+    const relative = await call({ translations, language: "spa", output: "t486/subs.spa.srt" });
+    expect(relative.res.isError ?? false, relative.text).toBe(false);
+    expect(readFileSync(join(home, "edits", "t486", "subs.spa.srt"), "utf8")).toContain("Hola");
   });
 });

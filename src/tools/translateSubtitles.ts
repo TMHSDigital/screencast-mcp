@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE } from "../utils/toolSpec.js";
-import { assertOutputAllowed, assertOverwriteAllowed } from "../utils/paths.js";
-import { applyTranslations, formatSrt, parseSrt, translatedSrtPath, MAX_TRANSLATED_CUE } from "../utils/captions.js";
+import { resolveOutput, subdir } from "../utils/paths.js";
+import { applyTranslations, formatSrt, parseSrt, restoreLineBreaks, translatedSrtPath, MAX_TRANSLATED_CUE } from "../utils/captions.js";
 
 /** Most cues one call hands out or takes back. */
 const MAX_CUES = 2000;
@@ -49,14 +50,12 @@ export function register(server: McpServer): void {
           });
         }
         if (!args.language) throw new ScreencastError("translations needs language (ISO 639-2, e.g. \"spa\").");
-        const translated = applyTranslations(cues, args.translations.map((t) => t.replace(/\s+\/\s+/g, "\n")));
-        const output = args.output ?? translatedSrtPath(args.input, args.language);
-        if (!/\.srt$/i.test(output)) throw new ScreencastError("output must end in .srt.");
-        assertOutputAllowed(output);
-        if (existsSync(output)) {
-          if (!args.overwrite) throw new ScreencastError(`${output} already exists.`, "Pass overwrite: true to replace it.");
-          assertOverwriteAllowed(output);
-        }
+        const breaks = (i: number) => (cues[i]?.text.match(/\n/g) ?? []).length;
+        const translated = applyTranslations(cues, args.translations.map((t, i) => restoreLineBreaks(t, breaks(i))));
+        if (args.output && !/\.srt$/i.test(args.output)) throw new ScreencastError("output must end in .srt.");
+        // Like every other writer: a relative output lands in SCREENCAST_HOME,
+        // its folder is created, and an existing file needs overwrite (#486).
+        const output = resolveOutput(args.output ?? resolve(translatedSrtPath(args.input, args.language)), subdir("edits"), "", args.overwrite);
         writeFileSync(output, formatSrt(translated));
         return okResponse({ outputPath: output, language: args.language, count: translated.length });
       } catch (error) {

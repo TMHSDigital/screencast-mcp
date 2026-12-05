@@ -187,6 +187,14 @@ export function applyTranslations(cues: readonly Cue[], translations: readonly s
   });
 }
 
+/** Turn the " / " line-break markers of a translated cue back into line
+ * breaks, but only as many as the source cue had: a spaced slash that is
+ * part of the text ("and / or", "Ctrl / Cmd") stays a slash (#486). Pure. */
+export function restoreLineBreaks(translated: string, sourceBreaks: number): string {
+  let left = sourceBreaks;
+  return translated.replace(/\s+\/\s+/g, (m) => (left-- > 0 ? "\n" : m));
+}
+
 /** `talk.srt` + "spa" -> `talk.spa.srt`. Pure. */
 export function translatedSrtPath(srt: string, language: string): string {
   return srt.replace(/\.srt$/i, "") + `.${language}.srt`;
