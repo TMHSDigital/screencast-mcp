@@ -43,15 +43,24 @@ jobs:
         id: ver
         run: |
           v=$(node -p "require('./package.json').version")
+          # Only a plain semver goes on: it is used in later scripts of jobs
+          # that hold a write token (#491).
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::package.json version is not a plain semver: $v"
+            exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "package.json version: $v"
 
       - name: Check if tag already exists
         id: check
+        # Values reach the script through env, never pasted into it (#491).
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          if git rev-parse "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v${{ steps.ver.outputs.version }} exists; nothing to release."
+            echo "Tag v$VERSION exists; nothing to release."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -60,9 +69,10 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
-          v="${{ steps.ver.outputs.version }}"
+          v="$VERSION"
           IFS='.' read -r major minor _patch <<< "$v"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -152,4 +162,5 @@ jobs:
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "v${{ needs.tag-and-release.outputs.version }}" mcpb-out/*.mcpb --clobber --repo "${{ github.repository }}"
+          VERSION: ${{ needs.tag-and-release.outputs.version }}
+        run: gh release upload "v$VERSION" mcpb-out/*.mcpb --clobber --repo "$GITHUB_REPOSITORY"

@@ -182,11 +182,22 @@ runs:
       env:
         SC_INSTALL_FFMPEG: ${{ inputs.install-ffmpeg }}
       run: |
-        if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { ffmpeg -hide_banner -version | Select-Object -First 1; exit 0 }
+        # screencast-mcp needs FFmpeg 8 or newer (README); say so when the
+        # ffmpeg found or installed is older (#491). A git build ("N-...")
+        # has no major version to read and passes.
+        function Test-FfmpegMajor([string]$exe) {
+          $line = & $exe -hide_banner -version | Select-Object -First 1
+          Write-Host $line
+          if ($line -match 'version n?(\d+)\.' -and [int]$Matches[1] -lt 8) {
+            Write-Host "::warning::$line is older than FFmpeg 8, which screencast-mcp needs: wgc capture and some edits will fail."
+          }
+        }
+        if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Test-FfmpegMajor 'ffmpeg'; exit 0 }
         if ($env:SC_INSTALL_FFMPEG -ne 'true') { throw "ffmpeg is not on PATH and install-ffmpeg is false." }
         choco install ffmpeg -y --no-progress
         if ($LASTEXITCODE -ne 0) { throw "choco install ffmpeg failed." }
         "C:\ProgramData\chocolatey\bin" >> $env:GITHUB_PATH
+        Test-FfmpegMajor 'C:\ProgramData\chocolatey\bin\ffmpeg.exe'
 
     - name: Run the command while recording
       id: record
