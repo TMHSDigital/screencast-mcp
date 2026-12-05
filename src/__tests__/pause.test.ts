@@ -16,6 +16,7 @@ import {
   webcamPartPath,
   webcamPlacement,
   type SegmentState,
+  segmentsPending,
 } from "../utils/pause.js";
 import { convertEvents } from "../utils/events.js";
 import { parseCaptureStart, videoTimeSec } from "../utils/clock.js";
@@ -193,5 +194,16 @@ describe("webcam capture (#200)", () => {
     const args = buildOverlayArgs("a.mp4", "w.mp4", "o.mp4", { x: 0, y: 0, scale: { height: 200 }, shape: "circle" });
     const graph = args[args.indexOf("-filter_complex") + 1]!;
     expect(graph).toMatch(/scale=-1:200,crop='min\(iw,ih\)'.*hypot\(X-W\/2,Y-H\/2\)/);
+  });
+});
+
+describe("segmentsPending (#505)", () => {
+  it("is true only for parts that have not been joined yet", () => {
+    const part = { path: "a.part1.mp4", startMs: 0, durationSec: 3 };
+    expect(segmentsPending(undefined)).toBe(false);
+    expect(segmentsPending({ parts: [] })).toBe(false);
+    expect(segmentsPending({ parts: [part] })).toBe(true);
+    // A finished join keeps its parts and marks itself joined.
+    expect(segmentsPending({ parts: [part], joined: true })).toBe(false);
   });
 });

@@ -49,6 +49,15 @@ export interface SegmentState {
   parts: SegmentPart[];
   /** The segment being recorded now; absent while paused. */
   current?: Omit<SegmentPart, "durationSec">;
+  /** Set once the parts were joined into the output (#505): the join keeps
+   * `parts`, so their presence does not mean a join is still pending. */
+  joined?: boolean;
+}
+
+/** Whether an ended recording's parts are still waiting to be joined into
+ * its output. Pure. */
+export function segmentsPending(segments: SegmentState | undefined): boolean {
+  return (segments?.parts.length ?? 0) > 0 && !segments?.joined;
 }
 
 /** What resume_recording needs to start the next segment: the capture as

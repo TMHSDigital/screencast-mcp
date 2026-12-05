@@ -127,7 +127,7 @@ export async function joinSegments(
   });
   return {
     patch: {
-      segments: { parts },
+      segments: { parts, joined: true },
       ...(record.webcam ? { webcam: { ...record.webcam, error: res.webcamError } } : {}),
     },
     count: parts.length,

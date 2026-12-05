@@ -13,7 +13,7 @@ import { getStore } from "../context.js";
 import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
 import { disarm, getArm, isArmId, whenStarted } from "../utils/triggers.js";
 import { finishReplay, replayEventsPatch, type ReplayStopResult } from "../utils/replay.js";
-import { webcamPlacement, type WebcamInfo } from "../utils/pause.js";
+import { segmentsPending, webcamPlacement, type WebcamInfo } from "../utils/pause.js";
 
 /** A replay buffer's fate, for the stop result (#197). */
 function replayReport(r: ReplayStopResult): Record<string, unknown> {
@@ -154,13 +154,13 @@ export function register(server: McpServer): void {
           // The exit handler probes the length in the background (#344); if
           // this call beat it, probe now. A segmented one is still joining.
           let durationSec = record.durationSec ?? null;
-          if (durationSec === null && !record.segments?.parts.length && existsSync(record.outputPath)) {
+          if (durationSec === null && !segmentsPending(record.segments) && existsSync(record.outputPath)) {
             durationSec = await probeDuration(record.outputPath, { ffprobe: requireFfmpeg().ffprobe }).catch(() => null);
             if (durationSec !== null) store.tryUpdate(record.id, { durationSec });
           }
           const look = !wantPreview
             ? null
-            : record.segments?.parts.length
+            : segmentsPending(record.segments)
               ? { preview: { kind: wantPreview, error: "The recording's segments are still being joined; try contact_sheet shortly." }, images: [] }
               : await previewReport(wantPreview, record.outputPath, durationSec, extra.signal);
           return okResponse(
