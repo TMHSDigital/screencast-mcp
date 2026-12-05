@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The poster frame (`stop_recording { preview: "poster" }`, `contact_sheet { poster: true }`) of a video 2 minutes or longer is picked from keyframes only, instead of decoding every frame. On a 4-minute 1080p30 clip it went from 3.3 s to 0.5 s, and the saving grows with length: an hour-long capture no longer holds up the stop result for a minute or more. Shorter videos are decoded in full as before (#469).
+- The monitor query (run for every `monitor:`, `region:` and `full` target, at most every 5 s) and the DXGI output query (ddagrab) now load their C# helper from the compiled-shim cache instead of compiling it in every PowerShell process, as the window helpers already do. About 150 ms less per query on the test machine (#472).
 
 ### Fixed
 

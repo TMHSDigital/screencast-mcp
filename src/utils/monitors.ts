@@ -16,7 +16,7 @@
  * `parseMonitors` is pure so the offset math is unit-tested without Windows.
  */
 import { errorMessage, ScreencastError } from "./errors.js";
-import { runPowerShell } from "./powershell.js";
+import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
 
 export interface Monitor {
   index: number;
@@ -61,21 +61,23 @@ export function parseMonitors(raw: unknown): Monitor[] {
 // Set per-monitor-DPI-awareness-v2 (-4) before reading Screen.AllScreens so the
 // bounds are PHYSICAL pixels (matching gdigrab), not DPI-scaled logical ones.
 // Passed base64 (EncodedCommand) so the C# shim needs no quoting through argv.
-const PS_SCRIPT = `
-Add-Type @"
-using System;using System.Runtime.InteropServices;
+const DPI_SHIM_SRC = `using System;using System.Runtime.InteropServices;
 public class DpiShim{ [DllImport("user32.dll")] public static extern IntPtr SetProcessDpiAwarenessContext(IntPtr v);
  public struct PT{public int X,Y;}
  [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(PT p,uint f);
  [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m,int t,out uint x,out uint y);
- public static int Dpi(int x,int y){try{PT p=new PT();p.X=x;p.Y=y;uint dx,dy;if(GetDpiForMonitor(MonitorFromPoint(p,2),0,out dx,out dy)==0)return (int)dx;}catch{}return 0;} }
-"@
-try{[void][DpiShim]::SetProcessDpiAwarenessContext([IntPtr](-4))}catch{}
+ public static int Dpi(int x,int y){try{PT p=new PT();p.X=x;p.Y=y;uint dx,dy;if(GetDpiForMonitor(MonitorFromPoint(p,2),0,out dx,out dy)==0)return (int)dx;}catch{}return 0;} }`;
+
+/** The monitor query; the shim is compiled once and loaded from cache after (#472). */
+export function monitorScript(cacheDir: string = shimCacheDir()): string {
+  return `
+${addTypeCached(DPI_SHIM_SRC, "DpiShim", cacheDir)}try{[void][DpiShim]::SetProcessDpiAwarenessContext([IntPtr](-4))}catch{}
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Screen]::AllScreens | ForEach-Object {
   [pscustomobject]@{ X=$_.Bounds.X; Y=$_.Bounds.Y; Width=$_.Bounds.Width; Height=$_.Bounds.Height; Primary=$_.Primary; Dpi=[DpiShim]::Dpi($_.Bounds.X,$_.Bounds.Y) }
 } | ConvertTo-Json -Compress
 `;
+}
 
 /** How long a monitor layout is reused before it is queried again (#88). The
  * layout changes only when a display is plugged in or rearranged, while an
@@ -85,7 +87,7 @@ export const MONITOR_CACHE_MS = 5_000;
 let cache: { at: number; monitors: Promise<Monitor[]> } | null = null;
 
 async function queryMonitors(): Promise<Monitor[]> {
-  const stdout = await runPowerShell(PS_SCRIPT, "monitors");
+  const stdout = await runPowerShell(monitorScript(), "monitors");
   try {
     return parseMonitors(JSON.parse(stdout));
   } catch (err) {

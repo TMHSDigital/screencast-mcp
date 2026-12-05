@@ -16,7 +16,7 @@
  */
 import { ScreencastError } from "./errors.js";
 import { runCapture } from "./ffmpeg.js";
-import { runPowerShell } from "./powershell.js";
+import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
 import { type Quality } from "./targets.js";
 import { QUALITY_PRESETS, resolveQuality } from "./encode.js";
 
@@ -278,9 +278,7 @@ export function parseDxgiOutputs(stdout: string): DxgiOutput[] {
 // DXGI reports desktop rectangles in physical pixels (DPI-independent), the
 // same space as monitor bounds and gdigrab. COM interfaces are declared only up
 // to the methods used; earlier vtable slots are placeholders.
-const PS_DXGI = `
-Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices; using System.Text;
+const DXGI_SHIM_SRC = `using System; using System.Runtime.InteropServices; using System.Text;
 public static class ScDxgi {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
   public struct DESC { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; public int L, T, R, B; public int Attached; public int Rot; public IntPtr Mon; }
@@ -300,10 +298,14 @@ public static class ScDxgi {
     for (uint ai = 0; f.EnumAdapters1(ai, out a) == 0; ai++) { IO o;
       for (uint oi = 0; a.EnumOutputs(oi, out o) == 0; oi++) { DESC d;
         if (o.GetDesc(out d) == 0) sb.AppendFormat("{0},{1},{2},{3},{4},{5},{6}\\n", ai, oi, d.L, d.T, d.R - d.L, d.B - d.T, d.Name); } }
-    return sb.ToString(); } }
-"@
-[ScDxgi]::List()
+    return sb.ToString(); } }`;
+
+/** The DXGI output query; the shim is compiled once and loaded from cache after (#472). */
+export function dxgiScript(cacheDir: string = shimCacheDir()): string {
+  return `
+${addTypeCached(DXGI_SHIM_SRC, "ScDxgi", cacheDir)}[ScDxgi]::List()
 `;
+}
 
 /** How long a DXGI layout is reused (displays rarely change mid-session). */
 const DXGI_CACHE_MS = 5_000;
@@ -312,7 +314,7 @@ let dxgiCache: { at: number; outputs: Promise<DxgiOutput[]> } | null = null;
 /** The DXGI outputs (displays) and their desktop rectangles. Windows only. */
 export function getDxgiOutputs(): Promise<DxgiOutput[]> {
   if (dxgiCache && Date.now() - dxgiCache.at < DXGI_CACHE_MS) return dxgiCache.outputs;
-  const outputs = runPowerShell(PS_DXGI, "DXGI outputs").then(parseDxgiOutputs);
+  const outputs = runPowerShell(dxgiScript(), "DXGI outputs").then(parseDxgiOutputs);
   dxgiCache = { at: Date.now(), outputs };
   outputs.catch(() => {
     dxgiCache = null;

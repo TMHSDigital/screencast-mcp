@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { addTypeCached, runPowerShell } from "../utils/powershell.js";
 import { enumScript } from "../utils/windows.js";
 import { pinScript, restoreScript } from "../utils/windowControl.js";
+import { monitorScript } from "../utils/monitors.js";
+import { dxgiScript } from "../utils/gpu.js";
 
 const SRC = "public class ScProbe393{public static int Two(){return 2;}}";
 
@@ -29,6 +31,12 @@ describe("addTypeCached", () => {
     expect(enumScript("C:\\c")).not.toContain("Get-Process -Id");
     expect(restoreScript(1)).toMatch(/'ScWin-[0-9a-f]{12}\.dll'/);
     expect(pinScript(1, 2, "f")).toMatch(/'ScWin-[0-9a-f]{12}\.dll'/);
+  });
+  it("is used by the monitor and DXGI queries (#472)", () => {
+    expect(monitorScript("C:\\c")).toMatch(/'DpiShim-[0-9a-f]{12}\.dll'/);
+    expect(dxgiScript("C:\\c")).toMatch(/'ScDxgi-[0-9a-f]{12}\.dll'/);
+    // No bare inline compile left beside the cached loader.
+    for (const s of [monitorScript("C:\\c"), dxgiScript("C:\\c")]) expect(s).not.toMatch(/Add-Type (-TypeDefinition )?@"/);
   });
   it.skipIf(process.platform !== "win32")("compiles once, then loads the cached DLL", async () => {
     const dir = mkdtempSync(join(tmpdir(), "shim-"));
