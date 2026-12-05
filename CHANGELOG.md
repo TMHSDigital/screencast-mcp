@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The pipeline's extra passes, a `stabilize` step's motion scan and a size target's first pass, now run like the final encode. They report progress (each pass gets its share, so a two-pass export no longer sits at 0% for its first half), a pass that stalls is stopped and run once more, and a server shutdown cancels them. `processes` in the result counts the first pass (#487).
 - A title card with a subtitle or an animation keeps a named, `0x` or `@alpha` `fontColor` (`red`, `0xFFD400`, `white@0.8`). It was drawn white without a warning; a name it cannot convert is now refused with the forms it takes (#487).
 - `retarget` no longer refuses an edit whose overlay layers hang off the frame or whose Ken Burns crops are larger than the new take: those are in the layer's own pixels, not boxes in the frame. Their times are still checked (#487).
 - ProRes exports pick the profile from `pixFmt`: `yuv444p` writes ProRes 4444 (it wrote a 4:4:4 stream labelled 422 HQ), `yuv420p` is refused (ffmpeg silently wrote 4:2:2), and `crf`, `bitrate` and `maxBytes` are refused instead of being ignored while the summary reported a bitrate (#487).

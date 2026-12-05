@@ -8,8 +8,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { errorMessage, ScreencastError, type ImageContent } from "./errors.js";
 import { DEFAULT_MAX_IMAGE_WIDTH, encodeInlineImages } from "./images.js";
-import { hasFilter, requireFfmpeg, runFfmpeg } from "./ffmpeg.js";
-import { jobTimeoutMs, runEditJob, type ToolExtra } from "./jobs.js";
+import { hasFilter, requireFfmpeg } from "./ffmpeg.js";
+import { runAuxJob, runEditJob, type ToolExtra } from "./jobs.js";
 import { placeTrf, type AudioMeasurements, type PipelinePlan, type PipelineStep } from "./pipeline.js";
 import { exportAnimation } from "./animExport.js";
 import { sourceStamp, writeEditSpec } from "./editSpec.js";
@@ -48,7 +48,7 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
         ...(args.recipe && { recipe: args.recipe, expandedSteps: steps }),
         steps: plan.summary,
         ...(dryRun && plan.pending.length > 0 && { measuredOnRun: plan.pending.map((p) => `step ${p.step + 1}: ${p.kind}`) }),
-        processes: (plan.gif ? 2 : 1) + detects.length,
+        processes: (plan.gif ? 2 : 1) + detects.length + (plan.export?.twoPass ? 1 : 0),
         // Which stabilizer ran (#432).
         ...(plan.stabilize.length > 0 && { stabilize: [...new Set(plan.stabilize.map((s) => s.method))].join(", ") }),
         width: plan.width,
@@ -63,12 +63,17 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
 
       for (const f of plan.files) writeFileSync(f.path, f.content);
       const began = Date.now();
+      // Every pass runs as a tracked job, each reporting its equal share of
+      // the progress, the final encode last (#487).
+      const passes = detects.length + (plan.export?.twoPass ? 1 : 0) + 1;
+      let pass = 0;
+      const span = (): [number, number] => [pass / passes, ++pass / passes];
       // vidstab's first pass (#432): measure the motion each stabilize step corrects, in step order.
-      for (const d of detects) await runFfmpeg(d, jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
+      for (const d of detects) await runAuxJob(d, { durationSec: req.src.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
       // A size target with two passes: the first only measures (#428).
-      if (plan.export?.twoPass) await runFfmpeg(firstPassArgs(plan.args, target), jobTimeoutMs(req.info.durationSec), { signal: extra.signal });
+      if (plan.export?.twoPass) await runAuxJob(firstPassArgs(plan.args, target), { durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
       // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
-      await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra });
+      await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
       if (req.preview) {
         const [value, images] = await previewResult(req, plan, result, warnings(), Date.now() - began, extra.signal);
         return { value, ...(images && { images }) };

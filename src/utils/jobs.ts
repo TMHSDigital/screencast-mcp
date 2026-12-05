@@ -153,10 +153,14 @@ export interface EditJob {
   inputDurationSec?: number | null;
   /** The tool callback's `extra`, for progress and cancellation. */
   extra?: ToolExtra;
+  /** The share of the tool's progress this pass reports, [from, to] in 0-1,
+   * when other passes ran before it (#487). Default the whole range. */
+  span?: readonly [number, number];
 }
 
 interface ActiveJob {
-  partial: string;
+  /** The edit's partial file; none for an auxiliary pass. */
+  partial?: string;
   controller: AbortController;
   done: Promise<void>;
 }
@@ -174,7 +178,6 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   retargetOutput(args, job.output, job.output);
   const partial = createPartial(job.output);
   const report = progressReporter(job.extra);
-  const parse = createProgressParser();
   const duration = job.durationSec != null && job.durationSec > 0 ? job.durationSec : null;
   // Size the timeout by whichever is longer: the input ffmpeg decodes or the
   // output it encodes (a slow-motion speed writes more than it reads).
@@ -191,44 +194,7 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   const trace = traceJob(job.output);
   let kept = false;
   try {
-    const run = () => {
-      // Life is the output time moving, not just progress lines: a run that
-      // reports progress but never writes a frame is hung too (#281).
-      const advance = createProgressParser();
-      let lastT: number | null = null;
-      const progressed = (chunk: string) => {
-        const t = advance(chunk);
-        if (t === null || t === lastT) return false;
-        lastT = t;
-        return true;
-      };
-      return runFfmpeg(ffArgs, jobTimeoutMs(decoded), {
-        signal,
-        stallMs: EDIT_STALL_MS,
-        progressed,
-        onStdout: (chunk) => {
-          trace?.output(chunk.length);
-          if (!report || !duration) return;
-          const t = parse(chunk);
-          if (t !== null) {
-            trace?.progress(t);
-            report(t / duration);
-          }
-        },
-      });
-    };
-    // -progress writes every half second while ffmpeg works, so a job whose
-    // output time has not moved for EDIT_STALL_MS is hung (seen on loaded and
-    // arm64 CI runners, #281): kill it and run it once more rather than wait
-    // out the whole job timeout.
-    try {
-      await run();
-    } catch (error) {
-      if (!(error instanceof StallError) || signal.aborted) throw error;
-      process.stderr.write(`${error.message} Retrying the edit once.\n`);
-      rmSync(partial, { force: true });
-      await run();
-    }
+    await runWatched(ffArgs, jobTimeoutMs(decoded), signal, spanned(report, job.span), duration, trace, () => rmSync(partial, { force: true }));
     try {
       renameWithRetry(partial, job.output, MEDIA_RENAME_WAIT_MS);
     } catch (err) {
@@ -248,6 +214,88 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
     throw error;
   } finally {
     trace?.stop();
+    activeJobs.delete(active);
+    finish();
+  }
+}
+
+/** A progress callback limited to `span` of the whole, or the callback as is. */
+function spanned(report: ((f: number) => void) | undefined, span: readonly [number, number] | undefined): ((f: number) => void) | undefined {
+  if (!report || !span) return report;
+  const [from, to] = span;
+  return (f) => report(from + Math.max(0, Math.min(1, f)) * (to - from));
+}
+
+/** One ffmpeg pass with -progress already in `ffArgs`: progress over
+ * `duration`, and a stall watchdog. Life is the output time moving, not just
+ * progress lines: a run that reports progress but never writes a frame is
+ * hung too (#281). -progress writes every half second while ffmpeg works, so
+ * a pass whose output time has not moved for EDIT_STALL_MS is hung (seen on
+ * loaded and arm64 CI runners): it is killed and run once more, after
+ * `beforeRetry`, rather than wait out the whole timeout. */
+async function runWatched(
+  ffArgs: string[],
+  timeoutMs: number,
+  signal: AbortSignal,
+  report: ((fraction: number) => void) | undefined,
+  duration: number | null,
+  trace: ReturnType<typeof traceJob>,
+  beforeRetry: () => void,
+): Promise<void> {
+  const run = () => {
+    const parse = createProgressParser();
+    const advance = createProgressParser();
+    let lastT: number | null = null;
+    const progressed = (chunk: string) => {
+      const t = advance(chunk);
+      if (t === null || t === lastT) return false;
+      lastT = t;
+      return true;
+    };
+    return runFfmpeg(ffArgs, timeoutMs, {
+      signal,
+      stallMs: EDIT_STALL_MS,
+      progressed,
+      onStdout: (chunk) => {
+        trace?.output(chunk.length);
+        if (!report || !duration) return;
+        const t = parse(chunk);
+        if (t !== null) {
+          trace?.progress(t);
+          report(t / duration);
+        }
+      },
+    });
+  };
+  try {
+    await run();
+  } catch (error) {
+    if (!(error instanceof StallError) || signal.aborted) throw error;
+    process.stderr.write(`${error.message} Retrying once.
+`);
+    beforeRetry();
+    await run();
+  }
+}
+
+/** A pass an edit needs before its final encode (a vidstab detect, a
+ * two-pass first pass), run like the edit itself (#487): refused once the
+ * server is shutting down, cancelled by it, watched for stalls, and
+ * reporting its `span` of the tool's progress. It writes no output of its
+ * own to keep, so there is no partial. */
+export async function runAuxJob(args: string[], job: Omit<EditJob, "output">): Promise<void> {
+  if (jobsClosed) throw new ScreencastError("The server is shutting down; the edit was not started.");
+  const duration = job.durationSec != null && job.durationSec > 0 ? job.durationSec : null;
+  const input = job.inputDurationSec != null && job.inputDurationSec > 0 ? job.inputDurationSec : null;
+  const decoded = input !== null && duration !== null ? Math.max(input, duration) : (input ?? duration);
+  const controller = new AbortController();
+  const signal = job.extra?.signal ? AbortSignal.any([job.extra.signal, controller.signal]) : controller.signal;
+  let finish!: () => void;
+  const active: ActiveJob = { controller, done: new Promise((r) => (finish = r)) };
+  activeJobs.add(active);
+  try {
+    await runWatched(["-progress", "pipe:1", "-nostats", ...args], jobTimeoutMs(decoded), signal, spanned(progressReporter(job.extra), job.span), duration, undefined, () => {});
+  } finally {
     activeJobs.delete(active);
     finish();
   }
@@ -304,6 +352,7 @@ export async function abortEditJobs(graceMs = 3_000): Promise<number> {
   ]);
   clearTimeout(timer);
   for (const job of jobs) {
+    if (!job.partial) continue;
     try {
       rmSync(job.partial, { force: true });
     } catch {
