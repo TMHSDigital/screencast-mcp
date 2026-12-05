@@ -63,4 +63,46 @@ describe("transcribe progress (#494)", () => {
       await client.close();
     }
   });
+
+  /** Call a tool with a progress token; returns the result and the progress seen. */
+  async function callWithProgress(name: string, args: Record<string, unknown>) {
+    const { createServer } = await import("../server.js");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(serverSide);
+    const client = new Client({ name: "transcribe-progress", version: "0.0.0" });
+    await client.connect(clientSide);
+    const progress: number[] = [];
+    try {
+      const res = await client.callTool({ name, arguments: args }, undefined, { onprogress: (p) => progress.push(p.progress) });
+      return { res, progress };
+    } finally {
+      await client.close();
+    }
+  }
+
+  it("a pipeline's whisper pass reports the first half, the encode the rest", async () => {
+    const input = join(dir, "pipe.mp4");
+    writeFileSync(input, "video");
+    process.env.SCREENCAST_WHISPER_MODEL = join(dir, "ggml-tiny.en.bin");
+    calls.length = 0;
+    const { res, progress } = await callWithProgress("pipeline", { input, steps: [{ op: "burn_subtitles", transcribe: true }], output: join(dir, "pipe-out.mp4") });
+    expect(res.isError ?? false, JSON.stringify(res.content)).toBe(false);
+    const whisper = calls.findIndex((a) => a.some((x) => x.includes("whisper=")));
+    expect(whisper, JSON.stringify(calls)).toBeGreaterThanOrEqual(0);
+    expect(calls[whisper]!.slice(0, 2)).toEqual(["-progress", "pipe:1"]);
+    expect(progress).toEqual([12, 25, 37, 50, 62, 75, 87, 100]);
+  });
+
+  it("index_recording's whisper pass reports the second half", async () => {
+    const input = join(dir, "idx.mp4");
+    writeFileSync(input, "video");
+    process.env.SCREENCAST_WHISPER_MODEL = join(dir, "ggml-tiny.en.bin");
+    calls.length = 0;
+    const { res, progress } = await callWithProgress("index_recording", { input, transcript: "whisper", force: true });
+    expect(res.isError ?? false, JSON.stringify(res.content)).toBe(false);
+    const whisper = calls.find((a) => a.some((x) => x.includes("whisper=")));
+    expect(whisper?.slice(0, 2), JSON.stringify(calls)).toEqual(["-progress", "pipe:1"]);
+    expect(progress.slice(-4)).toEqual([62, 75, 87, 100]);
+    expect(progress.every((p, i) => i === 0 || p > progress[i - 1]!)).toBe(true);
+  });
 });

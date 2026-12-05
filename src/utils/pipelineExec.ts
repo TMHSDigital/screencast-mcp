@@ -14,6 +14,7 @@ import { placeTrf, type AudioMeasurements, type PipelinePlan, type PipelineStep 
 import { exportAnimation } from "./animExport.js";
 import { sourceStamp, writeEditSpec } from "./editSpec.js";
 import { packageVersion } from "./packageRoot.js";
+import { TRANSCRIBE_SPAN } from "./captions.js";
 import { type PipelineArgs, addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, writeSidecars, type PipelineRequest } from "./pipelineRun.js";
 import { firstPassArgs } from "./export.js";
 import { evenTimes, previewSheetPath, renderContactSheet } from "./sheet.js";
@@ -39,7 +40,7 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       const basePlanner = makePlanner(steps, req, assets, measured, target);
       const planner = (chaptersFile?: string) => (dryRun ? basePlanner(chaptersFile) : placeTrf(basePlanner(chaptersFile), (i) => join(work, `s${i}_stabilize.trf`)));
       // A dry run skips the probes and reports them as measuredOnRun.
-      const resolved = dryRun ? { plan: planner() } : await resolvePending(ffmpeg, steps, req, planner, measured, work, extra.signal);
+      const resolved = dryRun ? { plan: planner(), transcribed: false } : await resolvePending(ffmpeg, steps, req, planner, measured, work, extra);
       const { plan, chapters, markers } = req.chapters
         ? await addChapters(resolved.plan, planner, req, work, dryRun, extra.signal)
         : { plan: resolved.plan, chapters: [], markers: [] };
@@ -64,10 +65,12 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       for (const f of plan.files) writeFileSync(f.path, f.content);
       const began = Date.now();
       // Every pass runs as a tracked job, each reporting its equal share of
-      // the progress, the final encode last (#487).
+      // the progress, the final encode last (#487), after the share a whisper
+      // pass already reported (#494).
       const passes = detects.length + (plan.export?.twoPass ? 1 : 0) + 1;
+      const base = resolved.transcribed ? TRANSCRIBE_SPAN : 0;
       let pass = 0;
-      const span = (): [number, number] => [pass / passes, ++pass / passes];
+      const span = (): [number, number] => [base + ((1 - base) * pass) / passes, base + ((1 - base) * ++pass) / passes];
       // vidstab's first pass (#432): measure the motion each stabilize step corrects, in step order.
       for (const d of detects) await runAuxJob(d, { durationSec: req.src.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
       // A size target with two passes: the first only measures (#428).

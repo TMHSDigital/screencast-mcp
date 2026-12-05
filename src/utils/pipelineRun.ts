@@ -11,8 +11,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { probeMedia, hasFilter, runCapture, runFfmpeg, scriptLongFilters } from "./ffmpeg.js";
-import { jobTimeoutMs } from "./jobs.js";
+import { probeMedia, hasFilter, runCapture, scriptLongFilters } from "./ffmpeg.js";
+import { jobTimeoutMs, runAuxJob, type ToolExtra } from "./jobs.js";
 import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
@@ -26,7 +26,7 @@ import { type ClickPoint, readClicks } from "./zoom.js";
 import { DEFAULT_MIN_IDLE_SEC, mergeIntervals } from "./idle.js";
 import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor, SilentAudioError } from "./audio.js";
-import { buildTranscribeArgs, formatSrt, normalizeCues, parseSrt, resolveWhisperModel, wordCues, type Cue } from "./captions.js";
+import { TRANSCRIBE_SPAN, buildTranscribeArgs, formatSrt, normalizeCues, parseSrt, resolveWhisperModel, wordCues, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
 import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
 import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
@@ -605,7 +605,9 @@ export interface Transcript {
 /** Run the plan's pending probes in step order, re-planning after each, since
  * each one hears the audio as the earlier steps leave it. Fills `audio` and
  * `subtitles` (which the planner reads) and returns the final plan and the
- * transcript made for captions, if any. */
+ * transcript made for captions, if any. A whisper pass, the slow one, runs as
+ * a tracked job reporting the first TRANSCRIBE_SPAN of the tool's progress
+ * (#494); `transcribed` says it ran, so the later passes take the rest. */
 export async function resolvePending(
   ffmpeg: string,
   steps: readonly PipelineStep[],
@@ -613,10 +615,12 @@ export async function resolvePending(
   plan: Planner,
   out: { audio: Record<number, AudioMeasurements>; subtitles: Record<number, string>; words?: Record<number, { cues: Cue[]; assPath: string }> },
   work: string,
-  signal?: AbortSignal,
-): Promise<{ plan: PipelinePlan; transcript?: Transcript }> {
+  extra?: ToolExtra,
+): Promise<{ plan: PipelinePlan; transcript?: Transcript; transcribed: boolean }> {
+  const signal = extra?.signal;
   let current = plan();
   let transcript: Transcript | undefined;
+  let transcribed = false;
   for (let n = 0; current.pending.length > 0; n++) {
     const p = current.pending[0]!;
     if (n > steps.length * 3) throw new ScreencastError(`Internal: step ${p.step + 1} ${p.kind} did not resolve.`);
@@ -646,7 +650,9 @@ export async function resolvePending(
     } else if (p.kind === "transcribe" && s?.op === "burn_subtitles") {
       const raw = join(work, `s${p.step}_raw.srt`);
       const wordStyle = isWordStyle(s.style) ? s.style : null;
-      await runFfmpeg(probeArgs(buildTranscribeArgs(req.input, resolveWhisperModel(undefined), raw, "auto", !!wordStyle), p), req.timeoutMs, { signal });
+      const args = probeArgs(buildTranscribeArgs(req.input, resolveWhisperModel(undefined), raw, "auto", !!wordStyle), p);
+      await runAuxJob(args, { durationSec: req.src.durationSec, inputDurationSec: req.info.durationSec, extra, span: [0, TRANSCRIBE_SPAN] });
+      transcribed = true;
       const parsed = existsSync(raw) ? parseSrt(readFileSync(raw, "utf8")) : [];
       const cues = wordStyle ? wordCues(parsed) : normalizeCues(parsed);
       const file = join(work, `s${p.step}.srt`);
@@ -678,7 +684,7 @@ export async function resolvePending(
     }
     current = plan();
   }
-  return { plan: current, ...(transcript && { transcript }) };
+  return { plan: current, ...(transcript && { transcript }), transcribed };
 }
 
 /** Chapters (#174): the input's markers, re-timed through the plan's trims and

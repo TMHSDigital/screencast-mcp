@@ -6,7 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, hasFilter } from "../utils/ffmpeg.js";
-import { jobTimeoutMs, progressReporter } from "../utils/jobs.js";
+import { jobTimeoutMs, progressReporter, runAuxJob, type ToolExtra } from "../utils/jobs.js";
 import { buildSceneScanArgs, parseSceneScan, buildSampleAtTimestampArgs } from "../utils/media.js";
 import { readFrames } from "../utils/ocrScan.js";
 import { ocrStatus } from "../utils/capabilities.js";
@@ -14,7 +14,7 @@ import { parseEventsJsonl } from "../utils/events.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath, summarizePerf } from "../utils/perf.js";
 import { maskSecrets, DEFAULT_SECRET_PATTERN } from "../utils/secrets.js";
-import { resolveWhisperModel, buildTranscribeArgs, parseSrt, normalizeCues, type Cue } from "../utils/captions.js";
+import { TRANSCRIBE_SPAN, resolveWhisperModel, buildTranscribeArgs, parseSrt, normalizeCues, type Cue } from "../utils/captions.js";
 import { subdir, tempPath } from "../utils/paths.js";
 import {
   DEFAULT_INDEX_FRAMES,
@@ -88,6 +88,10 @@ export function register(server: McpServer): void {
         const outPath = indexWritePath(source.path, edits);
         const fingerprint = fingerprintFile(source.path);
         const report = progressReporter(extra);
+        // A whisper transcript runs last and reports the last TRANSCRIBE_SPAN
+        // of the progress; the scan and OCR the share before it (#494).
+        const whisper = args.transcript === "whisper" && info.audioCodec !== null;
+        const scanShare = whisper ? 1 - TRANSCRIBE_SPAN : 1;
         const notes: string[] = [];
 
         // Reuse the OCR'd segments of a matching index; events, markers and
@@ -119,7 +123,7 @@ export function register(server: McpServer): void {
             signal: extra.signal,
           });
           if (scan.code !== 0) throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
-          report?.(0.1);
+          report?.(0.1 * scanShare);
           const spans = segmentsFrom(planKeyframes(parseSceneScan(scan.stdout), duration, maxFrames), duration);
           const texts: string[][] = spans.map(() => []);
           ocr = await ocrAvailable();
@@ -136,7 +140,7 @@ export function register(server: McpServer): void {
               const read = frames.length > 0 ? await readFrames(frames.map((f) => f.path), work, extra.signal, { sameSize: true, language }) : [];
               read.forEach((f, i) => (texts[frames[i]!.at] = f.lines.map((l) => l.text)));
               framesRead += read.length;
-              report?.(0.1 + (0.85 * Math.min(spans.length, b + OCR_BATCH)) / spans.length);
+              report?.((0.1 + (0.85 * Math.min(spans.length, b + OCR_BATCH)) / spans.length) * scanShare);
             }
           } else {
             notes.push("Windows OCR is not available, so the index holds no screen text; install an OCR language (doctor).");
@@ -172,7 +176,7 @@ export function register(server: McpServer): void {
           const masked = maskSecrets(lines.map((l) => `${l.source}: ${l.line}`), DEFAULT_SECRET_PATTERN);
           segments = attach(segments, lines.map((l, i) => ({ t: l.t, text: masked[i] ?? "" })), "logs");
         }
-        const cues = await transcriptCues(args.transcript, source.path, info.audioCodec !== null, duration, extra.signal, notes);
+        const cues = await transcriptCues(args.transcript, source.path, info.audioCodec !== null, duration, extra, [scanShare, 1], notes);
         if (cues !== null) segments = attach(segments, cueTexts(cues), "transcript");
         else if (cached && prior) {
           // Keep the transcript an earlier run attached.
@@ -202,7 +206,8 @@ export function register(server: McpServer): void {
           const old = readIndex(legacy);
           if (old && indexMatchesVideo(old, source.path, fingerprint)) rmSync(legacy, { force: true });
         }
-        report?.(1);
+        // A whisper pass already reported the end; progress must only grow.
+        if (!whisper) report?.(1);
         const count = (f: "events" | "markers" | "transcript") => segments.reduce((n, s) => n + (s[f]?.length ?? 0), 0);
         return okResponse({
           indexPath: outPath,
@@ -237,7 +242,8 @@ async function transcriptCues(
   video: string,
   hasAudio: boolean,
   duration: number,
-  signal: AbortSignal,
+  extra: ToolExtra,
+  span: readonly [number, number],
   notes: string[],
 ): Promise<Cue[] | null> {
   if (arg === "whisper") {
@@ -251,7 +257,9 @@ async function transcriptCues(
     const model = resolveWhisperModel(undefined);
     const raw = tempPath(".srt");
     try {
-      await runFfmpeg(buildTranscribeArgs(video, model, raw), jobTimeoutMs(duration), { signal });
+      // A tracked job (#494): progress, a stall watchdog, and cancelled by a
+      // server shutdown, like transcribe's own pass.
+      await runAuxJob(buildTranscribeArgs(video, model, raw), { durationSec: duration, extra, span });
       return existsSync(raw) ? normalizeCues(parseSrt(readFileSync(raw, "utf8"))) : [];
     } finally {
       rmSync(raw, { force: true });

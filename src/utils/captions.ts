@@ -31,6 +31,11 @@ export function resolveWhisperModel(arg: string | undefined, env: NodeJS.Process
   return model;
 }
 
+/** The share of a tool's progress a whisper pass reports when the tool does
+ * other work too (pipeline, index_recording, #494): on CPU it often takes as
+ * long as everything else. */
+export const TRANSCRIBE_SPAN = 0.5;
+
 /** Transcribe the input's audio to an SRT file (whisper wants 16 kHz).
  * `words` asks for one word per cue: max_len=1 makes whisper.cpp compute
  * token timestamps and split segments at every token (#173). */
