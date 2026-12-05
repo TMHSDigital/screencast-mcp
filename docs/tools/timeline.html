@@ -46,7 +46,7 @@
       <h1>Timeline Edit</h1>
       <p class="tool-id"><code>timeline</code></p>
       <p class="lede">Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked). Saves a .timeline.json to re-render with fromSpec.</p>
-      <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since next release</span></p>
+      <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.57.0</span></p>
     </section>
 
     <section class="chapter">
@@ -99,8 +99,8 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>timeline {}</code></pre>
-      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+      <pre class="copyable"><code>timeline { &quot;clips&quot;: [{&quot;file&quot;: &quot;recording.mp4&quot;},{&quot;file&quot;: &quot;recording.mp4&quot;}] }</code></pre>
+      <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
     <section class="chapter">

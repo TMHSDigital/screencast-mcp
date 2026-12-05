@@ -46,7 +46,7 @@
       <h1>Delete Recording</h1>
       <p class="tool-id"><code>delete_recording</code></p>
       <p class="lede">Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed. Asks the user first when the client supports it. Edits made from it are kept.</p>
-      <p class="chips"><span class="chip set">capture</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">idempotent</span><span class="chip">since next release</span></p>
+      <p class="chips"><span class="chip set">capture</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">idempotent</span><span class="chip">since v0.49.0</span></p>
     </section>
 
     <section class="chapter">
@@ -64,8 +64,8 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>delete_recording {}</code></pre>
-      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+      <pre class="copyable"><code>delete_recording { &quot;input&quot;: &quot;recording.mp4&quot; }</code></pre>
+      <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
     <section class="chapter">

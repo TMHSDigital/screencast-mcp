@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { page } from "./site-shell.mjs";
+import { esc, page } from "./site-shell.mjs";
 
 const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const unquote = (s) => s.trim().replace(/^"(.*)"$/, "$1");
@@ -315,7 +315,7 @@ ${(r.outputs ?? [r.output]).map((o) => `      <figure class="output">
     </section>
 `;
   PAGES.set(`workflows/${r.slug}.html`, page({
-    path: `workflows/${r.slug}.html`, title: r.name, description: r.description, root: "../",
+    path: `workflows/${r.slug}.html`, title: esc(r.name), description: esc(r.description), root: "../",
     crumbs: `<a href="../">SCREENCAST-MCP</a> / <a href="./">WORKFLOWS</a> / REC ${r.n}`, body,
   }));
 });

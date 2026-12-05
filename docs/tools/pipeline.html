@@ -324,8 +324,8 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>pipeline {}</code></pre>
-      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+      <pre class="copyable"><code>pipeline { &quot;input&quot;: &quot;recording.mp4&quot;, &quot;steps&quot;: [{&quot;op&quot;: &quot;trim&quot;, &quot;start&quot;: 1, &quot;end&quot;: 3}] }</code></pre>
+      <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
     <section class="chapter">

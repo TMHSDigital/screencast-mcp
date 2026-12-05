@@ -116,7 +116,7 @@ Minimal call:
 
 ## delete_recording
 
-**Delete Recording** (since next release)
+**Delete Recording** (since v0.49.0)
 
 Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed. Asks the user first when the client supports it. Edits made from it are kept.
 
@@ -128,7 +128,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 ## pause_recording
@@ -237,7 +237,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 ## add_marker
@@ -256,7 +256,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"label":"Save"}
+{"input":"recording.mp4","label":"Save","at":1}
 ```
 
 ## screenshot
@@ -388,7 +388,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"recording.mp4","fps":1}
 ```
 
 ## contact_sheet
@@ -514,7 +514,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4","query":"Save"}
 ```
 
 ## index_recording
@@ -536,7 +536,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 ## search_recording
@@ -585,7 +585,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"recording.mp4","start":1,"end":3}
 ```
 
 ## concat
@@ -634,7 +634,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"recording.mp4","format":"webm"}
 ```
 
 ## export_gif
@@ -682,7 +682,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4","x":0,"y":0,"width":1,"height":1}
+{"input":"recording.mp4","x":0,"y":0,"width":640,"height":360}
 ```
 
 ## scale
@@ -702,7 +702,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"recording.mp4","width":1280}
 ```
 
 ## speed
@@ -727,7 +727,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"recording.mp4","factor":2}
 ```
 
 ## compress
@@ -821,7 +821,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4","srt":"captions.srt"}
+{"input":"recording.mp4","srt":"captions.srt","remove":[1]}
 ```
 
 ## redact_region
@@ -1127,12 +1127,12 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4","steps":[{"op":"trim","start":1,"end":3}]}
 ```
 
 ## timeline
 
-**Timeline Edit** (since next release)
+**Timeline Edit** (since v0.57.0)
 
 Edit several clips as one timeline in one render: a main track of videos and stills (in/out points, per-clip pipeline steps, a transition into each), overlay layers on upper tracks, and audio tracks at times (ducked if asked). Saves a .timeline.json to re-render with fromSpec.
 
@@ -1179,7 +1179,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"clips":[{"file":"recording.mp4"},{"file":"recording.mp4"}]}
 ```
 
 # Produce toolset
@@ -1209,12 +1209,12 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4","overlay":"…","x":0,"y":0}
+{"input":"recording.mp4","overlay":"logo.png","x":16,"y":16}
 ```
 
 ## compose
 
-**Compose Videos** (since next release)
+**Compose Videos** (since v0.50.0)
 
 Lay 2-9 videos out side by side, stacked, or in a grid (before/after, app and terminal), labelled and in sync.
 
@@ -1238,7 +1238,7 @@ Minimal call:
 
 ## perf_overlay
 
-**Performance Overlay** (since next release)
+**Performance Overlay** (since v0.51.0)
 
 Draw a recording's CPU or memory track as a small chart with a moving playhead (spikes in red).
 
@@ -1260,7 +1260,7 @@ Minimal call:
 
 ## translate_subtitles
 
-**Translate Subtitles** (since next release)
+**Translate Subtitles** (since v0.50.0)
 
 Translate an SRT without breaking its timing: call once for the numbered cues, translate them, then call with translations to write <input>.<language>.srt for chapters' subtitleTracks.
 
@@ -1275,7 +1275,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{"input":"captions.srt","language":"spa","translations":["Guarda el archivo","Luego ciérralo"]}
 ```
 
 ## callout
@@ -1456,7 +1456,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 ## xfade_transition
@@ -1651,7 +1651,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 ## step_guide
@@ -1673,7 +1673,7 @@ Parameters:
 Minimal call:
 
 ```json
-{}
+{"input":"recording.mp4"}
 ```
 
 # Audio toolset
@@ -1803,5 +1803,5 @@ Parameters:
 Minimal call:
 
 ```json
-{"video":"recording.mp4","lines":[{"text":"Save"}]}
+{"video":"recording.mp4","lines":[{"t":1,"text":"Save the file"}]}
 ```

@@ -211,9 +211,7 @@ export function exampleValue(schema, name = "", root = schema) {
       return exampleString(name, s);
     case "integer":
     case "number":
-      if (s.minimum !== undefined) return s.minimum;
-      if (s.exclusiveMinimum !== undefined) return type === "integer" ? s.exclusiveMinimum + 1 : s.exclusiveMinimum + 1;
-      return 1;
+      return exampleNumber(s, type === "integer");
     case "boolean":
       return true;
     case "array": {
@@ -228,12 +226,59 @@ export function exampleValue(schema, name = "", root = schema) {
   }
 }
 
+/** A number inside the schema's bounds: the minimum, just above an exclusive
+ * one, else 1, then pulled under a maximum (#462). */
+export function exampleNumber(s, integer) {
+  const lo = s.minimum ?? (s.exclusiveMinimum !== undefined ? (integer ? Math.floor(s.exclusiveMinimum) + 1 : s.exclusiveMinimum + 1) : undefined);
+  let v = lo ?? 1;
+  if (s.maximum !== undefined && v > s.maximum) v = s.maximum;
+  if (s.exclusiveMaximum !== undefined && v >= s.exclusiveMaximum) {
+    const floor = s.minimum ?? s.exclusiveMinimum ?? s.exclusiveMaximum - 1;
+    v = integer ? Math.ceil(s.exclusiveMaximum) - 1 : (floor + s.exclusiveMaximum) / 2;
+  }
+  return v;
+}
+
 /** Only the required arguments, with placeholder values. */
 export function requiredArgs(schema, root = schema) {
   const s = deref(schema, root);
   const out = {};
   for (const key of s.required ?? []) out[key] = exampleValue(s.properties?.[key] ?? {}, key, root);
   return out;
+}
+
+/** Minimal calls for tools whose schema `required` list is not enough: they
+ * need one of several arguments (start or startMarker, input or sessionId),
+ * checked by the handler, or a value the placeholder gets wrong (#462). Each
+ * was run against small fixture files. A test checks every entry still fits
+ * the tool's schema. */
+export const EXAMPLES = {
+  add_marker: { input: "recording.mp4", label: "Save", at: 1 },
+  bug_report: { input: "recording.mp4" },
+  chapters: { input: "recording.mp4" },
+  convert: { input: "recording.mp4", format: "webm" },
+  crop: { input: "recording.mp4", x: 0, y: 0, width: 640, height: 360 },
+  cut_by_transcript: { input: "recording.mp4", srt: "captions.srt", remove: [1] },
+  delete_recording: { input: "recording.mp4" },
+  find_text: { input: "recording.mp4", query: "Save" },
+  index_recording: { input: "recording.mp4" },
+  narrate: { video: "recording.mp4", lines: [{ t: 1, text: "Save the file" }] },
+  overlay: { input: "recording.mp4", overlay: "logo.png", x: 16, y: 16 },
+  pipeline: { input: "recording.mp4", steps: [{ op: "trim", start: 1, end: 3 }] },
+  read_events: { input: "recording.mp4" },
+  sample_frames: { input: "recording.mp4", fps: 1 },
+  scale: { input: "recording.mp4", width: 1280 },
+  speed: { input: "recording.mp4", factor: 2 },
+  step_guide: { input: "recording.mp4" },
+  timeline: { clips: [{ file: "recording.mp4" }, { file: "recording.mp4" }] },
+  translate_subtitles: { input: "captions.srt", language: "spa", translations: ["Guarda el archivo", "Luego ciérralo"] },
+  trim: { input: "recording.mp4", start: 1, end: 3 },
+};
+
+/** The minimal call a tool's docs show: its own example, else the required
+ * arguments with placeholder values. */
+export function minimalCall(t) {
+  return EXAMPLES[t.name] ?? requiredArgs(t.inputSchema ?? {});
 }
 
 /** JSON on one line when it is short, indented otherwise. */
@@ -249,14 +294,23 @@ export function formatJson(value) {
  * section that names it in backticks. "Unreleased" reads "the next release". */
 export function sinceVersions(changelog, names) {
   const sections = [];
-  const re = /^## \[?([^\]\n]+?)\]?\s*$/gm;
+  // "## [0.48.0]" and the dated "## [0.60.0] - 2026-12-03" (#462).
+  const re = /^## \[?([^\]\n]+?)\]?(?:\s+-\s+\S.*)?\s*$/gm;
   let m;
   const marks = [];
   while ((m = re.exec(changelog))) marks.push({ version: m[1], at: m.index });
   marks.forEach((mark, i) => sections.push({ version: mark.version, text: changelog.slice(mark.at, marks[i + 1]?.at ?? changelog.length) }));
   const out = {};
+  const oldestFirst = [...sections].reverse();
   for (const name of names) {
-    const hit = [...sections].reverse().find((s) => s.text.includes(`\`${name}\``));
+    // A line that introduces the tool ("- `zoom` tool", "- **`zoom`** ...",
+    // "- `cursor` (#170): ...") beats an earlier passing mention of a step or
+    // parameter of the same name (#462); else the oldest mention.
+    // `name` or `name { args }` in backticks.
+    const tick = `\`${name}(?: \\{[^\`]*)?\``;
+    const intro = new RegExp(`^\\s*-\\s+(?:\\*\\*)?${tick}(?:\\*\\*|:|\\s+(?:tool\\b|\\(#\\d+\\)))`, "m");
+    const any = new RegExp(tick);
+    const hit = oldestFirst.find((s) => intro.test(s.text)) ?? oldestFirst.find((s) => any.test(s.text));
     if (hit) out[name] = /unreleased/i.test(hit.version) ? "next release" : `v${hit.version}`;
   }
   return out;
@@ -370,7 +424,7 @@ export function workflowUses(tools) {
 export function renderToolPage(t, { prev, next, since, workflows }) {
   const inputRows = paramRows(t.inputSchema ?? {});
   const outputRows = t.outputSchema ? paramRows(t.outputSchema).filter((r) => !r.name.includes(".") || r.name.split(".").length <= 2) : [];
-  const example = `${t.name} ${formatJson(requiredArgs(t.inputSchema ?? {}))}`;
+  const example = `${t.name} ${formatJson(minimalCall(t))}`;
   let i = 0;
   const mark = (label) => `      <div class="tc-mark"><span class="tc">${tcAt(i++)}</span><span>${label}</span></div>`;
   const sections = [
@@ -381,7 +435,7 @@ ${paramTable(inputRows, "No parameters.")}
     `    <section class="chapter">
 ${mark("A MINIMAL CALL")}
       <pre class="copyable"><code>${esc(example)}</code></pre>
-      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+      <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>`,
     `    <section class="chapter">
 ${mark("WHAT COMES BACK")}
@@ -508,7 +562,7 @@ export function renderLlmsFull(tools, since) {
         }
         out.push("");
       }
-      out.push("Minimal call:", "", "```json", JSON.stringify(requiredArgs(t.inputSchema ?? {})), "```", "");
+      out.push("Minimal call:", "", "```json", JSON.stringify(minimalCall(t)), "```", "");
     }
   }
   return out.join("\n");
@@ -585,9 +639,12 @@ export function staleFiles(files, root) {
     const full = join(root, path);
     if (!existsSync(full) || lf(readFileSync(full, "utf8")) !== content) stale.push(path);
   }
-  const dir = join(root, "docs", "tools");
-  if (existsSync(dir)) {
-    for (const f of readdirSync(dir)) if (!files.has(`docs/tools/${f}`)) stale.push(`docs/tools/${f} (no such tool)`);
+  // A page left behind by a removed tool or a renamed or removed workflow
+  // recipe (#462).
+  for (const sub of ["tools", "workflows"]) {
+    const dir = join(root, "docs", sub);
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) if (!files.has(`docs/${sub}/${f}`)) stale.push(`docs/${sub}/${f} (no such page)`);
   }
   return stale;
 }

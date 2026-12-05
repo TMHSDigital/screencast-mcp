@@ -46,7 +46,7 @@
       <h1>Translate Subtitles</h1>
       <p class="tool-id"><code>translate_subtitles</code></p>
       <p class="lede">Translate an SRT without breaking its timing: call once for the numbered cues, translate them, then call with translations to write &lt;input&gt;.&lt;language&gt;.srt for chapters' subtitleTracks.</p>
-      <p class="chips"><span class="chip set">produce</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since next release</span></p>
+      <p class="chips"><span class="chip set">produce</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.50.0</span></p>
     </section>
 
     <section class="chapter">
@@ -67,8 +67,15 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>translate_subtitles { &quot;input&quot;: &quot;recording.mp4&quot; }</code></pre>
-      <p>The required arguments only, with placeholder values. Everything else takes its default.</p>
+      <pre class="copyable"><code>translate_subtitles {
+  &quot;input&quot;: &quot;captions.srt&quot;,
+  &quot;language&quot;: &quot;spa&quot;,
+  &quot;translations&quot;: [
+    &quot;Guarda el archivo&quot;,
+    &quot;Luego ciérralo&quot;
+  ]
+}</code></pre>
+      <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
     <section class="chapter">

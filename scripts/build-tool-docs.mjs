@@ -41,7 +41,7 @@ for (const [path, content] of files) {
   writeFileSync(join(root, path), content);
 }
 for (const entry of stale) {
-  const m = /^(docs\/tools\/[^ ]+) \(no such tool\)$/.exec(entry);
+  const m = /^(docs\/(?:tools|workflows)\/[^ ]+) \(no such page\)$/.exec(entry);
   if (m) rmSync(join(root, m[1]));
 }
 console.log(`Wrote ${files.size} files for ${tools.length} tools${stale.length ? ` (${stale.length} changed)` : ""}.`);
