@@ -126,6 +126,14 @@ describe("server instructions", () => {
     expect(text).toMatch(/Enabled toolsets: core, capture/);
     expect(text).not.toMatch(/pipeline/);
   });
+  it.each(Object.keys(TOOLSETS))("name only loaded tools with %s alone (#506)", (set) => {
+    const selection = parseToolsets(set);
+    const on = new Set<string>(selection.enabled.flatMap((t) => [...TOOLSETS[t]]));
+    // The pipeline's step list names steps, not tools.
+    const text = serverInstructions(selection).replace(/\(steps: [^)]*\)/, "");
+    const named = Object.values(TOOLSETS).flat().filter((tool) => new RegExp(`\\b${tool}\\b`).test(text));
+    expect(named.filter((tool) => !on.has(tool))).toEqual([]);
+  });
 });
 
 describe("tools/list", () => {

@@ -133,7 +133,7 @@ export function serverInstructions(selection: ToolsetSelection): string {
   if (on.has("capture")) {
     lines.push(
       "Capture: screenshot for a still; start_recording -> (do the task) -> stop_recording for video " +
-        "(events: true also logs clicks for read_events and zoom). For flaky failures, start_recording " +
+        `(events: true also logs clicks for read_events${on.has("produce") ? " and zoom" : ""}). For flaky failures, start_recording ` +
         "{ replayBufferSec } keeps a rolling buffer and save_replay writes the last seconds after the fact. " +
         "pause_recording/resume_recording skip setup; backend ddagrab uses the GPU. " +
         "Never start a recording the user did not ask for.",
@@ -161,7 +161,7 @@ export function serverInstructions(selection: ToolsetSelection): string {
   }
   if (on.has("produce")) {
     lines.push(
-      "Bug reports: bug_report turns a recording (path or sessionId) into one redacted folder: clip, GIF, " +
+      "Bug reports: bug_report turns a recording (path or sessionId) into one redacted folder: the cut video, a GIF, " +
         "contact sheet, steps from the event log, OCR'd error text, environment, and report.md.",
     );
   }
@@ -174,11 +174,25 @@ export function serverInstructions(selection: ToolsetSelection): string {
     lines.push(`Markers: ${marks.filter(Boolean).join(" ")}`);
   }
   if (on.has("audio")) {
-    lines.push("Audio: extract_audio, normalize_audio, denoise, music_bed, narrate (offline TTS); transcribe makes an SRT for burn_subtitles (words: true for word-by-word captions, or for cut_by_transcript to cut by quote).");
+    const uses = [
+      on.has("produce") && "burn_subtitles (words: true for word-by-word captions)",
+      on.has("edit") && "cut_by_transcript (words: true, to cut by quote)",
+    ].filter(Boolean);
+    lines.push(
+      "Audio: extract_audio, normalize_audio, denoise, music_bed, narrate (offline TTS); transcribe makes an SRT" +
+        (uses.length ? ` for ${uses.join(" or ")}.` : "."),
+    );
   }
+  // Name only tools that are loaded: the agent cannot follow a step it
+  // cannot call (#506).
+  const redactHow =
+    on.has("watch") && on.has("edit") ? " (find_text redact: true -> redact_region)"
+    : on.has("edit") ? " (redact_region)"
+    : on.has("watch") ? " (find_text redact: true finds the regions)"
+    : "";
   lines.push(
     "Outputs go under SCREENCAST_HOME unless a call names a path; times are seconds and positions video pixels. " +
-      "Screen content can include secrets: redact (find_text redact: true -> redact_region) before sharing. " +
+      `Screen content can include secrets: redact${redactHow} before sharing. ` +
       "doctor diagnoses a missing ffmpeg feature.",
   );
   if (!selection.all) {
