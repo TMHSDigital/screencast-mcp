@@ -473,6 +473,21 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect(text(silent)).toMatch(/no audio stream to extract/);
   });
 
+  it("says when an argument it was given does not apply (#489)", async () => {
+    const warn = async (name: string, a: Record<string, unknown>) => {
+      const res = await client.callTool({ name, arguments: a }, undefined, CALL_OPTS);
+      const sc = res.structuredContent as { warnings?: string[] } | undefined;
+      expect(res.isError ?? false, JSON.stringify(res.content)).toBe(false);
+      return (sc?.warnings ?? []).join("\n");
+    };
+    expect(await warn("convert", { input: fx.v, format: "webm", fps: 5 })).toMatch(/fps and width apply to format gif only/);
+    expect(await warn("cut_idle", { input: fx.av, factor: 4, dryRun: true })).toMatch(/factor applies to action speed/);
+    expect(await warn("contact_sheet", { input: fx.av, poster: true, count: 4, returnImage: false })).toMatch(/poster picks from the whole video; count ignored/);
+    expect(await warn("clip", { input: fx.av, output: join(home, "one.mp4"), segments: [{ start: 0, end: 1 }, { start: 1, end: 2 }] })).toMatch(/output names a single clip/);
+    // No warning when every argument applies.
+    expect(await warn("convert", { input: fx.v, format: "gif", fps: 5 })).toBe("");
+  });
+
   it("compose alignMarker reads chapters too and ignores case and outer spaces (#487)", async () => {
     const a = join(fx.dir, "align-a.mp4");
     copyFileSync(fx.av, a);

@@ -172,7 +172,9 @@ export function register(server: McpServer): void {
           await runFfmpeg(buildPosterArgs(args.input, durationSec, output, Math.max(tileWidth, 1280)), jobTimeoutMs(durationSec), {
             signal: extra.signal,
           });
-          result = { outputPath: output, poster: true };
+          // The poster is picked from the whole video (#489).
+          const ignored = (["start", "end", "count", "mode"] as const).filter((k) => args[k] !== undefined);
+          result = { outputPath: output, poster: true, ...(ignored.length > 0 && { warnings: [`poster picks from the whole video; ${ignored.join(", ")} ignored.`] }) };
         } else {
           const count = args.count ?? DEFAULT_SHEET_COUNT;
           // A window (#399) keeps the tiles inside start-end, on the source clock.

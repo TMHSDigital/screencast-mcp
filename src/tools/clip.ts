@@ -69,7 +69,9 @@ export function register(server: McpServer): void {
           outputs.push(output);
         }
         // outputPath (the first clip) as other tools name their file (#489).
-        return okResponse({ outputPath: outputs[0], outputs, count: outputs.length });
+        // output names a single clip; several get their own names (#489).
+        const warnings = !single && args.output ? [`output names a single clip; the ${outputs.length} clips were named under edits/ instead.`] : [];
+        return okResponse({ outputPath: outputs[0], outputs, count: outputs.length, ...(warnings.length > 0 && { warnings }) });
       } catch (error) {
         return errorResponse(error);
       }

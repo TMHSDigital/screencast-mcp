@@ -43,6 +43,10 @@ export function register(server: McpServer): void {
         requireInput(args.input);
         // Say which mistake it is: neither given, or both (#489).
         if (!args.format === !args.encode) throw new ScreencastError(args.format ? "Give format or encode, not both." : "Give format or encode.");
+        // fps and width shape a GIF only; say so rather than ignore them (#489).
+        const ignored = args.format !== "gif" && (args.fps !== undefined || args.width !== undefined)
+          ? [`fps and width apply to format gif only; ${args.encode ? "encode" : `format ${args.format}`} ignored them.`]
+          : [];
         if (args.encode) {
           // Codec, rate control and container (#428).
           const spec = args.encode;
@@ -61,7 +65,8 @@ export function register(server: McpServer): void {
           ];
           if (ex.twoPass) await runFfmpeg(firstPassArgs(ffArgs, output), jobTimeoutMs(info.durationSec), { signal: extra.signal });
           await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
-          return okResponse({ outputPath: output, encode: ex.summary, ...(pick.note && { warnings: [pick.note] }) });
+          const warnings = [...(pick.note ? [pick.note] : []), ...ignored];
+          return okResponse({ outputPath: output, encode: ex.summary, ...(warnings.length > 0 && { warnings }) });
         }
         const format = args.format as ConvertFormat;
         const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
@@ -70,7 +75,7 @@ export function register(server: McpServer): void {
           width: args.width,
         });
         await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
-        return okResponse({ outputPath: output, format });
+        return okResponse({ outputPath: output, format, ...(ignored.length > 0 && { warnings: ignored }) });
       } catch (error) {
         return errorResponse(error);
       } finally {

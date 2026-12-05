@@ -88,6 +88,8 @@ export function register(server: McpServer): void {
           originalSec: Number(duration.toFixed(2)),
           newDurationSec: Number((duration - removedSec).toFixed(2)),
           idleRule: rule,
+          // factor sets the speed-up; say so rather than ignore it (#489).
+          ...(!speedUp && args.factor !== undefined ? { warnings: ["factor applies to action speed; action cut ignored it."] } : {}),
         };
         if (args.dryRun || cuts.length === 0) {
           return okResponse({ ...summary, ...(cuts.length === 0 ? { note: "No idle stretches found; nothing to cut." } : { dryRun: true }) });

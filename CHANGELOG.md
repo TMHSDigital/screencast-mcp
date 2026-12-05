@@ -22,6 +22,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `burn_subtitles` keeps the punctuation of a word-level SRT ("demo" then "."), as `transcribe` does. It dropped zero-length punctuation cues before folding them into their word (#489).
 - `assemble_highlights` and a re-encoding `concat` refuse a clip whose length cannot be read, as `xfade_transition` does. Counted as 0 s, it gave a misleading "must be longer than the transition" error (#489).
 - `denoise` fails when its noise-floor scan fails, instead of falling back to the default setting. `redact_region` refuses `track` when it cannot read the frame size, instead of leaving the region in place silently (#489).
+- Tools say when an argument they were given does not apply, instead of ignoring it silently. Each case adds a warning: `fps`/`width` with `convert` to mp4, webm or `encode`; `factor` with `cut_idle`'s default `action: "cut"`; `start`, `end`, `count` or `mode` with `contact_sheet { poster: true }`; and `output` with a several-segment `clip` (#489).
 - `speed` and `convert` say which mistake was made when given both or neither of their two options (#489).
 - `sample_frames` is no longer annotated read-only. It writes into the caller's `outputDir` and replaces a frame file already there, so clients now treat it like `contact_sheet` (#489).
 - `screencast-mcp record --last` above 600 with `--bug-report` no longer loses the package: the bug report's clip is capped at its 600 s limit instead of failing its schema (#489).
