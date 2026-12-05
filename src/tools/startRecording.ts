@@ -770,6 +770,11 @@ export function wgcFallbackWanted(requested: string | undefined, error: unknown)
 /** The WGC recorder's lines for a window that never gave a frame. */
 const NO_FRAME = /wgc: (the window produced no frame|no frame was captured)/;
 
+/** Throws when the start_recording request was cancelled (#445). */
+function throwIfCancelled(signal: AbortSignal): void {
+  if (signal.aborted) throw new ScreencastError("Recording not started: the request was cancelled.");
+}
+
 /** One attempt at starting: prepare, take resources into `res`, spawn, and
  * register the session. Throws on failure; the caller releases `res`. */
 async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: StartResources, fallbackNote?: string): Promise<CallToolResult> {
@@ -810,6 +815,7 @@ async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: 
         ...(args.hotkeys ? { hotkeys: true, onHotkey: (a: HotkeyAction) => onHotkey(a) } : {}),
       })
     : null;
+  throwIfCancelled(extra.signal);
 
   const id = `rec-${stamp()}-${rand(6)}`;
   const capture = { id, ffmpeg, backend, target, monitors, window, fps, quality, audio, hideCursor, dda, webcamDevice, webcamRaw: res.webcamRaw, output, maxDurationSec, replay };
@@ -833,6 +839,9 @@ async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: 
     );
   }
   res.child = child;
+  // The client cancelled while the capture was starting: it will never see
+  // the session id, so stop the capture rather than record unasked (#445).
+  throwIfCancelled(extra.signal);
   const { startMs, frame, record } = sessionRecordFor(args, prep, { id, child, watch, spawnedAt, captureOpts, webcam, encoder: pick.encoder, evPaths, keyMode, webcamRaw: res.webcamRaw });
   const store = getStore();
   registerSession(store, record, child);
@@ -906,6 +915,7 @@ export function register(server: McpServer): void {
           // An idle window can give WGC no first frame (#436). When the caller
           // did not ask for WGC, record it the other way instead of failing.
           if (!wgcFallbackWanted(args.backend, error)) throw error;
+          throwIfCancelled(extra.signal);
           await res.release();
           res = new StartResources();
           const retry: StartArgs = { ...args, backend: "gdigrab", alwaysOnTop: true };

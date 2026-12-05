@@ -100,6 +100,30 @@ describe("start_recording session registry failure (#207)", () => {
   }, 15_000);
 });
 
+describe("start_recording cancelled mid-start (#445)", () => {
+  it("stops the capture and registers no session", async () => {
+    const { getStore } = await import("../context.js");
+    spawned.length = 0;
+    killed.length = 0;
+    const ac = new AbortController();
+    const call = client.callTool(
+      { name: "start_recording", arguments: { target: "region:0,0,640,480", quality: "draft" } },
+      undefined,
+      { signal: ac.signal },
+    );
+    // Cancel once the capture is spawned, while it is still settling.
+    for (let i = 0; i < 200 && spawned.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(spawned).toHaveLength(1);
+    ac.abort();
+    await expect(call).rejects.toThrow();
+    // The handler finishes its settle wait, then gives the capture back.
+    for (let i = 0; i < 400 && killed.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(killed).toEqual([FAKE_PID]);
+    expect(getStore().activeIds()).toEqual([]);
+    expect(getStore().list().filter((r) => r.status === "recording")).toEqual([]);
+  }, 15_000);
+});
+
 describe("start_recording rollback (#307)", () => {
   it("gives back the replay ring when the capture exits at once", async () => {
     const { existsSync, readdirSync } = await import("node:fs");
