@@ -1,8 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { existsSync, writeFileSync, rmSync } from "node:fs";
-import { tempPath, resolveOutput, sequencePattern, stillOutput } from "../utils/paths.js";
+import { homeRoot, tempPath, resolveOutput, sequencePattern, stillOutput } from "../utils/paths.js";
+
+describe("homeRoot (#488)", () => {
+  it("trims SCREENCAST_HOME and makes it absolute", () => {
+    const before = process.env.SCREENCAST_HOME;
+    try {
+      process.env.SCREENCAST_HOME = "  rel-home ";
+      expect(homeRoot()).toBe(resolve("rel-home"));
+      expect(isAbsolute(homeRoot())).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.SCREENCAST_HOME;
+      else process.env.SCREENCAST_HOME = before;
+    }
+  });
+});
 
 describe("tempPath", () => {
   it("returns a unique scratch path in the OS temp dir with the given suffix", () => {

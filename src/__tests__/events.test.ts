@@ -53,6 +53,12 @@ describe("convertEvents", () => {
   ].join("\n");
   const events = convertEvents(raw, { startMs: 1250, frame, endSec: 5 });
 
+  it("reads a long session's log without endSec (#488)", () => {
+    // 400k moves 40 ms apart: a Math.max spread over them throws RangeError.
+    const lines = Array.from({ length: 400_000 }, (_, i) => `${1250 + i * 40}.0,move,300,250,`).join("\n");
+    const long = convertEvents(lines, { startMs: 1250, frame });
+    expect(long.length).toBeGreaterThan(100_000);
+  });
   it("times events from the first frame and drops ones outside the video", () => {
     expect(events.map((e) => e.t)).toEqual([0.25, 0.27, 0.35, 0.45, 0.55, 0.65, 0.7]);
   });

@@ -183,7 +183,8 @@ export function convertEvents(
     out.push(ev);
   }
   if (startFocus && !out.some((e) => e.type === "focus" && e.t === 0)) out.push(startFocus);
-  const lastSec = opts.endSec ?? Math.max(0, ...out.map((e) => e.t), ...beats);
+  // A loop, not a spread: a long session's log exceeds the argument limit (#488).
+  const lastSec = opts.endSec ?? [...out.map((e) => e.t), ...beats].reduce((m, t) => (t > m ? t : m), 0);
   if (missFrom) gap(missFrom.t, missFrom.x, missFrom.y, lastSec, "input_not_seen");
   // Heartbeats only exist in logs from helpers that write them.
   beats.sort((a, b) => a - b);

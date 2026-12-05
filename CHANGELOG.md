@@ -15,6 +15,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `pause_recording` no longer marks a session paused while its recorder is still running. Like `stop_recording`, it now says the process is still running and leaves the session recording (#488).
+- Stopping or pausing a recorder that exited a moment earlier no longer shuts the server down. The failed "q" write was an uncaught pipe error (#488).
+- A relative or space-padded `SCREENCAST_HOME` is trimmed and made absolute, so default outputs, the session registry and stored paths no longer depend on the folder the server was started from (#488).
+- Converting a long session's event log (with no end time) and summarizing a long performance track no longer fail with "Maximum call stack size exceeded" (#488).
 - The pipeline's extra passes, a `stabilize` step's motion scan and a size target's first pass, now run like the final encode. They report progress (each pass gets its share, so a two-pass export no longer sits at 0% for its first half), a pass that stalls is stopped and run once more, and a server shutdown cancels them. `processes` in the result counts the first pass (#487).
 - A title card with a subtitle or an animation keeps a named, `0x` or `@alpha` `fontColor` (`red`, `0xFFD400`, `white@0.8`). It was drawn white without a warning; a name it cannot convert is now refused with the forms it takes (#487).
 - `retarget` no longer refuses an edit whose overlay layers hang off the frame or whose Ken Burns crops are larger than the new take: those are in the layer's own pixels, not boxes in the frame. Their times are still checked (#487).

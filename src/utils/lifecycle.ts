@@ -80,15 +80,20 @@ export interface StopResult {
  * time. Resolves whether it quit on its own. */
 async function quitChild(child: ChildProcess, pid: number | null, gracefulMs: number): Promise<boolean> {
   if (!child.stdin || !child.stdin.writable) return false;
+  // A recorder that exited a moment ago fails the write with EPIPE/EOF on
+  // the stream; with no listener that is an uncaught exception, which shuts
+  // the server down (#488). It only means 'q' was not delivered.
+  let delivered = true;
+  child.stdin.once("error", () => (delivered = false));
   child.stdin.write("q\n");
   child.stdin.end();
-  const graceful = await waitForExit(child, gracefulMs);
-  if (!graceful && pid !== null) {
+  const exited = await waitForExit(child, gracefulMs);
+  if (!exited && pid !== null) {
     killPid(pid);
     await waitForPidExit(pid, 2000);
     await waitForExit(child, 2000);
   }
-  return graceful;
+  return exited && delivered;
 }
 
 /** The finished parts of a session, the running one included (its length
@@ -237,6 +242,11 @@ async function runPause(
   try {
     const pausedAt = Date.now();
     const graceful = await quitChild(child!, record.pid, opts.gracefulMs ?? 8000);
+    // As stop does: a recorder that is still running is not paused; the
+    // record stays "recording" with its pid and child (#488).
+    if (!graceful && record.pid !== null && isAlive(record.pid)) {
+      throw new ScreencastError(`Could not pause recording ${record.id}: its process (pid ${record.pid}) is still running.`);
+    }
     store.detachChild(record.id, child);
     const cur = record.segments!.current!;
     // Keep the segment unless it is missing or empty: when ffprobe fails or

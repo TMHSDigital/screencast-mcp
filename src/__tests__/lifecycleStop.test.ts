@@ -44,18 +44,18 @@ function deafChild() {
     exitCode: number | null;
     signalCode: string | null;
     written: string[];
-    stdin: { writable: boolean; write: (d: string) => void; end: () => void };
+    stdin: EventEmitter & { writable: boolean; write: (d: string) => void; end: () => void };
   };
   child.exitCode = null;
   child.signalCode = null;
   child.written = [];
-  child.stdin = {
+  child.stdin = Object.assign(new EventEmitter(), {
     writable: true,
     write: (d: string) => void child.written.push(d),
     end: () => {
       child.stdin.writable = false;
     },
-  };
+  });
   return child;
 }
 

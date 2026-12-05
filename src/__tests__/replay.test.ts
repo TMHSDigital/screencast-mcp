@@ -234,14 +234,14 @@ describe("stopping a replay session", () => {
     const child = new EventEmitter() as EventEmitter & { exitCode: number | null; signalCode: string | null; stdin: unknown };
     child.exitCode = null;
     child.signalCode = null;
-    child.stdin = {
+    child.stdin = Object.assign(new EventEmitter(), {
       writable: true,
       write: () => setImmediate(() => {
         child.exitCode = 0;
         child.emit("exit", 0);
       }),
       end: () => {},
-    };
+    });
     store.attachChild(rec.id, child as unknown as ChildProcess);
     const res = await stopSession(store, rec, { reason: "stopped", probe: async () => null });
     expect(res.replay).toEqual({ saved: false, discarded: true });

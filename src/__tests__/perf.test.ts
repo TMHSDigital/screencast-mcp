@@ -42,6 +42,11 @@ describe("perf track (#335)", () => {
     expect(summarizePerf([0, 1, 2, 3].map((t) => ({ t, sysCpu: 95, sysMem: 1 }))).busy).toEqual([{ start: 0, end: 3 }]);
   });
 
+  it("summarizes a long session without a spread over every sample (#488)", () => {
+    const many: PerfSample[] = Array.from({ length: 300_000 }, (_, t) => ({ t, sysCpu: t === 7 ? 99 : 10, sysMem: 1, cpu: 5, rssMB: 100 + (t % 3) }));
+    expect(summarizePerf(many)).toMatchObject({ peakSysCpu: 99, peakCpu: 5, peakRssMB: 102 });
+  });
+
   it("writes report lines for the clip only", () => {
     const samples: PerfSample[] = [10, 11, 12, 13, 14].map((t) => ({ t, sysCpu: 50, sysMem: 50, cpu: 98, rssMB: 200 + t }));
     const lines = perfLines(samples, { start: 10, end: 14 }, { exe: "app.exe" });

@@ -11,6 +11,12 @@ import type { ChildProcess } from "node:child_process";
 
 const spawnMock = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", async (orig) => ({ ...(await orig<typeof import("node:child_process")>()), spawn: spawnMock }));
+// Never kill a real pid: a test below gives a record this process's own.
+const killed = vi.hoisted(() => [] as number[]);
+vi.mock("../utils/sessions.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/sessions.js")>()),
+  killPid: (pid: number) => void killed.push(pid),
+}));
 vi.mock("../utils/ffmpeg.js", async (orig) => ({
   ...(await orig<typeof import("../utils/ffmpeg.js")>()),
   requireFfmpeg: () => ({ ffmpeg: "ffmpeg", ffprobe: "ffprobe" }),
@@ -28,11 +34,12 @@ type FakeChild = EventEmitter & {
   signalCode: string | null;
   written: string[];
   stderr: EventEmitter;
-  stdin: { writable: boolean; write: (d: string) => void; end: () => void };
+  stdin: EventEmitter & { writable: boolean; write: (d: string) => void; end: () => void };
 };
 
 /** A stand-in ffmpeg: on 'q' it exits cleanly after `quitMs`, like ffmpeg
- * writing out its last fragment. No pid, so kill-by-pid is a no-op. */
+ * writing out its last fragment; a negative `quitMs` ignores 'q'. No pid, so
+ * kill-by-pid is a no-op. */
 function fakeChild(quitMs = 30): FakeChild {
   const child = new EventEmitter() as FakeChild;
   child.pid = undefined;
@@ -40,16 +47,16 @@ function fakeChild(quitMs = 30): FakeChild {
   child.signalCode = null;
   child.written = [];
   child.stderr = new EventEmitter();
-  child.stdin = {
+  child.stdin = Object.assign(new EventEmitter(), {
     writable: true,
     write: (d: string) => {
       child.written.push(d);
-      if (d.startsWith("q")) setTimeout(() => exit(child, 0), quitMs);
+      if (d.startsWith("q") && quitMs >= 0) setTimeout(() => exit(child, 0), quitMs);
     },
     end: () => {
       child.stdin.writable = false;
     },
-  };
+  });
   return child;
 }
 
@@ -301,5 +308,41 @@ describe("probe failure during pause (#252)", () => {
     expect(res.segmentSec).toBe(0);
     expect(store.get(rec.id)!.segments!.parts).toHaveLength(1);
     expect(existsSync(later)).toBe(false);
+  });
+});
+
+describe("pause of a recorder that does not exit (#488)", () => {
+  it("throws and leaves the session recording with its child", async () => {
+    const store = newStore();
+    // A live pid (this process) that ignores 'q': the kill is stubbed out.
+    const rec = recording({ pid: process.pid });
+    store.create(rec);
+    const child = fakeChild(-1);
+    store.attachChild(rec.id, asChild(child));
+    await expect(pauseSession(store, rec, { probe: async () => 4, gracefulMs: 50 })).rejects.toThrow(/Could not pause .* is still running/);
+    expect(killed).toContain(process.pid);
+    expect(store.get(rec.id)).toMatchObject({ status: "recording", pid: process.pid });
+    expect(store.getChild(rec.id)).toBe(child);
+  });
+});
+
+describe("quit to a recorder that just exited (#488)", () => {
+  it("takes a stdin error as 'q' not delivered, not an uncaught exception", async () => {
+    const store = newStore();
+    const rec = recording();
+    store.create(rec);
+    const child = fakeChild(-1);
+    // The pipe fails the write, as for a process that died a moment ago.
+    child.stdin.write = (d: string) => {
+      child.written.push(d);
+      setImmediate(() => {
+        child.stdin.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+        exit(child, 0);
+      });
+    };
+    store.attachChild(rec.id, asChild(child));
+    const res = await pauseSession(store, rec, { probe: async () => 4 });
+    expect(res.graceful).toBe(false);
+    expect(store.get(rec.id)?.status).toBe("paused");
   });
 });

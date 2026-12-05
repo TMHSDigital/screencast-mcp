@@ -87,6 +87,14 @@ export function convertPerfSamples(raw: readonly RawPerfSample[], clock: { start
   return out;
 }
 
+/** The largest value, by a loop: Math.max(...xs) throws past the argument
+ * limit, which a long session's samples reach (#488). */
+function peak(xs: readonly number[], floor = -Infinity): number {
+  let m = floor;
+  for (const x of xs) if (x > m) m = x;
+  return m;
+}
+
 /** Peaks and busy stretches. Pure. */
 export function summarizePerf(samples: readonly PerfSample[], proc?: { pid: number; exe?: string }): PerfSummary {
   const procCpu = samples.filter((s) => s.cpu !== undefined);
@@ -108,9 +116,9 @@ export function summarizePerf(samples: readonly PerfSample[], proc?: { pid: numb
   const r1 = (n: number) => Math.round(n * 10) / 10;
   return {
     samples: samples.length,
-    peakSysCpu: r1(Math.max(0, ...samples.map((s) => s.sysCpu))),
-    ...(procCpu.length ? { peakCpu: r1(Math.max(...procCpu.map((s) => s.cpu!))) } : {}),
-    ...(rss.length ? { peakRssMB: r1(Math.max(...rss.map((s) => s.rssMB!))), rssGrowthMB: r1(rss.at(-1)!.rssMB! - rss[0]!.rssMB!) } : {}),
+    peakSysCpu: r1(peak(samples.map((s) => s.sysCpu), 0)),
+    ...(procCpu.length ? { peakCpu: r1(peak(procCpu.map((s) => s.cpu!))) } : {}),
+    ...(rss.length ? { peakRssMB: r1(peak(rss.map((s) => s.rssMB!))), rssGrowthMB: r1(rss.at(-1)!.rssMB! - rss[0]!.rssMB!) } : {}),
     busy,
     ...(proc ? { process: proc } : {}),
   };

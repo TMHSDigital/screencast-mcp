@@ -17,7 +17,9 @@ import { ScreencastError } from "./errors.js";
 
 export function homeRoot(): string {
   const override = process.env.SCREENCAST_HOME;
-  if (override && override.trim().length > 0) return override;
+  // Trimmed and made absolute, as SCREENCAST_ALLOWED_DIRS entries are, so
+  // stored paths do not depend on the server's working folder (#488).
+  if (override && override.trim().length > 0) return resolve(override.trim());
   return join(homedir(), ".screencast-mcp");
 }
 
