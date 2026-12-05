@@ -24,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Blocking here, unlike CI's advisory step: a published package must
+      # not ship a known high or critical advisory in its runtime deps (#460).
+      - name: npm audit (production deps)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run build
       - run: npm test
       - name: Pack
