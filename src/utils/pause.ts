@@ -22,9 +22,10 @@
  *
  * Everything except finishSegments is pure or in-memory bookkeeping.
  */
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
-import { ScreencastError } from "./errors.js";
+import { errorMessage, ScreencastError } from "./errors.js";
+import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
 import { runCapture } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
 import { buildConcatArgs, concatListContent } from "./media.js";
@@ -296,8 +297,15 @@ export async function finishSegments(
     writeFileSync(list, concatListContent(video.map((p) => p.path)));
     const res = await runCapture(opts.ffmpeg, buildConcatArgs(list, tmp, { quiet: true }), jobTimeoutMs(total));
     if (res.code === 0 && existsSync(tmp)) {
-      renameSync(tmp, output);
-      result.joined = true;
+      try {
+        renameWithRetry(tmp, output, MEDIA_RENAME_WAIT_MS);
+        result.joined = true;
+      } catch (err) {
+        // The join is done: keep it and the parts instead of throwing out of
+        // the stop (#458).
+        keepDir = true;
+        result.error = `The ${video.length} segments were joined into ${tmp} but it could not be moved onto ${output} (${errorMessage(err)}); the parts are kept in ${dir}.`;
+      }
     } else {
       keepDir = true;
       result.error = `Joining the ${video.length} segments failed; they are kept in ${dir}: ${res.stderr.trim().split("\n").slice(-3).join(" ")}`;

@@ -17,11 +17,12 @@
  * their partials before exiting (#237).
  */
 import { basename, dirname, extname, join } from "node:path";
-import { closeSync, openSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { closeSync, openSync, readdirSync, rmSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
-import { ScreencastError } from "./errors.js";
+import { errorMessage, ScreencastError } from "./errors.js";
+import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
 import { runFfmpeg, StallError } from "./ffmpeg.js";
 
 /** The `extra` argument the SDK passes to every tool callback. */
@@ -188,6 +189,7 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   // Opt-in tracing (#281): start, a heartbeat while it runs, and the end, so a
   // hang shows whether ffmpeg was still working, done, or silent.
   const trace = traceJob(job.output);
+  let kept = false;
   try {
     const run = () => {
       // Life is the output time moving, not just progress lines: a run that
@@ -227,12 +229,22 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
       rmSync(partial, { force: true });
       await run();
     }
-    renameSync(partial, job.output);
+    try {
+      renameWithRetry(partial, job.output, MEDIA_RENAME_WAIT_MS);
+    } catch (err) {
+      // The edit is done: keep it and say where, rather than delete minutes
+      // of work over a file someone has open (#458).
+      kept = true;
+      throw new ScreencastError(
+        `The edit finished but could not be moved onto ${job.output} (${errorMessage(err)}); ` +
+          `it is kept as ${partial}. Close whatever has ${basename(job.output)} open, or rename the file yourself.`,
+      );
+    }
     report?.(1);
     trace?.end("done");
   } catch (error) {
     trace?.end(`failed: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
-    rmSync(partial, { force: true });
+    if (!kept) rmSync(partial, { force: true });
     throw error;
   } finally {
     trace?.stop();

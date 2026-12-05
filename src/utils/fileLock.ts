@@ -41,11 +41,15 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** How long a finished edit or join waits for a rename over a held file. */
+export const MEDIA_RENAME_WAIT_MS = 10_000;
+
 /** renameSync, retried briefly on Windows sharing errors. A rename over a file
  * that another process (an unlocked reader, antivirus, the search indexer)
- * momentarily holds open fails with EPERM/EBUSY rather than waiting. */
-export function renameWithRetry(from: string, to: string): void {
-  const deadline = Date.now() + 1_000;
+ * momentarily holds open fails with EPERM/EBUSY rather than waiting. A new
+ * media file is often scanned for longer, so finished edits wait more (#458). */
+export function renameWithRetry(from: string, to: string, waitMs = 1_000): void {
+  const deadline = Date.now() + waitMs;
   for (;;) {
     try {
       renameSync(from, to);

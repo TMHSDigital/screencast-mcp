@@ -18,9 +18,10 @@
  * enough to reuse for any other timeline built from the same sources.
  */
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readFileSync, readdirSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, readSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { ScreencastError } from "./errors.js";
+import { renameWithRetry } from "./fileLock.js";
 import { pickSceneFrames, type SceneChange } from "./media.js";
 import { normalizeForMatch, regexRanges, MAX_QUERY_LENGTH } from "./ocr.js";
 import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
@@ -418,7 +419,7 @@ export function readIndexCached(path: string): RecordingIndex | null {
 export function writeIndex(path: string, index: RecordingIndex): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(index));
-  renameSync(tmp, path);
+  renameWithRetry(tmp, path);
 }
 
 function snippet(text: string): string {

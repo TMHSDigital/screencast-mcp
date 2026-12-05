@@ -11,8 +11,9 @@
  *
  * Everything here is pure except the sidecar read/write and probeChapters.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
+import { renameWithRetry } from "./fileLock.js";
 import { requireFfmpeg, runCapture } from "./ffmpeg.js";
 import type { SceneChange } from "./media.js";
 import type { Cue } from "./captions.js";
@@ -123,7 +124,7 @@ export function readMarkers(video: string): Marker[] {
 export function writeMarkers(video: string, markers: readonly Marker[], sessionId?: string, path: string = markersPath(video)): string {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ ...(sessionId ? { sessionId } : {}), markers }, null, 2));
-  renameSync(tmp, path);
+  renameWithRetry(tmp, path);
   return path;
 }
 
