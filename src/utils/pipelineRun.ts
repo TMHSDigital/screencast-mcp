@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
-import { ScreencastError } from "./errors.js";
+import { errorMessage, ScreencastError } from "./errors.js";
 import { probeMedia, hasFilter, runCapture, runFfmpeg, scriptLongFilters } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
 import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
@@ -25,7 +25,7 @@ import { cursorSpritePath, loadCursor } from "./cursor.js";
 import { type ClickPoint, readClicks } from "./zoom.js";
 import { DEFAULT_MIN_IDLE_SEC, mergeIntervals } from "./idle.js";
 import { findIdle } from "./idleScan.js";
-import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor } from "./audio.js";
+import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor, SilentAudioError } from "./audio.js";
 import { buildTranscribeArgs, formatSrt, mergePunctuation, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
 import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
@@ -637,7 +637,9 @@ export async function resolvePending(
       const r = await capture(buildLoudnessMeasureArgs(req.input, loudnessTarget(s.normalize)));
       try {
         out.audio[p.step] = { ...out.audio[p.step], loudness: parseLoudnorm(r.stderr) };
-      } catch {
+      } catch (err) {
+        // Only a silent track is skipped; a missing or broken report is an error (#487).
+        if (!(err instanceof SilentAudioError)) throw err;
         req.warnings.push(`Step ${p.step + 1}: the audio is silent; not normalized.`);
         out.audio[p.step] = { ...out.audio[p.step], silent: true };
       }
@@ -735,16 +737,17 @@ export function writeSidecars(
         writeFileSync(req.srtPath, formatSrt(cues));
         out.subtitlesPath = req.srtPath;
       }
-    } catch {
-      /* best effort */
+    } catch (err) {
+      req.warnings.push(`Subtitles were not written beside the output: ${errorMessage(err)}`);
     }
   }
   if (markers.length > 0) {
     try {
       const kept = markers.filter((m) => m.t < (plan.durationSec ?? Infinity));
       out.markersPath = writeMarkers(req.output, kept, undefined, sidecarPath(req.output, "markers.json"));
-    } catch {
-      /* best effort: the chapters are in the file */
+    } catch (err) {
+      // The chapters are in the file; only the sidecar is missing.
+      req.warnings.push(`The markers sidecar was not written: ${errorMessage(err)}`);
     }
   }
   const { note, ...sidecars } = writeRetimedSidecars(req.input, req.output, plan);

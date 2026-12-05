@@ -1,6 +1,6 @@
 /** #423: animated text items and richer title cards. */
 import { describe, it, expect } from "vitest";
-import { assColorA, assText, buildTextAss, titleAss } from "../utils/textScene.js";
+import { assColorA, assHex, assText, buildTextAss, titleAss } from "../utils/textScene.js";
 import { titleCardParts } from "../utils/produce.js";
 import { planPipeline } from "../utils/pipeline.js";
 
@@ -51,6 +51,17 @@ describe("buildTextAss", () => {
     const ass = titleAss({ text: "Release 2.0", subtitle: "What's new", fontSize: 96 }, 1920, 1080, 3);
     expect(events(ass)[0]).toContain("\\an5\\fs96\\b1\\pos(960,540)");
     expect(events(ass)[0]).toContain("\\fad(200,400)");
+  });
+  it("keeps a named, 0x or @alpha fontColor on a card with a subtitle (#487)", () => {
+    const card = (fontColor: string) => events(titleAss({ text: "Demo", subtitle: "v2", fontColor, fontSize: 48 }, 640, 360, 3))[0];
+    expect(card("red")).toContain("\\1c&H000000FF");
+    expect(card("0xFFD400")).toContain("\\1c&H0000D4FF");
+    expect(card("#00FF00")).toContain("\\1c&H0000FF00");
+    // white@0.8: 80% opaque, so 20% transparent (0x33).
+    expect(card("white@0.8")).toContain("\\1c&H33FFFFFF");
+    expect(assHex("Yellow")).toBe("#FFFF00");
+    expect(() => assHex("chartreuse")).toThrow(/cannot be drawn with a subtitle or animation/);
+    expect(() => assHex("white@2")).toThrow(/alpha/);
   });
 });
 

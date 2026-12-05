@@ -168,6 +168,32 @@ export function buildTextAss(items: readonly TextItem[], width: number, height: 
   return [...header(width, height, family), ...events, ""].join("\n");
 }
 
+/** The ffmpeg color names a libass card understands, as #rrggbb. */
+const ASS_NAMED: Record<string, string> = {
+  black: "#000000", white: "#FFFFFF", red: "#FF0000", green: "#008000", lime: "#00FF00", blue: "#0000FF",
+  yellow: "#FFFF00", cyan: "#00FFFF", aqua: "#00FFFF", magenta: "#FF00FF", fuchsia: "#FF00FF",
+  gray: "#808080", grey: "#808080", silver: "#C0C0C0", orange: "#FFA500", purple: "#800080",
+  pink: "#FFC0CB", navy: "#000080", teal: "#008080", maroon: "#800000", olive: "#808000",
+};
+
+/** An ffmpeg color (#rrggbb[aa], 0xrrggbb[aa], a common name, any of them
+ * with @alpha) as the #rrggbb[aa] the .ass path takes (#487). Throws for a
+ * name it does not know, rather than draw the text white. Pure. */
+export function assHex(color: string): string {
+  const [base = "", alphaPart] = color.split("@");
+  const hex = ASS_NAMED[base.toLowerCase()] ?? (/^(?:#|0x)([0-9a-f]{6}(?:[0-9a-f]{2})?)$/i.exec(base)?.[1] ? `#${base.replace(/^(#|0x)/i, "")}` : null);
+  if (!hex) {
+    throw new ScreencastError(
+      `fontColor "${color}" cannot be drawn with a subtitle or animation.`,
+      "Use #rrggbb (or a common name such as white, black, red, yellow), optionally with @alpha.",
+    );
+  }
+  if (alphaPart === undefined) return hex;
+  const a = Number(alphaPart);
+  if (!(a >= 0 && a <= 1)) throw new ScreencastError(`fontColor "${color}": alpha must be between 0 and 1.`);
+  return `${hex.slice(0, 7)}${Math.round(a * 255).toString(16).padStart(2, "0").toUpperCase()}`;
+}
+
 /** A title card drawn as one text item filling its length (#423). */
 export function titleAss(
   card: { text: string; subtitle?: string; animation?: TextAnimation; fontColor?: string; fontSize: number },
@@ -175,7 +201,7 @@ export function titleAss(
   height: number,
   duration: number,
 ): string {
-  const color = card.fontColor && /^#/.test(card.fontColor) ? card.fontColor : undefined;
+  const color = card.fontColor ? assHex(card.fontColor) : undefined;
   return buildTextAss(
     [{ text: card.text, ...(card.subtitle && { subtitle: card.subtitle }), preset: "big_center", animation: card.animation ?? "fade", size: card.fontSize, bg: "none", ...(color && { color }) }],
     width,

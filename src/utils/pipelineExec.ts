@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { ScreencastError, type ImageContent } from "./errors.js";
+import { errorMessage, ScreencastError, type ImageContent } from "./errors.js";
 import { DEFAULT_MAX_IMAGE_WIDTH, encodeInlineImages } from "./images.js";
 import { hasFilter, requireFfmpeg, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs, runEditJob, type ToolExtra } from "./jobs.js";
@@ -75,10 +75,13 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       }
       if (plan.gif) {
         const animation = await exportAnimation(target, req.output, plan.gif, extra);
-        return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...saveSpec(req) } };
+        const spec = saveSpec(req);
+        return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...spec } };
       }
       const sidecars = writeSidecars(req, plan, resolved.transcript, markers);
-      return { value: { outputPath: req.output, ...result, ...warnings(), ...sidecars, ...saveSpec(req) } };
+      // Saved before the warnings are read, so a failed save is among them (#487).
+      const spec = saveSpec(req);
+      return { value: { outputPath: req.output, ...result, ...warnings(), ...sidecars, ...spec } };
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -145,7 +148,8 @@ function saveSpec(req: PipelineRequest): { editSpecPath?: string } {
         ...(req.encode && { encode: req.encode.spec }),
       }),
     };
-  } catch {
+  } catch (err) {
+    req.warnings.push(`The edit spec was not saved beside the output: ${errorMessage(err)}`);
     return {};
   }
 }

@@ -3,7 +3,7 @@
  * video and audio the same length, and does what it says to the pixels.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -11,6 +11,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, hasFilter, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
 import { hasEncoder } from "../../utils/export.js";
 import { readMarkers, writeMarkers } from "../../utils/chapters.js";
+import { editSpecPath } from "../../utils/editSpec.js";
 import { decodeQr } from "../qrDecode.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
@@ -520,6 +521,15 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     // The picture's last frames are faded, not cut off at full white.
     expect(mean(await frame(out, 2.95))).toBeLessThan(40);
     expect(mean(await frame(out, 1))).toBeGreaterThan(200);
+  });
+
+  it("warns when the edit spec cannot be saved beside the output (#487)", async () => {
+    const out = p("spec487.mp4");
+    // A folder where the spec would go makes the save fail.
+    mkdirSync(editSpecPath(out));
+    const res = await call("pipeline", { input: src, output: out, steps: [{ op: "trim", start: 0, end: 1 }] });
+    expect(res.editSpecPath).toBeUndefined();
+    expect((res.warnings as string[]).join("\n")).toMatch(/The edit spec was not saved beside the output: /);
   });
 
   it("convert turns an odd-sized GIF into mp4, by format and by encode (#455)", async () => {

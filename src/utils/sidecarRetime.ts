@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { TimeOp } from "./chapters.js";
+import { errorMessage } from "./errors.js";
 import { eventPaths, formatEventsJsonl, parseEventsJsonl, type InputEvent } from "./events.js";
 import { logsPath } from "./logTail.js";
 import { perfPath } from "./perf.js";
@@ -84,6 +85,8 @@ export function writeRetimedSidecars(
   plan: { timeOps: readonly TimeOp[]; geometry: Geometry | null; width: number; height: number; durationSec: number | null },
 ): { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } {
   const res: { eventsPath?: string; logsPath?: string; perfPath?: string; note?: string } = {};
+  // Best effort per file, but a file that could not be written is said (#487).
+  const notes: string[] = [];
   // The output's sidecars carry its full file name (demo.mkv.events.jsonl),
   // so next to a same-stem input (demo.mp4, whose own may still be the
   // earlier demo.events.jsonl) they are separate files (#394). The input's
@@ -93,14 +96,14 @@ export function writeRetimedSidecars(
   if (existsSync(evIn)) {
     const path = sidecarPath(output, "events.jsonl");
     if (!plan.geometry) {
-      res.note = "The input's event log was not carried over: a zoom, reframe or backdrop moved the content, so logged positions no longer match.";
+      notes.push("The input's event log was not carried over: a zoom, reframe or backdrop moved the content, so logged positions no longer match.");
     } else if (!samePath(path, evIn)) {
       try {
         const events = retimeEvents(parseEventsJsonl(readFileSync(evIn, "utf8")), plan.timeOps, plan.geometry, plan);
         writeFileSync(path, formatEventsJsonl(events));
         res.eventsPath = path;
-      } catch {
-        /* best effort: the video is written */
+      } catch (err) {
+        notes.push(`The event log was not carried over: ${errorMessage(err)}`);
       }
     }
   }
@@ -115,9 +118,10 @@ export function writeRetimedSidecars(
     try {
       writeFileSync(path, toJsonl(retimeTimed(readJsonl<{ t: number }>(from), plan.timeOps, plan.durationSec)));
       res[key] = path;
-    } catch {
-      /* best effort */
+    } catch (err) {
+      notes.push(`The ${kind} sidecar was not carried over: ${errorMessage(err)}`);
     }
   }
+  if (notes.length > 0) res.note = notes.join(" ");
   return res;
 }

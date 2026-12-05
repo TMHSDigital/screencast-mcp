@@ -39,6 +39,16 @@ describe("exportArgs", () => {
     expect(e.video).toEqual(["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le"]);
     expect(e.audio).toEqual(["-c:a", "pcm_s16le"]);
   });
+  it("picks the ProRes profile from the chroma and refuses size targets (#487)", () => {
+    const four = exportArgs({ codec: "prores", pixFmt: "yuv444p" }, "prores_ks", "standard", 5, false);
+    expect(four.video).toEqual(["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0", "-pix_fmt", "yuv444p10le"]);
+    expect(four.summary).toMatch(/ProRes 4444/);
+    expect(exportArgs({ codec: "prores", pixFmt: "10bit" }, "prores_ks", "standard", 5, false).video).toContain("yuv422p10le");
+    expect(() => exportArgs({ codec: "prores", pixFmt: "yuv420p" }, "prores_ks", "standard", 5, false)).toThrow(/no 4:2:0/);
+    expect(() => exportArgs({ codec: "prores", maxBytes: 50_000_000 }, "prores_ks", "standard", 60, false)).toThrow(/maxBytes does not apply/);
+    expect(() => exportArgs({ codec: "prores", bitrate: "20M" }, "prores_ks", "standard", 60, false)).toThrow(/bitrate does not apply/);
+    expect(() => exportArgs({ codec: "prores", crf: 20 }, "prores_ks", "standard", 60, false)).toThrow(/crf does not apply/);
+  });
   it("uses a hardware encoder's own rate control and NV12", () => {
     const e = exportArgs({ codec: "av1", bitrate: "4M" }, "av1_nvenc", "standard", 10, false);
     expect(e.video).toEqual(["-c:v", "av1_nvenc", "-preset", "p4", "-rc", "vbr", "-b:v", "4000000", "-maxrate", "4800000", "-bufsize", "8000000", "-pix_fmt", "nv12"]);

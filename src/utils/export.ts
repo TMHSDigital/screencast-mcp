@@ -129,15 +129,23 @@ export function exportArgs(
       ? ["-c:a", "pcm_s16le"]
       : ["-c:a", audioCodec === "opus" ? "libopus" : "aac", "-b:a", spec.audioBitrate ?? (audioCodec === "opus" ? "128k" : "160k")];
 
+  if (codec === "prores") {
+    // A fixed-quality intermediate (#487): no size or quality target applies,
+    // and the profile follows the chroma (422 HQ, or 4444 for yuv444p).
+    const given = spec.crf !== undefined ? "crf" : spec.bitrate ? "bitrate" : spec.maxBytes ? "maxBytes" : null;
+    if (given) throw new ScreencastError(`ProRes is fixed-quality: ${given} does not apply. Leave it out, or use h264/hevc for a size or quality target.`);
+    if (spec.pixFmt === "yuv420p") throw new ScreencastError("ProRes has no 4:2:0 format: use pixFmt yuv422p (422 HQ) or yuv444p (4444).");
+  }
   const hw = /_(nvenc|qsv|amf)$/.exec(encoder)?.[1] as Hw | undefined;
   const q = QUALITY_PRESETS[quality];
   const target = spec.maxBytes ? targetVideoRate(spec.maxBytes, durationSec ?? 0, hasAudio ? audioBps : 0) : spec.bitrate ? parseRate(spec.bitrate) : null;
   const tenBit = spec.pixFmt === "10bit";
+  const prores4444 = codec === "prores" && spec.pixFmt === "yuv444p";
   const pix =
     codec === "prores"
-      ? tenBit || !spec.pixFmt
-        ? "yuv422p10le"
-        : `${PIX[spec.pixFmt] ?? "yuv422p"}10le`
+      ? prores4444
+        ? "yuv444p10le"
+        : "yuv422p10le"
       : tenBit
         ? hw
           ? "p010le"
@@ -151,7 +159,7 @@ export function exportArgs(
   const crf = spec.crf ?? (codec === "av1" ? q.crf + 10 : codec === "vp9" ? q.crf + 8 : codec === "hevc" ? q.crf + 4 : q.crf);
   const vbv = (bps: number) => ["-b:v", String(bps), "-maxrate", String(Math.round(bps * 1.2)), "-bufsize", String(bps * 2)];
   if (codec === "prores") {
-    v.push("-profile:v", "3", "-vendor", "apl0");
+    v.push("-profile:v", prores4444 ? "4" : "3", "-vendor", "apl0");
   } else if (hw) {
     const preset = hw === "nvenc" ? { draft: "p1", standard: "p4", high: "p6" }[quality] : hw === "qsv" ? { draft: "veryfast", standard: "medium", high: "slower" }[quality] : null;
     if (preset) v.push("-preset", preset);
@@ -177,7 +185,7 @@ export function exportArgs(
   }
   v.push("-pix_fmt", pix);
   if (twoPass && passlog) v.push("-passlogfile", passlog);
-  const how = target !== null ? `${Math.round(target / 1000)} kbps${twoPass ? ", two-pass" : ""}` : codec === "prores" ? "ProRes 422 HQ" : `crf ${crf}`;
+  const how = target !== null ? `${Math.round(target / 1000)} kbps${twoPass ? ", two-pass" : ""}` : codec === "prores" ? (prores4444 ? "ProRes 4444" : "ProRes 422 HQ") : `crf ${crf}`;
   return {
     codec,
     encoder,

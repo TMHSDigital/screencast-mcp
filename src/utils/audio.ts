@@ -67,6 +67,9 @@ export interface LoudnessMeasurement {
 }
 
 /** Pull the last loudnorm JSON block out of ffmpeg's stderr. Pure. */
+/** parseLoudnorm's error for a silent track, the one case a caller may skip (#487). */
+export class SilentAudioError extends ScreencastError {}
+
 export function parseLoudnorm(stderr: string): LoudnessMeasurement {
   const blocks = stderr.match(/\{[^{}]*"input_i"[^{}]*\}/g);
   const lastBlock = blocks?.at(-1);
@@ -82,7 +85,7 @@ export function parseLoudnorm(stderr: string): LoudnessMeasurement {
     ...(raw.output_i !== undefined ? { output_i: num("output_i") } : {}),
   };
   if (!Number.isFinite(m.input_i)) {
-    throw new ScreencastError("The audio is silent (loudness is -inf), so there is nothing to normalize.");
+    throw new SilentAudioError("The audio is silent (loudness is -inf), so there is nothing to normalize.");
   }
   return m;
 }

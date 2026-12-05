@@ -4,6 +4,7 @@ import {
   buildLoudnessMeasureArgs,
   buildLoudnessApplyArgs,
   parseLoudnorm,
+  SilentAudioError,
   audioCodecFor,
   buildDenoiseArgs,
   buildNoiseFloorArgs,
@@ -42,6 +43,9 @@ describe("audio polish (#123)", () => {
   it("explains silence and a missing report", () => {
     expect(() => parseLoudnorm(REPORT.replace('"-47.85"', '"-inf"'))).toThrow(/silent/);
     expect(() => parseLoudnorm("no report here")).toThrow(/Could not measure/);
+    // Only silence is its own kind, so the pipeline skips that and nothing else (#487).
+    expect(() => parseLoudnorm(REPORT.replace('"-47.85"', '"-inf"'))).toThrow(SilentAudioError);
+    expect(() => parseLoudnorm("no report here")).not.toThrow(SilentAudioError);
   });
 
   it("measures, then applies a linear correction with the measured values", () => {

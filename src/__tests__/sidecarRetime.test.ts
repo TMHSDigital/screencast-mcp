@@ -1,6 +1,6 @@
 /** The input's sidecars moved onto a pipeline output's timeline (#352). */
 import { describe, it, expect, afterAll } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { retimeEvents, retimeTimed, writeRetimedSidecars } from "../utils/sidecarRetime.js";
@@ -67,6 +67,15 @@ describe("writeRetimedSidecars (#352)", () => {
     expect(res.note).toMatch(/zoom, reframe or backdrop/);
     expect(existsSync(join(dir, "zoomed.events.jsonl"))).toBe(false);
     expect(existsSync(join(dir, "zoomed.mp4.events.jsonl"))).toBe(false);
+  });
+
+  it("says which sidecar could not be written instead of dropping it (#487)", () => {
+    // A folder where the logs sidecar would go makes that one write fail.
+    mkdirSync(join(dir, "blocked.mp4.logs.jsonl"));
+    const res = writeRetimedSidecars(join(dir, "rec.mp4"), join(dir, "blocked.mp4"), { timeOps: [], geometry: ID, width: 640, height: 360, durationSec: 8 });
+    expect(res.logsPath).toBeUndefined();
+    expect(res.eventsPath).toBe(join(dir, "blocked.mp4.events.jsonl"));
+    expect(res.note).toMatch(/^The logs\.jsonl sidecar was not carried over: .+/);
   });
 
   it("writes nothing when the input has no sidecars", () => {

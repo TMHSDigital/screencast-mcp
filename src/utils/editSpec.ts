@@ -141,6 +141,10 @@ export function retargetSteps(
   let frame = true;
   steps.forEach((s, i) => {
     const at = `step ${i + 1} (${s.op})`;
+    // Overlay layers may hang off the frame (a slide-in starts outside it),
+    // and kenBurns crops are in the layer image's own pixels, so neither is a
+    // box in the source frame (#487).
+    const boxes = s.op !== "overlay";
     const walk = (v: unknown): void => {
       if (Array.isArray(v)) return v.forEach(walk);
       if (!v || typeof v !== "object") return;
@@ -154,7 +158,7 @@ export function retargetSteps(
           }
         }
       }
-      if (frame && [o.x, o.y, o.width, o.height].every((n) => typeof n === "number")) {
+      if (frame && boxes && [o.x, o.y, o.width, o.height].every((n) => typeof n === "number")) {
         const x = o.x as number, y = o.y as number, w = o.width as number, h = o.height as number;
         if (x + w > src.width || y + h > src.height) {
           throw new ScreencastError(`${at} has a ${w}x${h} box at ${x},${y}, outside the new source's ${src.width}x${src.height} frame.`, "Fix that step (pass it in steps to replace it), or use retarget: \"style\".");

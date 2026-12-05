@@ -15,6 +15,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A title card with a subtitle or an animation keeps a named, `0x` or `@alpha` `fontColor` (`red`, `0xFFD400`, `white@0.8`). It was drawn white without a warning; a name it cannot convert is now refused with the forms it takes (#487).
+- `retarget` no longer refuses an edit whose overlay layers hang off the frame or whose Ken Burns crops are larger than the new take: those are in the layer's own pixels, not boxes in the frame. Their times are still checked (#487).
+- ProRes exports pick the profile from `pixFmt`: `yuv444p` writes ProRes 4444 (it wrote a 4:4:4 stream labelled 422 HQ), `yuv420p` is refused (ffmpeg silently wrote 4:2:2), and `crf`, `bitrate` and `maxBytes` are refused instead of being ignored while the summary reported a bitrate (#487).
+- The pipeline says when a sidecar (subtitles, markers, event log, logs, perf) or the edit spec could not be written beside the output, instead of leaving it out silently. A loudness measurement that fails for any reason other than a silent track is an error, not a "the audio is silent" warning (#487).
 - `color { lut, lutStrength: 0 }` with no other change is refused as "color changes nothing" instead of building an empty filter that broke the pipeline's graph; with other adjustments, the LUT is left out (#487).
 - Text read from ffmpeg and ffprobe (chapter titles, OCR'd and transcribed text in their output) no longer gets a U+FFFD where a non-ASCII character was split across two pipe reads (#487).
 - `compose { alignMarker }` finds the marker the way `trim` and `narrate` do: case and outer spaces ignored, and from the file's embedded chapters when it has no marker sidecar (#487).

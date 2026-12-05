@@ -40,4 +40,14 @@ describe("retargetSteps", () => {
     const framed: PipelineStepInput[] = [{ op: "scale", width: 1920 }, { op: "redact", regions: [{ x: 1000, y: 0, width: 100, height: 40 }] }];
     expect(retargetSteps(framed, "all", SRC).steps).toHaveLength(2);
   });
+  it("does not treat overlay layers or their kenBurns crops as frame boxes (#487)", () => {
+    const layer = {
+      file: "photo.jpg", x: 600, y: 0, width: 400, height: 300, start: 1, end: 4,
+      kenBurns: { from: { x: 0, y: 0, width: 4000, height: 3000 }, to: { x: 1000, y: 500, width: 2500, height: 1800 } },
+    };
+    const steps = [{ op: "overlay", layers: [layer] }] as unknown as PipelineStepInput[];
+    expect(retargetSteps(steps, "all", SRC).steps).toEqual(steps);
+    // Its times are still checked.
+    expect(() => retargetSteps(steps, "all", { ...SRC, durationSec: 2 })).toThrow(/step 1 \(overlay\) uses end 4s/);
+  });
 });
