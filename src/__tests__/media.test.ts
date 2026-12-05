@@ -103,7 +103,7 @@ describe("probe and sample arg builders", () => {
   });
   it("samples by fps with a -frames:v backstop", () => {
     const a = buildSampleByFpsArgs("in.mp4", 2, "out/frame_%05d.png");
-    expect(a.join(" ")).toContain("-vf fps=2");
+    expect(a.join(" ")).toContain("-vf fps=2:round=up");
     expect(a.join(" ")).toContain(`-frames:v ${DEFAULT_MAX_FRAMES}`);
     expect(buildSampleByFpsArgs("in.mp4", 2, "p.png", 7).join(" ")).toContain("-frames:v 7");
   });
@@ -413,7 +413,7 @@ describe("scene sampling (#114)", () => {
   });
   it("dedupe adds mpdecimate and variable-rate output", () => {
     const a = buildSampleByFpsArgs("in.mp4", 2, "p_%05d.png", 50, true).join(" ");
-    expect(a).toContain("-vf fps=2,mpdecimate");
+    expect(a).toContain("-vf fps=2:round=up,mpdecimate");
     expect(a).toContain("-fps_mode vfr");
   });
 });

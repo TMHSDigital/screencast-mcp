@@ -187,7 +187,9 @@ export function buildSampleByFpsArgs(
   validatePositive(fps, "fps");
   // dedupe (#114): mpdecimate drops frames nearly identical to the previous
   // kept one, and -fps_mode vfr stops the muxer re-inserting them.
-  const vf = dedupe ? `fps=${fps},mpdecimate` : `fps=${fps}`;
+  // round=up (#512): output frame i is the source frame at i / fps; the
+  // default rounding kept the last frame before each step's midpoint.
+  const vf = dedupe ? `fps=${fps}:round=up,mpdecimate` : `fps=${fps}:round=up`;
   // range (#198): an input seek, so frame i is at range.start + i / fps, the
   // same clock as a clip cut with a leading pipeline trim.
   const seek = range

@@ -429,7 +429,7 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     first.frames.forEach((f, i) => expect(readFileSync(f).equals(firstBytes[i]!)).toBe(true));
   });
 
-  it("sample_frames sparse fps mode grabs by seeking, with the fps filter's names and count (#468)", async () => {
+  it("sample_frames fps mode: sparse runs seek (#468), and every run samples at start + i / fps (#512)", async () => {
     const long = join(fx.dir, "long20.mp4");
     ffmpeg(fx.dir, ["-f", "lavfi", "-i", "testsrc2=size=160x120:rate=5:duration=20", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "long20.mp4"]);
     const call = async (a: Record<string, unknown>) => {
@@ -447,6 +447,13 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     // A high rate clamped to maxFrames turns sparse too, and keeps the cap.
     const capped = await call({ fps: 2, maxFrames: 4, outputDir: join(home, "sparse-c") });
     expect(capped.frameCount).toBe(4);
+    // Dense runs (the fps filter) keep the same clock: frame i at start + i / fps (#512).
+    const dense = await call({ fps: 1, outputDir: join(home, "dense-a") });
+    expect(dense.frameCount).toBe(20);
+    for (const t of [0, 7]) {
+      const at = await call({ mode: "timestamps", timestamps: [t], outputDir: join(home, `dense-at-${t}`) });
+      expect(readFileSync(dense.frames[t]!).equals(readFileSync(at.frames[0]!)), `frame at ${t}s`).toBe(true);
+    }
   });
 
   it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {

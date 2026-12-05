@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `sample_frames` in fps mode takes frame i from `start + i / fps` at every rate, so the first frame is the opening frame. Dense rates (the fps filter) took the last frame before the midpoint of each step, half a step later than sparse rates and than documented (#512).
 - A `start_recording` call the client cancels while the capture is starting (a user interrupt or a request timeout) no longer leaves a recording running that the caller was never told about. The capture is stopped and no session is registered, and an unset backend no longer falls back from WGC to gdigrab after the cancel (#445).
 - Pipeline and timeline overlay layers no longer change how long the result is. A still layer that starts late (or has `start` and `end` adding up to more than the video's length) and a video layer longer than the footage made the output run past the end, holding the last frame with no audio; a video layer with `loop: true` never ended, so the encode ran into the job timeout. Each layer is now read for its own window, holds its last frame, and the overlay ends with the footage (#444).
 - The secret scan behind `bug_report` and `step_guide` boxes every line a secret is on. When two lines on screen had the same text (the same command run twice, a token in an editor and in a diff pane), only the first was boxed and the second stayed readable (#449).
