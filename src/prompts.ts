@@ -23,7 +23,7 @@ Report the final file path, what the clip shows, and anything you redacted. (To 
   fileBugReport: (target: string, notes: string, expected: string) =>
     `File a bug report for ${target}, with a redacted repro package.${notes ? ` The bug: ${notes}.` : ""}${expected ? ` Expected: ${expected}.` : ""}
 
-1. start_recording { target: "${target}", events: true } so clicks and shortcuts are logged as repro steps, then reproduce the bug (or ask me to), and stop_recording right after it shows.
+1. start_recording { target: "${target}", events: true, keys: "shortcuts" } so clicks and shortcuts are logged as repro steps, then reproduce the bug (or ask me to), and stop_recording right after it shows.
 2. contact_sheet { input: <recording> } and find the moment it goes wrong; note its time.
 3. bug_report { sessionId: <session id>, title: <one-line summary>, actual: <what happened>, expected: <what should happen>, clipSec: 30 } (or start/end around that moment). It scans the clip for secrets with OCR and boxes them out before writing the clip, GIF, contact sheet, steps, error text, and report.md.
 4. Read report.md and look at the contact sheet it returns: check the steps make sense and that nothing sensitive is left (OCR can miss text; add regions and rerun with overwrite: true if so).
@@ -60,7 +60,7 @@ Give a timestamped summary of the main steps and anything that looks wrong.`,
   documentSteps: (target: string, task: string) =>
     `Document ${task ? `how to ${task}` : "what I do next"} as a step-by-step guide.
 
-1. start_recording { target: "${target}", events: true } so every click and shortcut is logged, then do the task (or ask me to). Between phases, add_marker { sessionId: <id>, label: <phase name> } so the guide gets section headings. Then stop_recording.
+1. start_recording { target: "${target}", events: true, keys: "shortcuts" } so every click and shortcut is logged, then do the task (or ask me to). Between phases, add_marker { sessionId: <id>, label: <phase name> } so the guide gets section headings. Then stop_recording.
 2. step_guide { sessionId: <session id>, title: <what the guide teaches> }. It writes guide.md (with an images folder) and a self-contained guide.html: one screenshot per step, the click ringed, captioned from the text under it, secrets boxed out. Typed text is never logged; say what to type in the captions yourself.
 3. Read the returned steps and rewrite any vague caption ("Click the marked spot") in guide.md, using the screenshot to name the control.
 Report the guide paths, the steps, and anything you would check before sharing it.`,

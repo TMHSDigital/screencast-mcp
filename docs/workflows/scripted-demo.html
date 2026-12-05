@@ -57,7 +57,7 @@
       <p>start_recording &rarr; your driver (DevTools protocol) &rarr; stop_recording &rarr; write .events.jsonl &rarr; pipeline (cursor &rarr; zoom &rarr; keystroke_overlay). Paths are shortened; every value is from a real run.</p>
       <ol class="takes">
         <li><span class="call"><b>start_recording</b> { "target": "window:exe=MyApp.exe", "fps": 30 }</span><span class="why">Start the driver's clock when this returns. The app was started with <code>--remote-debugging-port=9222</code>.</span><span class="ret">{ "sessionId": "rec-…", "outputPath": "take.mp4", "backend": "wgc" }</span></li>
-        <li><span class="call"><b>stop_recording</b> { "sessionId": "rec-…" }</span><span class="why">After the driver has run its script. Then the driver writes its log beside the video as <code>take.events.jsonl</code>, the file <code>start_recording events: true</code> would have written.</span><span class="ret">{ "outputPath": "take.mp4", "durationSec": 6 }</span></li>
+        <li><span class="call"><b>stop_recording</b> { "sessionId": "rec-…" }</span><span class="why">After the driver has run its script. Then the driver writes its log beside the video as <code>take.mp4.events.jsonl</code>, the file <code>start_recording events: true</code> would have written.</span><span class="ret">{ "outputPath": "take.mp4", "durationSec": 6 }</span></li>
         <li><span class="call"><b>read_events</b> { "input": "take.mp4", "types": ["down"] }</span><span class="why">Checks the log reads back: times in seconds from the first frame, positions in video pixels. Only <code>t</code>, <code>type</code>, and <code>x</code>/<code>y</code> for pointer events are required; <code>inFrame</code> defaults to true.</span><span class="ret">{ "total": 8, "matched": 2, "summary": { "moves": 3, "clicks": 2, "typingBursts": 1 }, "events": [{ "t": 1.6, "type": "down", "x": 860, "y": 410, "button": "left", "inFrame": true }, { "t": 3.2, "type": "down", "x": 300, "y": 560, … }] }</span></li>
         <li><span class="call"><b>zoom</b> { "input": "take.mp4", "dryRun": true }</span><span class="why">The zoom plan comes from your clicks, as it would from logged ones.</span><span class="ret">{ "follow": "clicks", "keyframes": [{ "t": 1.6, "x": 604, "y": 266, "width": 512, "height": 288 }, { "t": 3.2, "x": 44, "y": 416, "width": 512, "height": 288 }, { "t": 5.2, "full": true }], "transitionSec": 0.6 }</span></li>
         <li><span class="call"><b>pipeline</b> { "input": "take.mp4", "steps": [{ "op": "cursor" }, { "op": "zoom", "follow": "clicks" }, { "op": "keystroke_overlay" }] }</span><span class="why">A drawn cursor glides between the logged positions, the camera zooms toward each click, and badges show each click and typing burst.</span><span class="ret">{ "steps": ["cursor 48 segment(s), 2 click(s)", "zoom 3 keyframe(s) from 2 click(s)", "keystroke_overlay 3 badge(s)"], "durationSec": 6 }</span></li>
@@ -100,7 +100,7 @@ await click(573, 273);
 await type("hello");
 await click(200, 373);
 // After stop_recording: argv[2] is the recording (take.mp4), the log goes beside it.
-writeFileSync(process.argv[2].replace(/[.]mp4$/, "") + ".events.jsonl", log.map((e) =&gt; JSON.stringify(e)).join("\n") + "\n");
+writeFileSync(process.argv[2] + ".events.jsonl", log.map((e) =&gt; JSON.stringify(e)).join("\n") + "\n");
 ws.close();</code></pre>
     </section>
     <section class="chapter">

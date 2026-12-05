@@ -14,7 +14,7 @@ Use the screencast MCP tools. Every capture is an explicit tool call; tell the u
 
 ## 2. Record the repro
 
-- `start_recording { "target": "<target>", "fps": 15, "events": true }`. `events: true` logs clicks and shortcuts (never typed text), which `bug_report` turns into numbered steps.
+- `start_recording { "target": "<target>", "fps": 15, "events": true, "keys": "shortcuts" }`. `events: true` logs clicks and typing bursts, and `keys: "shortcuts"` also names Ctrl/Alt/Win shortcuts (never typed text); `bug_report` turns them into numbered steps.
 - For a flaky bug, use `replayBufferSec: 60` instead and call `save_replay` right after it happens: only the last minute is kept.
 - While it runs, `add_marker { "sessionId": "...", "label": "bug appears" }` at the moment it goes wrong.
 - `stop_recording { "sessionId": "..." }`. Always stop it, even if something failed.

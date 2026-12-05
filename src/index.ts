@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * screencast-mcp - a Windows-first MCP server for screen recording, frame
- * sampling ("watching" footage), and minimal ffmpeg edits.
+ * sampling ("watching" footage), and ffmpeg edits.
  *
  * Transport: stdio. ffmpeg/ffprobe are external dependencies detected per call.
  * Capture is always explicit (a tool call) and never auto-fires - a recording
- * can contain anything on screen, including secrets. See the README threat
- * model.
+ * can contain anything on screen, including secrets. See the threat model
+ * on the docs site (docs/index.html#threat-model).
  */
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 

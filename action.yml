@@ -40,7 +40,7 @@ inputs:
     description: Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack.
     default: "false"
   elements:
-    description: Name the UI element each click hits in recording.events.jsonl (implies events).
+    description: Name the UI element each click hits in recording.mp4.events.jsonl (implies events).
     default: "false"
   discard-on-success:
     description: Delete the recording when the command passes, so green runs upload nothing but evidence.json.
@@ -76,13 +76,13 @@ inputs:
     description: With redact-secrets, the regex to blur instead of the default.
     default: ""
   events:
-    description: Also log clicks, scrolls and typing bursts to recording.events.jsonl, on the recording's clock.
+    description: Also log clicks, scrolls and typing bursts to recording.mp4.events.jsonl, on the recording's clock.
     default: "false"
   perf:
-    description: Also sample CPU and memory to recording.perf.jsonl, to line a slow step up with the video.
+    description: Also sample CPU and memory to recording.mp4.perf.jsonl, to line a slow step up with the video.
     default: "false"
   logs:
-    description: App log files to follow into recording.logs.jsonl, one path per line (at most 5).
+    description: App log files to follow into recording.mp4.logs.jsonl, one path per line (at most 5).
     default: ""
   bug-report:
     description: "When the command fails, write a bug_report package (secret-scanned clip and GIF, steps from the event log, OCR'd errors, report.md) to bug-report/ in the output folder. Needs Windows OCR; pairs well with events, logs and perf."

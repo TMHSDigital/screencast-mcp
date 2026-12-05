@@ -43,7 +43,9 @@ npm run eval -- --agent anthropic --json evals/results/baseline.json
 │   ├── index.ts          # entry: connects the server over stdio, or hands a subcommand to cli.ts
 │   ├── server.ts         # builds the McpServer and wires every tool, prompt, and resource
 │   ├── context.ts        # process-wide singletons (the session store)
-│   ├── cli.ts            # headless CLI: record -- <command>, call <tool>
+│   ├── cli.ts            # headless CLI: record -- <command>, call <tool>, tools, doctor, setup
+│   ├── setup.ts          # `setup`: checks this machine and wires up MCP clients
+│   ├── serverLifecycle.ts # boot reconciliation and shutdown (recordings, edit jobs) for the stdio server
 │   ├── prompts.ts        # MCP prompts (workflows as slash commands)
 │   ├── resources.ts      # MCP resources (sessions, posters)
 │   ├── wgcRecorder.ts    # recorder process for backend: "wgc"
@@ -84,7 +86,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - Run `npm run docs` to regenerate `mcp-tools.json`, the tool tables, and the tool's reference page (a test fails when they are stale)
 - Add vitest tests: unit tests for the builder, plus an ffmpeg-backed case in `src/__tests__/integration/` for anything that produces media
 
-Capture is Windows-only (gdigrab, plus Windows Graphics Capture for `backend: "wgc"`; see `src/utils/targets.ts`), and cross-platform capture is not planned (see the [roadmap](ROADMAP.md#not-planned)). The watch, edit, and produce tools run anywhere ffmpeg runs.
+Capture is Windows-only (three backends: gdigrab, ddagrab on the GPU, and Windows Graphics Capture, the default for `window:` targets; see `src/utils/targets.ts`), and cross-platform capture is not planned (see the [roadmap](ROADMAP.md#not-planned)). The watch, edit, and produce tools run anywhere ffmpeg runs.
 
 ### Tests
 
@@ -92,6 +94,8 @@ Capture is Windows-only (gdigrab, plus Windows Graphics Capture for `backend: "w
 - `src/__tests__/server.test.ts` drives the tool handlers through an in-memory MCP client, with monitors and windows faked; add a case there for a tool that resolves a capture target
 - `RUN_CAPTURE_SMOKE=1 npm test` (Windows) takes a real screenshot and a 2 s recording through the handlers; CI's Windows leg sets it
 - `RUN_LOCAL_CAPTURE_TESTS=1 npm test` (after `npm run build`) drives the built server through real gdigrab capture; Windows with a display only
+- `RUN_WEBCAM_SMOKE=1` adds a webcam recording to the capture smoke test; it needs a camera
+- `RUN_SLOW_TESTS=1` runs the slow integration cases (a 100-step guide, about 90 s) that are skipped when `CI` is set
 
 ## Pull Request Process
 

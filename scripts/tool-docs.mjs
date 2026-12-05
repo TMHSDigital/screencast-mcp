@@ -593,6 +593,13 @@ export function replaceRegion(text, name, content, file = "file") {
   return text.slice(0, a + start.length) + "\n" + content + "\n" + text.slice(b);
 }
 
+/** The home page's recipe list, from the workflow recipes (#493). */
+export function renderHomeRecipes(workflows) {
+  return workflows
+    .map((w) => `        <li><a href="workflows/${w.slug}.html"><span class="tc">REC ${w.n}</span><span class="name">${esc(w.name)}</span></a></li>`)
+    .join("\n");
+}
+
 /** Replaces `<!--tool-count-->N<!--/tool-count-->` everywhere. */
 export const replaceCount = (text, n) => text.replace(/<!--tool-count-->\d*<!--\/tool-count-->/g, `<!--tool-count-->${n}<!--/tool-count-->`);
 
@@ -614,6 +621,7 @@ export function buildAll({ tools, root }) {
 
   let home = read("docs/index.html");
   for (const chapter of ["capture", "watch", "edit", "produce"]) home = replaceRegion(home, `tools:${chapter}`, renderHomeRows(tools, chapter), "docs/index.html");
+  home = replaceRegion(home, "recipes", renderHomeRecipes(WORKFLOWS), "docs/index.html");
   files.set("docs/index.html", replaceCount(home, tools.length));
 
   for (const [path, html] of WORKFLOW_PAGES) files.set(`docs/${path}`, html);

@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the run for the older one. Runs on
+# main are never cancelled: release.yml follows each one (#493).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
     runs-on: ${{ matrix.os }}
@@ -160,20 +166,17 @@ jobs:
   # no arm64 build, so this uses BtbN's FFmpeg 8.1 winarm64 GPL static build
   # from the 2026-11-30 month-end autobuild release, pinned by SHA-256. BtbN
   # deletes dailies after about two weeks but keeps the last build of each
-  # month, so this pin does not go stale (#385). If it is ever re-pinned, pick
-  # a month-end build again; the 2026-09-30 one crashes on this runner (see
-  # below). Known problem: BtbN's winarm64 ffmpeg.exe (8.1 shared
-  # and static, 9.0 static) crashes on startup on this runner with
-  # 0xC0000005 before printing anything; the PATH step below fails on that.
-  # It has gdigrab, gfxcapture and drawtext but is built
-  # --disable-whisper and without libvpx, so transcribe and .webm output are
-  # not covered here. Lint and typecheck are arch-independent and run above.
+  # month, so this pin does not go stale (#385). The pinned build runs; some
+  # others do not: the 2026-09-30 build (8.1 shared and static, 9.0 static)
+  # crashed on startup on this runner with 0xC0000005 before printing
+  # anything, which the PATH step below reports. If it is ever re-pinned,
+  # pick a month-end build again and check it starts. It has gdigrab,
+  # gfxcapture and drawtext but is built --disable-whisper and without
+  # libvpx, so transcribe and .webm output are not covered here: a test that
+  # needs either must skip without them. Required like the other legs.
+  # Lint and typecheck are arch-independent and run above.
   windows-arm64:
     runs-on: windows-11-arm
-    # Windows on ARM64 (#246): the full suite runs on the hosted ARM runner
-    # with a native arm64 ffmpeg. Required like the other legs since it
-    # passed on 71ba9cd and 06c7340 (the 2026-09-30 ffmpeg build crashed on
-    # start there, 0xC0000005).
     env:
       FFMPEG_ARM64_RELEASE: autobuild-2026-11-30-12-45
       FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1

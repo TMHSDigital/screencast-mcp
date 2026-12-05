@@ -156,7 +156,7 @@ const RECIPES = [
     prompt: "Record the Demo Settings window while I click Save, then make a version that zooms in on my clicks and highlights them.",
     takes: [
       take(`${b("start_recording")} { "target": "window:Demo Settings", "fps": 30, "events": true }`, "Starts a small input hook alongside ffmpeg. Keys are <code>masked</code> by default: the log says a key went down, never which.", `{ "sessionId": "rec-…", "eventsPath": "rec-….events.jsonl", "keys": "masked" }`),
-      take(`${b("stop_recording")} { "sessionId": "rec-…" }`, "The log is converted to the video's clock and pixels as the recording stops.", `{ "durationSec": 6.9, "eventsPath": "rec-….events.jsonl", "events": { "moves": 1, "clicks": 1 } }`),
+      take(`${b("stop_recording")} { "sessionId": "rec-…" }`, "The log is converted to the video's clock and pixels as the recording stops.", `{ "durationSec": 6.9, "eventsPath": "rec-….mp4.events.jsonl", "events": { "moves": 1, "clicks": 1 } }`),
       take(`${b("read_events")} { "sessionId": "rec-…", "types": ["down"] }`, "Each click with its video time and position. Handy on its own: sample_frames at those times shows what each click did.", `{ "matched": 1, "events": [{ "t": 3.183, "type": "down", "x": 91, "y": 204, "inFrame": true, "button": "left" }] }`),
       take(`${b("zoom")} { "input": "rec-….mp4", "dryRun": true }`, "With an event log next to the recording, <code>follow</code> defaults to clicks. The plan is editable: pass it back as <code>keyframes</code>.", `{ "follow": "clicks", "keyframes": [{ "t": 3.18, "x": 0, "y": 134, "width": 241, "height": 141 }, { "t": 5.18, "full": true }] }`),
       take(`${b("zoom")} { "input": "rec-….mp4", "highlightClicks": true }`, "The camera arrives on the click as it happens (the ease starts 0.6 s earlier), holds 2 s, and zooms out. Rings are drawn before the zoom, so they move with it.", `{ "outputPath": "zoom-….mp4", "follow": "clicks", "ringedClicks": 1 }`),
@@ -222,7 +222,7 @@ const RECIPES = [
     prompt: "Record a demo of my Electron app's settings page: open it, type a name, click Save. Nobody will be at the mouse. Give it a cursor and zoom in on the clicks.",
     takes: [
       take(`${b("start_recording")} { "target": "window:exe=MyApp.exe", "fps": 30 }`, "Start the driver's clock when this returns. The app was started with <code>--remote-debugging-port=9222</code>.", `{ "sessionId": "rec-…", "outputPath": "take.mp4", "backend": "wgc" }`),
-      take(`${b("stop_recording")} { "sessionId": "rec-…" }`, "After the driver has run its script. Then the driver writes its log beside the video as <code>take.events.jsonl</code>, the file <code>start_recording events: true</code> would have written.", `{ "outputPath": "take.mp4", "durationSec": 6 }`),
+      take(`${b("stop_recording")} { "sessionId": "rec-…" }`, "After the driver has run its script. Then the driver writes its log beside the video as <code>take.mp4.events.jsonl</code>, the file <code>start_recording events: true</code> would have written.", `{ "outputPath": "take.mp4", "durationSec": 6 }`),
       take(`${b("read_events")} { "input": "take.mp4", "types": ["down"] }`, "Checks the log reads back: times in seconds from the first frame, positions in video pixels. Only <code>t</code>, <code>type</code>, and <code>x</code>/<code>y</code> for pointer events are required; <code>inFrame</code> defaults to true.", `{ "total": 8, "matched": 2, "summary": { "moves": 3, "clicks": 2, "typingBursts": 1 }, "events": [{ "t": 1.6, "type": "down", "x": 860, "y": 410, "button": "left", "inFrame": true }, { "t": 3.2, "type": "down", "x": 300, "y": 560, … }] }`),
       take(`${b("zoom")} { "input": "take.mp4", "dryRun": true }`, "The zoom plan comes from your clicks, as it would from logged ones.", `{ "follow": "clicks", "keyframes": [{ "t": 1.6, "x": 604, "y": 266, "width": 512, "height": 288 }, { "t": 3.2, "x": 44, "y": 416, "width": 512, "height": 288 }, { "t": 5.2, "full": true }], "transitionSec": 0.6 }`),
       take(`${b("pipeline")} { "input": "take.mp4", "steps": [{ "op": "cursor" }, { "op": "zoom", "follow": "clicks" }, { "op": "keystroke_overlay" }] }`, "A drawn cursor glides between the logged positions, the camera zooms toward each click, and badges show each click and typing burst.", `{ "steps": ["cursor 48 segment(s), 2 click(s)", "zoom 3 keyframe(s) from 2 click(s)", "keystroke_overlay 3 badge(s)"], "durationSec": 6 }`),
@@ -263,7 +263,7 @@ await click(573, 273);
 await type("hello");
 await click(200, 373);
 // After stop_recording: argv[2] is the recording (take.mp4), the log goes beside it.
-writeFileSync(process.argv[2].replace(/[.]mp4$/, "") + ".events.jsonl", log.map((e) =&gt; JSON.stringify(e)).join("\\n") + "\\n");
+writeFileSync(process.argv[2] + ".events.jsonl", log.map((e) =&gt; JSON.stringify(e)).join("\\n") + "\\n");
 ws.close();</code></pre>
     </section>
 `,
@@ -322,7 +322,7 @@ ${(r.outputs ?? [r.output]).map((o) => `      <figure class="output">
 
 PAGES.set("workflows/index.html", page({
   path: "workflows/index.html", title: "Workflows",
-  description: "Copy-paste recipes for screencast-mcp: bug-repro clips, README GIFs, UI verification, social clips, and reviewing long recordings.",
+  description: "Copy-paste recipes for screencast-mcp: bug-repro clips, README GIFs, UI verification, social clips, long-recording review, click zooms, one-call edits, editing by transcript, and scripted demos.",
   root: "../", crumbs: `<a href="../">SCREENCAST-MCP</a> / WORKFLOWS`,
   body: `      <h1>Workflows</h1>
       <p class="lede">Things people actually do with a screen recorder in an agent loop. Each recipe starts from a prompt you would type, shows the tool calls the agent makes, and ends with the real output: the tool calls were run, and the outputs shown are what they produced.</p>
@@ -333,7 +333,7 @@ PAGES.set("workflows/index.html", page({
       <ul class="recipes">
 ${RECIPES.map((r) => `        <li><a href="${r.slug}.html"><span class="tc">REC ${r.n}</span><span class="name">${r.name}</span><span class="chain">${r.chain.replace(/ → /g, " &rarr; ")}</span></a></li>`).join("\n")}
       </ul>
-      <p>Not set up yet? <a href="../connect.html">Connect your client</a> first. The server also ships these as MCP prompts (<code>bug-repro-clip</code>, <code>demo-gif</code>, <code>verify-ui-change</code>, <code>review-recording</code>), which Claude Code and VS Code show as slash commands.</p>
+      <p>Not set up yet? <a href="../connect.html">Connect your client</a> first. The server also ships MCP prompts (<code>bug-repro-clip</code>, <code>file-bug-report</code>, <code>demo-gif</code>, <code>verify-ui-change</code>, <code>review-recording</code>, <code>document-steps</code>), which Claude Code and VS Code show as slash commands.</p>
     </section>
 `,
 }));
@@ -437,7 +437,7 @@ ${pre("npx -y @tmhs/screencast-mcp record --target full -- npm run test:e2e")}
         <li><code>--replay &lt;sec&gt;</code> (Action input <code>replay-seconds</code>): for long suites, keep only the last 4 to 3600 s in a rolling buffer with no cap instead of recording the whole run, and save them as <code>recording.mp4</code> when the command fails (or on every run with <code>--artifacts always</code>). Must be at least <code>--last</code>. Needs backend gdigrab or ddagrab, not wgc, and cannot be combined with <code>--perf</code> or <code>--log</code>.</li>
         <li><code>--backend auto|gdigrab|ddagrab|wgc</code>, <code>--quality draft|standard|high</code>, <code>--audio</code>, <code>--elements</code> (Action inputs of the same names): passed to <code>start_recording</code>. <code>--audio</code> records what the machine plays and needs a loopback device; <code>--elements</code> names the UI element each click hits in the event log.</li>
         <li><code>--command-env NAME</code>: run the command line stored in an environment variable, so quotes and <code>&amp;</code> reach the shell unchanged.</li>
-        <li><code>--events</code>, <code>--perf</code>, <code>--log &lt;path&gt;</code> (Action inputs <code>events</code>, <code>perf</code>, <code>logs</code>): also keep the input-event log, CPU and memory samples, and app log lines on the recording&apos;s clock (<code>recording.events.jsonl</code>, <code>.perf.jsonl</code>, <code>.logs.jsonl</code>), so a failure can be lined up with what the app logged.</li>
+        <li><code>--events</code>, <code>--perf</code>, <code>--log &lt;path&gt;</code> (Action inputs <code>events</code>, <code>perf</code>, <code>logs</code>): also keep the input-event log, CPU and memory samples, and app log lines on the recording&apos;s clock (<code>recording.mp4.events.jsonl</code>, <code>.perf.jsonl</code>, <code>.logs.jsonl</code>), so a failure can be lined up with what the app logged.</li>
         <li><code>--bug-report</code> (Action input <code>bug-report</code>): when the command fails, also write a <code>bug_report</code> package to <code>bug-report/</code> in the output folder: a secret-scanned clip and GIF, steps from the event log, OCR&apos;d errors and <code>report.md</code>, linked from <code>evidence.json</code> and the PR comment.</li>
         <li><code>--ocr-errors</code>: on failure, OCR the end of the run and add the error lines it finds (secrets masked) to <code>evidence.json</code>.</li>
         <li><code>--redact-secrets</code> (Action input <code>redact-secrets: true</code>): OCR the recording and blur on-screen API keys, tokens and <code>password:</code> values in the GIF and contact sheet before they are uploaded; <code>--secret-pattern</code> sets your own regex. If the scan fails, those files are skipped rather than uploaded unblurred. Worth turning on for public repos.</li>

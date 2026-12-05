@@ -7,6 +7,13 @@ on:
 
 permissions: {}
 
+# One publish per ref at a time: a dispatch from release.yml and a manual one
+# for the same tag would both pass the "already published" check, and the
+# second npm publish would then fail (#493).
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # Install, build, test, and pack without the OIDC permission, so dependency
   # install scripts and test-time code never hold a token that can publish

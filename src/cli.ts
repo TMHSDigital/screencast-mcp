@@ -60,7 +60,8 @@ export interface RecordOptions {
   secretPattern?: string;
   maxDurationSec?: number;
   /** Keep only a rolling buffer of the last this-many seconds instead of the
-   * whole run, and save it to recording.mp4 when the command ends (#401). */
+   * whole run, and save it to recording.mp4 when the command fails, or always
+   * with --artifacts always (#401). */
   replaySec?: number;
   /** Also record what the machine plays (start_recording audio: system). */
   audio?: boolean;
@@ -142,11 +143,11 @@ record options:
                           else gdigrab)
   --quality <preset>      encoder preset: draft | standard | high (default standard)
   --audio                 also record what the machine plays (needs a loopback device)
-  --elements              name the UI element each click hits in recording.events.jsonl
+  --elements              name the UI element each click hits in recording.mp4.events.jsonl
                           (implies --events)
-  --events                also log clicks, scrolls and typing bursts to recording.events.jsonl
-  --perf                  also sample CPU and memory to recording.perf.jsonl
-  --log <path>            follow an app log into recording.logs.jsonl (repeatable)
+  --events                also log clicks, scrolls and typing bursts to recording.mp4.events.jsonl
+  --perf                  also sample CPU and memory to recording.mp4.perf.jsonl
+  --log <path>            follow an app log into recording.mp4.logs.jsonl (repeatable)
   --bug-report            on failure, write a redacted bug_report package (clip, GIF, steps,
                           errors, report.md) to <out>/bug-report/; its clip is the
                           last <sec> of --last, at most ${MAX_CLIP_SEC}
