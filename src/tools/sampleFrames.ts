@@ -30,6 +30,7 @@ import {
   MAX_INLINE_IMAGES,
 } from "../utils/images.js";
 import { mapPool } from "../utils/pool.js";
+import { SEEK_MIN_STEP_SEC, seekTimes } from "../utils/ocrScan.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the source video file."),
@@ -186,12 +187,27 @@ export function register(server: McpServer): void {
           // so this run neither overwrites nor loses them (#283).
           const before = new Set(readdirSync(dir).filter(isPng));
           const prefix = pickFramePrefix(before, `${stamp()}-${rand()}`);
-          const pattern = sequencePattern(dir, `${prefix}%05d.png`);
-          await runFfmpeg(
-            buildSampleByFpsArgs(args.input, plan.fps, pattern, maxFrames, args.dedupe === true, win ?? undefined),
-            jobTimeoutMs(durationSec),
-            { signal: extra.signal },
-          );
+          const length = win?.duration ?? durationSec;
+          if (!args.dedupe && length !== null && length > 0 && 1 / plan.fps >= SEEK_MIN_STEP_SEC) {
+            // Sparse (#468): one input seek per frame, as the OCR scan does
+            // (#391); the fps filter would decode every frame of the video.
+            // Same names and clock as the filter: frame n at start + (n-1)/fps.
+            const start = win?.start ?? 0;
+            await mapPool(seekTimes(length, 1 / plan.fps, maxFrames), (t, i) =>
+              runFfmpeg(
+                buildSampleAtTimestampArgs(args.input, Math.round((start + t) * 1000) / 1000, join(dir, `${prefix}${String(i + 1).padStart(5, "0")}.png`)),
+                60_000,
+                { signal: extra.signal },
+              ),
+            );
+          } else {
+            const pattern = sequencePattern(dir, `${prefix}%05d.png`);
+            await runFfmpeg(
+              buildSampleByFpsArgs(args.input, plan.fps, pattern, maxFrames, args.dedupe === true, win ?? undefined),
+              jobTimeoutMs(durationSec),
+              { signal: extra.signal },
+            );
+          }
           frames = readdirSync(dir)
             .filter((f) => isPng(f) && f.startsWith(prefix) && !before.has(f))
             .sort()

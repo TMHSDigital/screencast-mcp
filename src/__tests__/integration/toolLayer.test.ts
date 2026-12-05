@@ -15,7 +15,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, isAbsolute, join } from "node:path";
+import { basename, extname, isAbsolute, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks } from "../../utils/ffmpeg.js";
@@ -427,6 +427,26 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect(second.frames.filter((f) => first.frames.includes(f))).toEqual([]);
     // The first run's frames are still there, unchanged.
     first.frames.forEach((f, i) => expect(readFileSync(f).equals(firstBytes[i]!)).toBe(true));
+  });
+
+  it("sample_frames sparse fps mode grabs by seeking, with the fps filter's names and count (#468)", async () => {
+    const long = join(fx.dir, "long20.mp4");
+    ffmpeg(fx.dir, ["-f", "lavfi", "-i", "testsrc2=size=160x120:rate=5:duration=20", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "long20.mp4"]);
+    const call = async (a: Record<string, unknown>) => {
+      const res = await client.callTool({ name: "sample_frames", arguments: { input: long, returnImages: false, ...a } }, undefined, CALL_OPTS);
+      expect(res.isError ?? false).toBe(false);
+      return res.structuredContent as { frameCount: number; frames: string[]; mode: string };
+    };
+    const whole = await call({ fps: 0.2, outputDir: join(home, "sparse-a") });
+    expect(whole.mode).toBe("fps=0.2");
+    expect(whole.frames.map((f) => basename(f))).toEqual(["frame_00001.png", "frame_00002.png", "frame_00003.png", "frame_00004.png"]);
+    // Distinct moments, not one frame repeated.
+    expect(new Set(whole.frames.map((f) => readFileSync(f).toString("base64"))).size).toBe(4);
+    const windowed = await call({ fps: 0.2, start: 5, end: 20, outputDir: join(home, "sparse-b") });
+    expect(windowed.frameCount).toBe(3);
+    // A high rate clamped to maxFrames turns sparse too, and keeps the cap.
+    const capped = await call({ fps: 2, maxFrames: 4, outputDir: join(home, "sparse-c") });
+    expect(capped.frameCount).toBe(4);
   });
 
   it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {

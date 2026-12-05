@@ -11,6 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - The poster frame (`stop_recording { preview: "poster" }`, `contact_sheet { poster: true }`) of a video 2 minutes or longer is picked from keyframes only, instead of decoding every frame. On a 4-minute 1080p30 clip it went from 3.3 s to 0.5 s, and the saving grows with length: an hour-long capture no longer holds up the stop result for a minute or more. Shorter videos are decoded in full as before (#469).
 - The monitor query (run for every `monitor:`, `region:` and `full` target, at most every 5 s) and the DXGI output query (ddagrab) now load their C# helper from the compiled-shim cache instead of compiling it in every PowerShell process, as the window helpers already do. About 150 ms less per query on the test machine (#472).
+- `sample_frames` in fps mode grabs each frame with its own seek when the frames are 4 s or more apart (`fps` 0.25 or lower, or a higher rate clamped by `maxFrames` on a long video), instead of decoding every frame of the video. On a 5-minute 1080p30 clip, `fps: 0.1` went from 4.3 s to 1.8 s, and the saving grows with length. File names and frame count are the same; the frames are now the ones at `start + i / fps`, the first at `start`, where the filter took the last frame before the midpoint of each step. `dedupe: true` keeps the old path (#468).
 
 ### Fixed
 
