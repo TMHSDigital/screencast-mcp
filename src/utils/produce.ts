@@ -94,6 +94,17 @@ export function clipLength(info: { videoDurationSec: number | null; durationSec:
   return info.videoDurationSec ?? info.durationSec;
 }
 
+/** Each clip's length, refusing one that cannot be read, as xfade_transition
+ * does: counted as 0 s, it made a transition fail with a misleading "clip N
+ * (0s) must be longer than the fade" (#489). */
+export function requireClipLengths(infos: ReadonlyArray<{ videoDurationSec: number | null; durationSec: number | null }>, paths: readonly string[]): number[] {
+  return infos.map((info, i) => {
+    const len = clipLength(info);
+    if (len === null) throw new ScreencastError(`Could not read duration of ${paths[i]}.`);
+    return len;
+  });
+}
+
 /** Crossfade two clips: assemble_highlights with one xfade join. durations
  * are the clips' video lengths; a clip without audio gets matching silence,
  * so one silent clip no longer drops the other's audio (#188). */

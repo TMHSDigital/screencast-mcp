@@ -26,7 +26,7 @@ import { type ClickPoint, readClicks } from "./zoom.js";
 import { DEFAULT_MIN_IDLE_SEC, mergeIntervals } from "./idle.js";
 import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor, SilentAudioError } from "./audio.js";
-import { buildTranscribeArgs, formatSrt, mergePunctuation, normalizeCues, parseSrt, resolveWhisperModel, type Cue } from "./captions.js";
+import { buildTranscribeArgs, formatSrt, normalizeCues, parseSrt, resolveWhisperModel, wordCues, type Cue } from "./captions.js";
 import { eventPaths } from "./events.js";
 import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
 import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
@@ -647,8 +647,8 @@ export async function resolvePending(
       const raw = join(work, `s${p.step}_raw.srt`);
       const wordStyle = isWordStyle(s.style) ? s.style : null;
       await runFfmpeg(probeArgs(buildTranscribeArgs(req.input, resolveWhisperModel(undefined), raw, "auto", !!wordStyle), p), req.timeoutMs, { signal });
-      const parsed = existsSync(raw) ? normalizeCues(parseSrt(readFileSync(raw, "utf8"))) : [];
-      const cues = wordStyle ? mergePunctuation(parsed) : parsed;
+      const parsed = existsSync(raw) ? parseSrt(readFileSync(raw, "utf8")) : [];
+      const cues = wordStyle ? wordCues(parsed) : normalizeCues(parsed);
       const file = join(work, `s${p.step}.srt`);
       out.subtitles[p.step] = cues.length > 0 ? file : "";
       if (cues.length > 0) {

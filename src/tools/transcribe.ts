@@ -10,8 +10,7 @@ import {
   resolveWhisperModel,
   buildTranscribeArgs,
   parseSrt,
-  normalizeCues,
-  mergePunctuation,
+  wordCues,
   formatSrt,
   WHISPER_MODEL_ENV,
 } from "../utils/captions.js";
@@ -65,10 +64,12 @@ export function register(server: McpServer): void {
           await runFfmpeg(buildTranscribeArgs(args.input, model, raw, args.language ?? "auto", args.words), jobTimeoutMs(info.durationSec), {
             signal: extra.signal,
           });
-          const cues = existsSync(raw) ? normalizeCues(mergePunctuation(parseSrt(readFileSync(raw, "utf8")))) : [];
+          const cues = existsSync(raw) ? wordCues(parseSrt(readFileSync(raw, "utf8"))) : [];
           writeFileSync(output, formatSrt(cues));
           const text = cues.map((c) => c.text.replace(/\n/g, " ")).join(" ");
           return okResponse({
+            // outputPath as every other tool names its file (#489); srtPath kept.
+            outputPath: output,
             srtPath: output,
             cues: cues.length,
             text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text,

@@ -116,6 +116,14 @@ export function normalizeCues(cues: Cue[]): Cue[] {
     .filter((c) => c.end > c.start);
 }
 
+/** Word-level cues ready to show: punctuation folded into its word first,
+ * then normalized, which would otherwise drop the zero-length punctuation
+ * cues before they could be merged. burn_subtitles, transcribe and the
+ * pipeline all clean words this way (#489). Pure. */
+export function wordCues(cues: Cue[]): Cue[] {
+  return normalizeCues(mergePunctuation(cues));
+}
+
 export function formatSrt(cues: Cue[]): string {
   return cues.map((c, i) => `${i + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${c.text}\n`).join("\n");
 }

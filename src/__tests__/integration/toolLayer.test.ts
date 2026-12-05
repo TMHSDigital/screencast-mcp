@@ -457,6 +457,22 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     }
   });
 
+  it("clip checks segments against the length, and extract_audio needs audio for every format (#489)", async () => {
+    const text = (r: Record<string, unknown>) => (r.content as Array<{ text?: string }>).map((c) => c.text).join("\n");
+    const edits = () => (existsSync(join(home, "edits")) ? readdirSync(join(home, "edits")).length : 0);
+    const before = edits();
+    const past = await client.callTool({ name: "clip", arguments: { input: fx.av, segments: [{ start: 0, end: 1 }, { start: 60, end: 61 }] } }, undefined, CALL_OPTS);
+    expect(past.isError).toBe(true);
+    expect(text(past)).toMatch(/segment 2: starts at 60s, but the video is 3s long/);
+    // Refused before the first clip was written.
+    expect(edits()).toBe(before);
+    const clamped = await client.callTool({ name: "clip", arguments: { input: fx.av, segments: [{ start: 2, end: 9 }] } }, undefined, CALL_OPTS);
+    expect(clamped.isError ?? false, text(clamped)).toBe(false);
+    const silent = await client.callTool({ name: "extract_audio", arguments: { input: fx.v, format: "mp3" } }, undefined, CALL_OPTS);
+    expect(silent.isError).toBe(true);
+    expect(text(silent)).toMatch(/no audio stream to extract/);
+  });
+
   it("compose alignMarker reads chapters too and ignores case and outer spaces (#487)", async () => {
     const a = join(fx.dir, "align-a.mp4");
     copyFileSync(fx.av, a);

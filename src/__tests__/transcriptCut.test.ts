@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTranscribeArgs, mergePunctuation, parseSrt, normalizeCues } from "../utils/captions.js";
+import { buildTranscribeArgs, mergePunctuation, parseSrt, normalizeCues, wordCues } from "../utils/captions.js";
 import { cueByNumber, cueWords, findQuote, mapTime, mergeCuts, planTranscriptCuts, retimeCues } from "../utils/transcriptCut.js";
 
 // Word-level whisper output, as ffmpeg 8.1's whisper filter wrote it with
@@ -49,6 +49,19 @@ const SENTENCES = [
   { start: 6, end: 7, text: "Uh." },
   { start: 7, end: 10, text: "Then we click save." },
 ];
+
+describe("wordCues (#489)", () => {
+  it("folds zero-length punctuation into its word before dropping empty cues", () => {
+    const raw = [
+      { start: 0, end: 0.5, text: "demo" },
+      { start: 0.5, end: 0.5, text: "." },
+      { start: 0.6, end: 1, text: "next" },
+    ];
+    expect(wordCues(raw).map((c) => c.text)).toEqual(["demo.", "next"]);
+    // The other order loses the full stop: burn_subtitles' old way.
+    expect(mergePunctuation(normalizeCues(raw)).map((c) => c.text)).toEqual(["demo", "next"]);
+  });
+});
 
 describe("transcribe words (#173)", () => {
   it("asks whisper for one word per cue", () => {

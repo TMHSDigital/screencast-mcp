@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -52,7 +52,10 @@ export function register(server: McpServer): void {
         // Tracked regions follow their content (#427); a still has nothing to follow.
         let regions: RedactRegion[] = args.regions;
         let tracked = 0;
-        if (!still && width && height && args.regions.some((r) => r.track)) {
+        if (!still && args.regions.some((r) => r.track)) {
+          // A region asked to follow its content is not left in place
+          // silently: without the frame size it cannot be tracked (#489).
+          if (!width || !height) throw new ScreencastError(`Could not read the frame size of ${args.input} to track the regions. Leave track off, or check the file.`);
           const paths = await trackRegions(args.input, args.regions, { width, height, durationSec }, extra.signal);
           regions = args.regions.map((r, i) => (paths[i] ? { ...r, path: paths[i]! } : r));
           tracked = paths.filter(Boolean).length;

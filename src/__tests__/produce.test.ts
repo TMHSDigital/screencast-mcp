@@ -12,6 +12,7 @@ import {
   buildExportPresetArgs,
   PLATFORM_PRESETS,
   ASPECT_DIMS,
+  requireClipLengths,
 } from "../utils/produce.js";
 
 describe("xfadeOffsets", () => {
@@ -245,5 +246,12 @@ describe("odd output dimensions are rejected (yuv420p needs even)", () => {
   });
   it("defaults remain accepted", () => {
     expect(buildTitleCardArgs("t.txt", "f.ttf", "o.mp4").join(" ")).toContain("1920x1080");
+  });
+});
+
+describe("requireClipLengths (#489)", () => {
+  it("gives each clip's video length and refuses an unreadable one", () => {
+    expect(requireClipLengths([{ videoDurationSec: 2, durationSec: 3 }, { videoDurationSec: null, durationSec: 4 }], ["a.mp4", "b.mp4"])).toEqual([2, 4]);
+    expect(() => requireClipLengths([{ videoDurationSec: 2, durationSec: 2 }, { videoDurationSec: null, durationSec: null }], ["a.mp4", "b.mp4"])).toThrow(/Could not read duration of b\.mp4/);
   });
 });

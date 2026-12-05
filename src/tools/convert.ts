@@ -41,7 +41,8 @@ export function register(server: McpServer): void {
       try {
         requireFfmpeg();
         requireInput(args.input);
-        if (!args.format === !args.encode) throw new ScreencastError("Give format or encode.");
+        // Say which mistake it is: neither given, or both (#489).
+        if (!args.format === !args.encode) throw new ScreencastError(args.format ? "Give format or encode, not both." : "Give format or encode.");
         if (args.encode) {
           // Codec, rate control and container (#428).
           const spec = args.encode;

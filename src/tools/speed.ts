@@ -38,7 +38,12 @@ export function register(server: McpServer): void {
         requireFfmpeg();
         requireInput(args.input);
         if ((args.factor === undefined) === (args.segments === undefined)) {
-          throw new ScreencastError("Pass factor (the whole clip) or segments (ranges), not both.");
+          // Say which mistake it is: both given, or neither (#489).
+          throw new ScreencastError(
+            args.factor === undefined
+              ? "Pass factor (the whole clip) or segments (ranges)."
+              : "Pass factor (the whole clip) or segments (ranges), not both.",
+          );
         }
         const { audioCodec, durationSec, fps } = await probeMedia(args.input);
         const ext = editOutputExt(args.input);

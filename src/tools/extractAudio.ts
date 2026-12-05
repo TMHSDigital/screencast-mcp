@@ -3,12 +3,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg, runCapture } from "../utils/ffmpeg.js";
-import { runEditJob, probeDuration } from "../utils/jobs.js";
+import { probeMedia, requireFfmpeg } from "../utils/ffmpeg.js";
+import { runEditJob } from "../utils/jobs.js";
 import {
   buildExtractAudioArgs,
-  buildProbeArgs,
-  parseMediaInfo,
   copyAudioExtension,
   type AudioFormat,
 } from "../utils/media.js";
@@ -45,35 +43,20 @@ export function register(server: McpServer): void {
     },
     async (args, extra) => {
       try {
-        const { ffprobe } = requireFfmpeg();
+        requireFfmpeg();
         requireInput(args.input);
         const format = args.format as AudioFormat;
-        let audioCodec: string | null = null;
-        let ext: string;
-        if (format === "copy") {
-          // The copied codec dictates the container; probe it first.
-          const res = await runCapture(ffprobe, buildProbeArgs(args.input), 30_000, { signal: extra.signal });
-          if (res.code !== 0) {
-            throw new ScreencastError(
-              `ffprobe failed (exit ${res.code}): ${res.stderr.trim().slice(-400)}`,
-            );
-          }
-          audioCodec = parseMediaInfo(JSON.parse(res.stdout)).audioCodec;
-          if (!audioCodec) {
-            throw new ScreencastError(
-              `Input has no audio stream to extract: ${args.input}`,
-            );
-          }
-          ext = copyAudioExtension(audioCodec);
-        } else {
-          ext = EXTENSION[format];
-        }
+        // One probe (#489): every format needs an audio stream, and copy's
+        // codec picks the container.
+        const info = await probeMedia(args.input);
+        if (!info.audioCodec) throw new ScreencastError(`Input has no audio stream to extract: ${args.input}`);
+        const ext = format === "copy" ? copyAudioExtension(info.audioCodec) : EXTENSION[format];
         const output = editOutput(args.output, "audio", `.${ext}`, { overwrite: args.overwrite, anyContainer: true });
-        await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: await probeDuration(args.input), extra });
+        await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: info.durationSec, extra });
         return okResponse({
           outputPath: output,
           format,
-          ...(audioCodec ? { sourceAudioCodec: audioCodec } : {}),
+          ...(format === "copy" ? { sourceAudioCodec: info.audioCodec } : {}),
         });
       } catch (error) {
         return errorResponse(error);

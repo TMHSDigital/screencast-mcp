@@ -9,12 +9,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `transcribe` and `clip` also return `outputPath`, as the other tools name their file: the SRT for `transcribe` (beside `srtPath`), the first clip for `clip` (beside `outputs`) (#489).
 - The poster frame (`stop_recording { preview: "poster" }`, `contact_sheet { poster: true }`) of a video 2 minutes or longer is picked from keyframes only, instead of decoding every frame. On a 4-minute 1080p30 clip it went from 3.3 s to 0.5 s, and the saving grows with length: an hour-long capture no longer holds up the stop result for a minute or more. Shorter videos are decoded in full as before (#469).
 - The monitor query (run for every `monitor:`, `region:` and `full` target, at most every 5 s) and the DXGI output query (ddagrab) now load their C# helper from the compiled-shim cache instead of compiling it in every PowerShell process, as the window helpers already do. About 150 ms less per query on the test machine (#472).
 - `sample_frames` in fps mode grabs each frame with its own seek when the frames are 4 s or more apart (`fps` 0.25 or lower, or a higher rate clamped by `maxFrames` on a long video), instead of decoding every frame of the video. On a 5-minute 1080p30 clip, `fps: 0.1` went from 4.3 s to 1.8 s, and the saving grows with length. File names and frame count are the same; the frames are now the ones at `start + i / fps`, the first at `start`, where the filter took the last frame before the midpoint of each step. `dedupe: true` keeps the old path (#468).
 
 ### Fixed
 
+- `clip` checks every segment against the video's length before writing any, like `trim`. A segment starting past the end is refused by number, and an end past it is clamped. If a later segment fails, the error names the clips already written (#489).
+- `extract_audio` refuses a video with no audio for every format, not only `copy`; mp3, aac and wav ended in an ffmpeg error. It also probes the input once (#489).
+- `burn_subtitles` keeps the punctuation of a word-level SRT ("demo" then "."), as `transcribe` does. It dropped zero-length punctuation cues before folding them into their word (#489).
+- `assemble_highlights` and a re-encoding `concat` refuse a clip whose length cannot be read, as `xfade_transition` does. Counted as 0 s, it gave a misleading "must be longer than the transition" error (#489).
+- `denoise` fails when its noise-floor scan fails, instead of falling back to the default setting. `redact_region` refuses `track` when it cannot read the frame size, instead of leaving the region in place silently (#489).
+- `speed` and `convert` say which mistake was made when given both or neither of their two options (#489).
 - `sample_frames` is no longer annotated read-only. It writes into the caller's `outputDir` and replaces a frame file already there, so clients now treat it like `contact_sheet` (#489).
 - `screencast-mcp record --last` above 600 with `--bug-report` no longer loses the package: the bug report's clip is capped at its 600 s limit instead of failing its schema (#489).
 - `get_session` and `list_sessions` agree on `alive` for a paused session: whether the server holding it is running (#489).

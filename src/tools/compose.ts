@@ -48,6 +48,8 @@ export function register(server: McpServer): void {
       try {
         requireFfmpeg();
         const sources: ComposeSource[] = [];
+        // The first input's frame rate sets the result's; read from its one probe (#489).
+        let firstFps: number | null = null;
         const warnings: string[] = [];
         for (const [i, inp] of args.inputs.entries()) {
           requireInput(inp.path, `Input ${i}`);
@@ -72,6 +74,7 @@ export function register(server: McpServer): void {
             writeFileSync(textFile, inp.label);
             label = { textFile, fontFile: font.fontFile };
           }
+          if (i === 0) firstFps = info.fps;
           sources.push({ path: inp.path, width: info.width, height: info.height, durationSec: info.durationSec, hasAudio: info.audioCodec !== null, skipSec, label });
         }
         // Lined up on the marker: each input starts that far before it.
@@ -81,7 +84,7 @@ export function register(server: McpServer): void {
         }
         const endWith = args.endWith ?? "longest";
         const audio = args.audio ?? (sources[0]!.hasAudio ? 0 : "none");
-        const fps = (await probeMedia(sources[0]!.path)).fps ?? 30;
+        const fps = firstFps ?? 30;
         const output = editOutput(args.output, "compose", ".mp4", { overwrite: args.overwrite });
         const ffArgs = buildComposeArgs(sources, output, { layout: args.layout ?? "side_by_side", endWith, audio, fps: Math.min(60, Math.round(fps)) });
         const durationSec = composeDuration(sources, endWith);

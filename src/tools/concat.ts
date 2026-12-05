@@ -8,7 +8,7 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildConcatArgs, buildConcatListContent, concatCopyBlocker, editOutputExt } from "../utils/media.js";
-import { buildAssembleArgs, clipLength } from "../utils/produce.js";
+import { buildAssembleArgs, clipLength, requireClipLengths } from "../utils/produce.js";
 import { tempPath } from "../utils/paths.js";
 
 const inputSchema = {
@@ -55,9 +55,10 @@ export function register(server: McpServer): void {
         if (reason !== null) {
           const output = editOutput(args.output, "concat", editOutputExt(firstInput), { overwrite: args.overwrite });
           const even = (n: number | null) => (n !== null && n >= 2 ? n - (n % 2) : undefined);
+          // Re-encoding cuts on each clip's length, so it must be known (#489).
           const ffArgs = buildAssembleArgs(
             inputs,
-            durations.map((d) => d ?? 0),
+            requireClipLengths(infos, inputs),
             output,
             { transition: "cut", width: even(first.width), height: even(first.height), fps: first.fps ?? undefined },
             infos.map((i) => i.audioCodec !== null),

@@ -44,6 +44,9 @@ export function register(server: McpServer): void {
         const scan = await runCapture(requireFfmpeg().ffmpeg, buildNoiseFloorArgs(args.input), jobTimeoutMs(info.durationSec), {
           signal: extra.signal,
         });
+        // A failed scan is an error, as chapters' and contact_sheet's are,
+        // not a silent fall back to the default setting (#489).
+        if (scan.code !== 0) throw new ScreencastError(`Noise-floor scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
         const floor = parseNoiseFloor(scan.stdout);
         await runEditJob(buildDenoiseArgs(args.input, output, strength, floor), {
           output,

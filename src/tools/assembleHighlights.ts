@@ -5,7 +5,7 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildAssembleArgs, clipLength, DEFAULT_TRANSITION_DUR } from "../utils/produce.js";
+import { buildAssembleArgs, DEFAULT_TRANSITION_DUR, requireClipLengths } from "../utils/produce.js";
 
 const inputSchema = {
   clips: z
@@ -47,7 +47,7 @@ export function register(server: McpServer): void {
           requireInput(f);
         }
         const infos = await Promise.all(args.clips.map((c) => probeMedia(c)));
-        const durations = infos.map((i) => clipLength(i) ?? 0);
+        const durations = requireClipLengths(infos, args.clips);
         const clipHasAudio = infos.map((i) => i.audioCodec !== null);
         const output = editOutput(args.output, "highlights", ".mp4", { overwrite: args.overwrite });
         const ffArgs = buildAssembleArgs(

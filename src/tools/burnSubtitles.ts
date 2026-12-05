@@ -8,7 +8,7 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildBurnSubtitlesArgs, BURN_STYLE_NAMES, mergePunctuation, normalizeCues, parseSrt } from "../utils/captions.js";
+import { buildBurnSubtitlesArgs, BURN_STYLE_NAMES, parseSrt, wordCues } from "../utils/captions.js";
 import { buildWordAss, isWordStyle, wordCaptionFields } from "../utils/wordCaptions.js";
 import { bundledFontPath } from "../utils/fonts.js";
 import { editOutputExt } from "../utils/media.js";
@@ -60,7 +60,7 @@ export function register(server: McpServer): void {
           // Word styles are drawn from an .ass written for this video's size (#424).
           if (isAss) throw new ScreencastError("Word-by-word styles need an .srt (word timing), not an .ass file.");
           if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-          const cues = mergePunctuation(normalizeCues(parseSrt(readFileSync(args.subtitles, "utf8"))));
+          const cues = wordCues(parseSrt(readFileSync(args.subtitles, "utf8")));
           if (cues.length === 0) throw new ScreencastError(`No cues in ${args.subtitles}.`);
           work = mkdtempSync(join(tmpdir(), "screencast-words-"));
           file = join(work, "words.ass");
