@@ -480,7 +480,7 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
       expect(res.isError ?? false, JSON.stringify(res.content)).toBe(false);
       return (sc?.warnings ?? []).join("\n");
     };
-    expect(await warn("convert", { input: fx.v, format: "webm", fps: 5 })).toMatch(/fps and width apply to format gif only/);
+    expect(await warn("convert", { input: fx.v, format: "mp4", fps: 5 })).toMatch(/fps and width apply to format gif only/);
     expect(await warn("cut_idle", { input: fx.av, factor: 4, dryRun: true })).toMatch(/factor applies to action speed/);
     expect(await warn("contact_sheet", { input: fx.av, poster: true, count: 4, returnImage: false })).toMatch(/poster picks from the whole video; count ignored/);
     expect(await warn("clip", { input: fx.av, output: join(home, "one.mp4"), segments: [{ start: 0, end: 1 }, { start: 1, end: 2 }] })).toMatch(/output names a single clip/);
