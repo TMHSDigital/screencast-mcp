@@ -26,7 +26,9 @@ const real = cp.spawn;
 cp.spawn = (cmd, args = [], opts = {}) => {
   const role = cmd === "powershell" ? "nudge" : args.includes("pipe:0") ? "encoder" : "grab";
   const extra = role === "encoder" ? [args[args.length - 1], args[args.indexOf("-s") + 1]] : [];
-  const child = real(process.execPath, [process.env.WGC_FAKE_SCRIPT, role, ...extra], opts);
+  // "<role>Missing": that child's binary does not exist, so spawn emits "error".
+  const missing = process.env.WGC_FAKE_SCENARIO === role + "Missing";
+  const child = real(missing ? "C:/no/such/dir/ffmpeg.exe" : process.execPath, [process.env.WGC_FAKE_SCRIPT, role, ...extra], opts);
   appendFileSync(process.env.WGC_FAKE_PIDS, role + " " + child.pid + "\\n");
   return child;
 };
@@ -53,6 +55,7 @@ if (role === "grab") {
     const stream = () => {
       const t = setInterval(() => {
         if (sc === "closeAfterFrames" && n > 3) { clearInterval(t); process.exit(0); }
+        if (sc === "crashAfterFrames" && n > 3) { clearInterval(t); process.stderr.write("[gfxcapture @ 0] Error: device removed\\n"); process.exit(3); }
         process.stdout.write(frame());
       }, 40);
     };
@@ -182,6 +185,24 @@ describe.skipIf(!existsSync(RECORDER))("wgc recorder process (#296)", { timeout:
     expect(res.stderr).toContain("the window closed");
     expect(res.enc!.frames).toBeGreaterThan(0);
     expect(res.leftChildren).toEqual([]);
+  });
+
+  it("a capture that ends with an error says how it ended, not that the window closed (#489)", async () => {
+    const res = await run("crashAfterFrames").result();
+    expect(res.stderr).toMatch(/the capture ended \(exit code 3: .*device removed\)/);
+    expect(res.stderr).not.toContain("the window closed");
+    expect(res.enc!.frames).toBeGreaterThan(0);
+    expect(res.leftChildren).toEqual([]);
+  });
+
+  it("a capture or encoder that cannot start exits 1 with a message, not a crash (#489)", async () => {
+    for (const [sc, what] of [["grabMissing", "capture"], ["encoderMissing", "encoder"]] as const) {
+      const res = await run(sc).result();
+      expect(res.code, res.stderr).toBe(1);
+      expect(res.stderr).toContain(`wgc: could not start the ${what}:`);
+      expect(res.stderr).not.toMatch(/Unhandled 'error' event/);
+      expect(res.leftChildren).toEqual([]);
+    }
   });
 
   it("a grab that fails before any frame exits 1 with the capture error", async () => {

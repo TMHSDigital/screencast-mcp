@@ -48,8 +48,18 @@ const nudge = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", 
 nudge.stdout?.on("data", (d: Buffer) => {
   if (/restored/.test(d.toString())) log(WGC_RESTORED_LINE);
 });
+// A child that cannot start emits "error"; with no listener that crashed the
+// recorder with a stack trace (#489). The repaint loop is only a help.
+grab.on("error", (err) => {
+  log(`wgc: could not start the capture: ${err.message}`);
+  exitWith(1);
+});
+nudge.on("error", (err) => log(`wgc: could not start the repaint helper (an idle window may not repaint): ${err.message}`));
 
 let grabErr = "";
+/** The grab's latest stderr, kept after the size line too, to say why it ended. */
+let grabTail = "";
+const errorLines = (s: string) => s.split("\n").filter((l) => /error|fail|invalid/i.test(l)).slice(-3).join(" ");
 let size: { width: number; height: number } | null = null;
 let frameBytes = 0;
 const frames = new FrameAssembler();
@@ -93,6 +103,7 @@ function drain(): void {
 }
 
 grab.stderr.on("data", (d: Buffer) => {
+  grabTail = (grabTail + d.toString()).slice(-4000);
   if (size) return;
   grabErr = (grabErr + d.toString()).slice(-8000);
   size = parseRawSize(grabErr);
@@ -114,6 +125,10 @@ function begin(): void {
     windowsHide: true,
   });
   encoder.stderr?.on("data", (d: Buffer) => log(d.toString()));
+  encoder.on("error", (err) => {
+    log(`wgc: could not start the encoder: ${err.message}`);
+    exitWith(1);
+  });
   encoder.on("exit", (code) => exitWith(code === 0 && windowClosed ? WGC_WINDOW_CLOSED_EXIT : (code ?? 1)));
   encoder.stdin?.on("error", () => {
     // The encoder went away; its exit handler reports it.
@@ -158,13 +173,16 @@ function finish(): void {
   // encoder's exit handler ends this process with its exit code.
 }
 
-grab.on("exit", () => {
+grab.on("exit", (code, signal) => {
   if (finishing) return;
   if (!encoder) {
-    log(`wgc: capture failed: ${grabErr.split("\n").filter((l) => /error|fail|invalid/i.test(l)).slice(-3).join(" ") || "gfxcapture exited"}`);
+    log(`wgc: capture failed: ${errorLines(grabErr) || "gfxcapture exited"}`);
     exitWith(1);
   }
-  log("wgc: the window closed; recording ended");
+  // A clean exit is the window closing. Any other end is finalized the same
+  // way, but the log says how it ended and why (#489).
+  if (code === 0 && !signal) log("wgc: the window closed; recording ended");
+  else log(`wgc: the capture ended (${signal ?? `exit code ${code}`}${errorLines(grabTail) ? `: ${errorLines(grabTail)}` : ""}); recording ended`);
   windowClosed = true;
   finish();
 });

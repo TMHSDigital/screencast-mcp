@@ -9,8 +9,10 @@ import { z } from "zod";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
 /** Reads files, the screen, or the session registry; changes nothing the
- * caller owns. Scratch output (sampled frames, a kept OCR capture) goes to a
- * fresh path under SCREENCAST_HOME. */
+ * caller owns. A look at a window may pin it on top or restore it while it
+ * looks (put back after), and a kept capture (find_text/wait_for_change
+ * `keep`) goes to a fresh path under SCREENCAST_HOME. A tool that writes
+ * where the caller says is not read-only (sample_frames' outputDir, #489). */
 export const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,

@@ -20,7 +20,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "./server.js";
 import { MAX_RECORDING_CAP_SEC } from "./utils/targets.js";
 import { MAX_REPLAY_SEC, MIN_REPLAY_SEC } from "./utils/replay.js";
-import { MAX_ERROR_LINES } from "./utils/bugReport.js";
+import { MAX_CLIP_SEC, MAX_ERROR_LINES } from "./utils/bugReport.js";
 import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "./utils/secrets.js";
 import { defaultSetupDeps, parseSetupArgs, runSetup, SETUP_USAGE, type SetupOptions } from "./setup.js";
 import { errorMessage } from "./utils/errors.js";
@@ -142,7 +142,8 @@ record options:
   --perf                  also sample CPU and memory to recording.perf.jsonl
   --log <path>            follow an app log into recording.logs.jsonl (repeatable)
   --bug-report            on failure, write a redacted bug_report package (clip, GIF, steps,
-                          errors, report.md) to <out>/bug-report/
+                          errors, report.md) to <out>/bug-report/; its clip is the
+                          last <sec> of --last, at most ${MAX_CLIP_SEC}
   --command-env <NAME>    run the command line in environment variable NAME instead of
                           the arguments after --, so quotes and & survive any shell
 
@@ -731,7 +732,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           input: evidence.recording,
           title: `${evidence.command} failed`,
           actual: `Exited with code ${evidence.exitCode}.`,
-          clipSec: opts.lastSec > 0 ? opts.lastSec : undefined,
+          // bug_report's clip is at most MAX_CLIP_SEC; a longer --last would
+          // fail its schema and lose the package (#489).
+          clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined,
           outputDir: join(outDir, "bug-report"),
           overwrite: true,
         });

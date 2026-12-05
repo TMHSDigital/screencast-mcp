@@ -494,12 +494,24 @@ interface ToolCaller {
   close(): Promise<void>;
 }
 
+/** One shell line from fixed words, for a .cmd shim on Windows. Node 24
+ * deprecates an args array with shell: true (DEP0190, #489), and joins it
+ * unquoted anyway; a word that would need quoting is refused. Pure. */
+export function shellLine(cmd: string, args: readonly string[]): string {
+  const words = [cmd, ...args];
+  const bad = words.find((w) => w === "" || /[\s"&|<>^%()!]/.test(w));
+  if (bad !== undefined) throw new Error(`Not a plain word for the shell: ${JSON.stringify(bad)}`);
+  return words.join(" ");
+}
+
 function execReal(platform: NodeJS.Platform) {
   return (cmd: string, args: readonly string[]): Promise<ExecResult> =>
     new Promise((resolveExec) => {
-      // .cmd shims (claude, winget aliases) need a shell on Windows; the
-      // arguments here are fixed words, so no quoting is involved.
-      const child = spawn(cmd, args as string[], { shell: platform === "win32", windowsHide: true });
+      // .cmd shims (claude, winget aliases) need a shell on Windows.
+      const child =
+        platform === "win32"
+          ? spawn(shellLine(cmd, args), { shell: true, windowsHide: true })
+          : spawn(cmd, args as string[], { windowsHide: true });
       let stdout = "";
       let stderr = "";
       child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()));

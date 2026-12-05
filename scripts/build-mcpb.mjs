@@ -12,7 +12,7 @@
  * unversioned screencast-mcp.mcpb copy, which the release attaches so
  * releases/latest/download/screencast-mcp.mcpb is a stable link.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,16 @@ const outDir = resolve(process.argv[2] ?? join(root, "mcpb-out"));
 const stage = join(outDir, "stage");
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+
+/** Run npm/npx. On Windows the .cmd shims need a shell, and Node 24
+ * deprecates an args array with shell: true (DEP0190, #489), which also
+ * leaves a path with a space unquoted: build one quoted line instead. */
+function run(cmd, args, opts) {
+  if (process.platform !== "win32") return execFileSync(cmd, args, opts);
+  const quote = (a) => (/[\s&|<>^()]/.test(a) ? `"${a}"` : a);
+  if (args.some((a) => a.includes('"'))) throw new Error(`An argument has a double quote: ${args.join(" ")}`);
+  return execSync([cmd, ...args].map(quote).join(" "), opts);
+}
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const tools = JSON.parse(readFileSync(join(root, "mcp-tools.json"), "utf8"));
@@ -38,12 +48,12 @@ for (const entry of ["package.json", "package-lock.json", "dist", "assets", "REA
 }
 writeFileSync(join(stage, "manifest.json"), JSON.stringify(buildManifest(pkg, tools), null, 2));
 // Production dependencies only; no install scripts run.
-execFileSync(npm, ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: "inherit", shell: process.platform === "win32" });
+run(npm, ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: "inherit" });
 rmSync(join(stage, "package-lock.json"));
 
 const bundle = join(outDir, `screencast-mcp-${pkg.version}.mcpb`);
-execFileSync(npx, ["--yes", MCPB_CLI, "validate", join(stage, "manifest.json")], { stdio: "inherit", shell: process.platform === "win32" });
-execFileSync(npx, ["--yes", MCPB_CLI, "pack", stage, bundle], { stdio: "inherit", shell: process.platform === "win32" });
+run(npx, ["--yes", MCPB_CLI, "validate", join(stage, "manifest.json")], { stdio: "inherit" });
+run(npx, ["--yes", MCPB_CLI, "pack", stage, bundle], { stdio: "inherit" });
 // An unversioned copy gives a stable link (#216):
 // https://github.com/TMHSDigital/screencast-mcp/releases/latest/download/screencast-mcp.mcpb
 const stable = join(outDir, "screencast-mcp.mcpb");

@@ -13,6 +13,7 @@ import {
   mergeServerConfig,
   parseSetupArgs,
   runSetup,
+  shellLine,
   WINGET_FFMPEG,
   type DoctorReport,
   type ExecResult,
@@ -86,6 +87,14 @@ function fakeDeps(opts: {
 }
 
 const opts = (argv: string[] = []): SetupOptions => parseSetupArgs(argv);
+
+describe("shellLine (#489)", () => {
+  it("joins the fixed words setup runs, and refuses one that would need quoting", () => {
+    expect(shellLine("claude", claudeCodeArgs("win32"))).toBe("claude mcp add --scope user screencast -- cmd /c npx -y @tmhs/screencast-mcp");
+    expect(shellLine("winget", WINGET_FFMPEG)).toBe(`winget ${WINGET_FFMPEG.join(" ")}`);
+    for (const bad of ["C:\\a b", "x&y", 'q"', ""]) expect(() => shellLine("claude", [bad])).toThrow(/Not a plain word/);
+  });
+});
 
 describe("parseSetupArgs", () => {
   it("applies the defaults and reads every flag", () => {

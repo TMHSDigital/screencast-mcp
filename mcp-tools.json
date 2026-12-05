@@ -735,9 +735,9 @@
     "toolset": "watch",
     "title": "Sample Frames",
     "annotations": {
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
       "openWorldHint": false
     },
     "description": "Sample PNG frames from a video (by fps, timestamps, or scene changes) and return the first few inline so the model can see what happened.",

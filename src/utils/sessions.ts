@@ -140,6 +140,15 @@ export function classifyUnrequestedExit(opts: {
   return { status: "stopped", endReason: capReached ? "max_duration" : "stopped" };
 }
 
+/** Whether a session is live: a recording's capture process, or for a
+ * paused one (no capture process) the server that holds it. get_session and
+ * list_sessions both answer with this (#489). */
+export function sessionAlive(record: Pick<SessionRecord, "status" | "pid" | "serverPid">): boolean {
+  if (record.status === "recording") return isAlive(record.pid);
+  if (record.status === "paused") return isAlive(record.serverPid ?? null);
+  return false;
+}
+
 /** Keep every active recording plus the most recent MAX_FINISHED_RECORDS
  * finished records (newest first), so the registry stays bounded. Pure. */
 export function pruneRecords(records: SessionRecord[]): SessionRecord[] {

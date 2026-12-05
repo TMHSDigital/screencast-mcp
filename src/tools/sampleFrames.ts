@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, existsSync, rmSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
-import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
+import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
 import {
@@ -115,7 +115,9 @@ export function register(server: McpServer): void {
         frames: z.array(z.string()),
         mode: z.string(),
       }),
-      annotations: READ_ONLY,
+      // outputDir is the caller's folder, and a frame path already there is
+      // replaced (#489).
+      annotations: WRITES_FILE,
     },
     async (args, extra) => {
       try {

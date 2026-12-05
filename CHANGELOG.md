@@ -15,6 +15,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `sample_frames` is no longer annotated read-only. It writes into the caller's `outputDir` and replaces a frame file already there, so clients now treat it like `contact_sheet` (#489).
+- `screencast-mcp record --last` above 600 with `--bug-report` no longer loses the package: the bug report's clip is capped at its 600 s limit instead of failing its schema (#489).
+- `get_session` and `list_sessions` agree on `alive` for a paused session: whether the server holding it is running (#489).
+- `screencast-mcp setup` on Windows no longer prints Node 24's DEP0190 deprecation warning. The Claude Desktop bundle script quotes its paths, so it also builds from a folder with a space in its name (#489).
+- The WGC window recorder exits with a message when it cannot start ffmpeg, instead of crashing with an unhandled error. When the capture ends with an error, its log gives the exit code and error lines instead of saying the window closed (#489).
 - `pause_recording` no longer marks a session paused while its recorder is still running. Like `stop_recording`, it now says the process is still running and leaves the session recording (#488).
 - Stopping or pausing a recorder that exited a moment earlier no longer shuts the server down. The failed "q" write was an uncaught pipe error (#488).
 - A relative or space-padded `SCREENCAST_HOME` is trimmed and made absolute, so default outputs, the session registry and stored paths no longer depend on the folder the server was started from (#488).

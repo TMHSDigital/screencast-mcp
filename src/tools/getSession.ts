@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
-import { isAlive } from "../utils/sessions.js";
+import { sessionAlive } from "../utils/sessions.js";
 import { getArm, isArmId } from "../utils/triggers.js";
 import { getStore } from "../context.js";
 
@@ -43,7 +43,7 @@ export function register(server: McpServer): void {
         }
         return okResponse({
           ...record,
-          alive: record.status === "recording" && isAlive(record.pid),
+          alive: sessionAlive(record),
           fileExists: existsSync(record.outputPath),
         });
       } catch (error) {

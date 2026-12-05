@@ -27,6 +27,7 @@ import {
   breakStaleLock,
   withRegistryLock,
   type SessionRecord,
+  sessionAlive,
 } from "../utils/sessions.js";
 import { ScreencastError } from "../utils/errors.js";
 import { WGC_WINDOW_CLOSED_EXIT } from "../utils/wgc.js";
@@ -389,6 +390,17 @@ describe("isLockStale (#55)", () => {
   it("judges a fresh lock with no readable pid (still being written) by age only", () => {
     expect(isLockStale({ at: 1_000 }, 1_500, false)).toBe(false);
     expect(isLockStale({ at: 1_000 }, 1_000 + LOCK_STALE_MS + 1, false)).toBe(true);
+  });
+});
+
+describe("sessionAlive (#489)", () => {
+  it("is the capture process for a recording and the holding server for a paused one", () => {
+    const dead = 2_147_483_000;
+    expect(sessionAlive({ status: "recording", pid: process.pid })).toBe(true);
+    expect(sessionAlive({ status: "recording", pid: dead })).toBe(false);
+    expect(sessionAlive({ status: "paused", pid: null, serverPid: process.pid })).toBe(true);
+    expect(sessionAlive({ status: "paused", pid: null, serverPid: dead })).toBe(false);
+    expect(sessionAlive({ status: "stopped", pid: process.pid, serverPid: process.pid })).toBe(false);
   });
 });
 

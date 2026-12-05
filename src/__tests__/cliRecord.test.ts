@@ -317,6 +317,10 @@ describe("runRecord evidence", () => {
     expect(noOcr.evidence.bugReport).toBeNull();
     expect(noOcr.evidence.warnings.join(" ")).toMatch(/bug_report failed: .*pass redact: false/);
     expect(recordOpts(["record", "--bug-report", "--", "x"]).bugReport).toBe(true);
+
+    // bug_report takes at most a 600 s clip: a longer --last is clamped, not refused by its schema (#489).
+    const long = await run({ start_recording: started, stop_recording: stopped, bug_report: { outputDir: join("out", "bug-report") } }, 1, { bugReport: true, artifacts: "never", lastSec: 900 });
+    expect(long.calls.find((c) => c.name === "bug_report")?.args).toMatchObject({ clipSec: 600 });
   });
 
   it("OCRs the tail of a failing run for error lines with --ocr-errors", async () => {

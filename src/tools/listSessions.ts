@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
-import { isAlive } from "../utils/sessions.js";
+import { sessionAlive } from "../utils/sessions.js";
 import { listArms } from "../utils/triggers.js";
 import { getStore } from "../context.js";
 
@@ -39,8 +39,7 @@ export function register(server: McpServer): void {
         // markers, sidecar summaries and the capture plan, and a hundred of
         // them is tens of KB in the model's context.
         const sessions = picked.map((s) => {
-          // A paused session has no capture process; its server's is what matters.
-          const alive = s.status === "recording" ? isAlive(s.pid) : s.status === "paused" ? isAlive(s.serverPid ?? null) : false;
+          const alive = sessionAlive(s);
           if (args.full) return { ...s, alive };
           return {
             id: s.id,
