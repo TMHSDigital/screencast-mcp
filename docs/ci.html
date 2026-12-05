@@ -65,7 +65,7 @@
         <li><code>--ocr-errors</code>: on failure, OCR the end of the run and add the error lines it finds (secrets masked) to <code>evidence.json</code>.</li>
         <li><code>--redact-secrets</code> (Action input <code>redact-secrets: true</code>): OCR the recording and blur on-screen API keys, tokens and <code>password:</code> values in the GIF and contact sheet before they are uploaded; <code>--secret-pattern</code> sets your own regex. If the scan fails, those files are skipped rather than uploaded unblurred. Worth turning on for public repos.</li>
       </ul>
-      <p>Everything lands in <code>screencast-evidence/</code> with an <code>evidence.json</code> summary. Any single tool works the same way: <code>npx -y @tmhs/screencast-mcp call doctor</code>, or <code>call pipeline @recipe.json</code>.</p>
+      <p>Everything lands in <code>screencast-evidence/</code> with an <code>evidence.json</code> summary. Any single tool works the same way: <code>npx -y @tmhs/screencast-mcp call get_media_info '{"input":"demo.mp4"}'</code>, or <code>call pipeline @recipe.json</code>. <code>tools</code> lists every tool, <code>call &lt;tool&gt; --help</code> shows its arguments, and <code>doctor</code> exits 1 when the runner cannot record, so a job can gate on it.</p>
     </section>
 
     <section class="chapter">

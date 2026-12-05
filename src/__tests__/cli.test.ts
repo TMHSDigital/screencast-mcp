@@ -5,11 +5,17 @@
 import { describe, it, expect } from "vitest";
 import {
   CliUsageError,
+  firstSentence,
+  formatToolHelp,
+  formatToolList,
   isCliInvocation,
   parseCliArgs,
   parseToolArgs,
   runCli,
+  runDoctor,
+  schemaType,
   tailWindow,
+  type ToolClient,
   USAGE,
 } from "../cli.js";
 
@@ -25,7 +31,7 @@ describe("isCliInvocation", () => {
     // Unknown arguments are not a CLI call either: clients may pass anything.
     expect(isCliInvocation(["--stdio"])).toBe(false);
   });
-  it.each(["record", "call", "setup", "help", "--help", "-h", "--version", "-v"])("treats %s as the CLI", (sub) => {
+  it.each(["record", "call", "tools", "doctor", "setup", "help", "--help", "-h", "--version", "-v"])("treats %s as the CLI", (sub) => {
     expect(isCliInvocation([sub])).toBe(true);
   });
 });
@@ -123,6 +129,70 @@ describe("parseCliArgs other commands", () => {
     expect(() => parseCliArgs(["call", "start_recording", '{"target":"full"}'])).toThrow(/cannot run start_recording.*screencast-mcp record/);
     expect(() => parseCliArgs(["call", "trim", "{}", "extra"])).toThrow(/one JSON argument/);
   });
+  it("parses tools, doctor and call <tool> --help (#495)", () => {
+    expect(parseCliArgs(["tools"])).toEqual({ kind: "tools" });
+    expect(() => parseCliArgs(["tools", "x"])).toThrow(/no arguments/);
+    expect(parseCliArgs(["doctor"])).toEqual({ kind: "doctor", json: false });
+    expect(parseCliArgs(["doctor", "--json"])).toEqual({ kind: "doctor", json: true });
+    expect(() => parseCliArgs(["doctor", "--fix"])).toThrow(/only --json/);
+    expect(parseCliArgs(["call", "trim", "--help"])).toEqual({ kind: "tool-help", tool: "trim" });
+    expect(parseCliArgs(["call", "trim", "-h"])).toEqual({ kind: "tool-help", tool: "trim" });
+  });
+});
+
+describe("tool listings (#495)", () => {
+  it("cuts a description at its first sentence, not at e.g. or a decimal", () => {
+    expect(firstSentence("Burn subtitles (e.g. from transcribe) in. More.")).toBe("Burn subtitles (e.g. from transcribe) in.");
+    expect(firstSentence("Wait 0.5 s for it.\nSecond line")).toBe("Wait 0.5 s for it.");
+    expect(firstSentence("x".repeat(200), 10)).toBe(`${"x".repeat(9)}…`);
+    expect(firstSentence(undefined)).toBe("");
+  });
+  it("names schema types briefly", () => {
+    expect(schemaType({ type: "string" })).toBe("string");
+    expect(schemaType({ type: "string", enum: ["a", "b"] })).toBe("a|b");
+    expect(schemaType({ type: "array", items: { type: "number" } })).toBe("array of number");
+    expect(schemaType({ anyOf: [{ type: "string" }, { type: "number" }, { type: "string" }] })).toBe("string or number");
+    expect(schemaType({})).toBe("any");
+  });
+  it("lists tools sorted, one line each, and a tool's arguments required first", () => {
+    const tools = [
+      { name: "zoom", description: "Zoom in. Long details.", inputSchema: {} },
+      { name: "add_marker", description: "Mark a moment.", inputSchema: {} },
+    ];
+    expect(formatToolList(tools)).toBe("add_marker  Mark a moment.\nzoom        Zoom in.");
+    const help = formatToolHelp({
+      name: "trim",
+      description: "Cut a video. More.",
+      inputSchema: { properties: { start: { type: "number", description: "Start s." }, input: { type: "string", description: "Source." } }, required: ["input"] },
+    });
+    expect(help.split("\n").slice(0, 5)).toEqual(["trim: Cut a video.", "", "Arguments:", "  input (required)  string  Source.", "  start             number  Start s."]);
+  });
+});
+
+describe("doctor (#495)", () => {
+  function fake(structured: Record<string, unknown>, isError = false): ToolClient {
+    return { call: async () => ({ isError, text: isError ? "boom" : "", structured }), close: async () => {} };
+  }
+  function io() {
+    const out: string[] = [];
+    const err: string[] = [];
+    return { out, err, io: { out: (s: string) => void out.push(s), err: (s: string) => void err.push(s) } };
+  }
+  it("exits 1 and lists the problems when the report is not ok", async () => {
+    const a = io();
+    expect(await runDoctor(fake({ ok: false, problems: ["no gdigrab", "low disk"] }), false, a.io)).toBe(1);
+    expect(a.out.join("")).toBe("doctor: 2 problem(s):\n- no gdigrab\n- low disk\n");
+  });
+  it("exits 0 when ok, and --json prints the full report", async () => {
+    const a = io();
+    expect(await runDoctor(fake({ ok: true, problems: [], ffmpeg: { version: "8" } }), true, a.io)).toBe(0);
+    expect(JSON.parse(a.out.join(""))).toEqual({ ok: true, problems: [], ffmpeg: { version: "8" } });
+  });
+  it("exits 1 on a tool error", async () => {
+    const a = io();
+    expect(await runDoctor(fake({}, true), false, a.io)).toBe(1);
+    expect(a.err.join("")).toBe("boom\n");
+  });
 });
 
 describe("helpers", () => {
@@ -165,5 +235,18 @@ describe("runCli", () => {
     const a = io();
     expect(await runCli(["call", "get_media_info", '{"input":"definitely-missing.mp4"}'], a.io)).toBe(1);
     expect(a.err.join("")).toMatch(/not found|ffprobe|ffmpeg/i);
+  });
+  it("lists the registered tools and one tool's arguments (#495)", async () => {
+    const a = io();
+    expect(await runCli(["tools"], a.io)).toBe(0);
+    const lines = a.out.join("").trim().split("\n");
+    expect(lines.length).toBeGreaterThan(50);
+    expect(lines.some((l) => l.startsWith("trim "))).toBe(true);
+    const b = io();
+    expect(await runCli(["call", "trim", "--help"], b.io)).toBe(0);
+    expect(b.out.join("")).toMatch(/^trim: [\s\S]*input \(required\)\s+string/);
+    const c = io();
+    expect(await runCli(["call", "no_such_tool", "--help"], c.io)).toBe(2);
+    expect(c.err.join("")).toMatch(/no tool named no_such_tool/);
   });
 });

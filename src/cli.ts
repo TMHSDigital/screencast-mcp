@@ -86,12 +86,15 @@ export type CliCommand =
   | { kind: "version" }
   | { kind: "record"; options: RecordOptions }
   | { kind: "call"; tool: string; args: string | undefined }
+  | { kind: "tool-help"; tool: string }
+  | { kind: "tools" }
+  | { kind: "doctor"; json: boolean }
   | { kind: "setup"; options: SetupOptions };
 
 /** A command line the CLI cannot run; the message says what to fix. */
 export class CliUsageError extends Error {}
 
-const SUBCOMMANDS = new Set(["record", "call", "setup", "help", "--help", "-h", "--version", "-v"]);
+const SUBCOMMANDS = new Set(["record", "call", "tools", "doctor", "setup", "help", "--help", "-h", "--version", "-v"]);
 
 /** Whether these arguments are a CLI invocation rather than a server start. */
 export function isCliInvocation(argv: readonly string[]): boolean {
@@ -108,6 +111,9 @@ Usage:
                                           the same, running the command in env var NAME
   screencast-mcp call <tool> [json|@file] call one tool and print its result
                                           (not start_recording: use record)
+  screencast-mcp call <tool> --help       list the tool's arguments
+  screencast-mcp tools                    list the tools, one line each
+  screencast-mcp doctor [--json]          check this machine; exits 1 on a problem
   screencast-mcp setup [options]          check this machine and wire up MCP clients
   screencast-mcp --version | --help
 
@@ -332,6 +338,7 @@ export function parseCliArgs(argv: readonly string[], env: NodeJS.ProcessEnv = p
     case "call": {
       const [tool, args, extra] = rest;
       if (!tool || tool.startsWith("-")) throw new CliUsageError("call needs a tool name, e.g. screencast-mcp call doctor");
+      if ((args === "--help" || args === "-h") && extra === undefined) return { kind: "tool-help", tool };
       if (extra !== undefined) throw new CliUsageError("call takes one JSON argument; quote it as a single string.");
       // `call` runs one tool and exits. A capture started that way would go
       // on with no owner: nothing left to stop and finalize it (#447).
@@ -342,6 +349,14 @@ export function parseCliArgs(argv: readonly string[], env: NodeJS.ProcessEnv = p
         );
       }
       return { kind: "call", tool, args };
+    }
+    case "tools":
+      if (rest.length > 0) throw new CliUsageError("tools takes no arguments.");
+      return { kind: "tools" };
+    case "doctor": {
+      const unknown = rest.filter((a) => a !== "--json");
+      if (unknown.length > 0) throw new CliUsageError(`doctor takes only --json, not ${unknown[0]}.`);
+      return { kind: "doctor", json: rest.length > 0 };
     }
     case "setup": {
       if (rest[0] === "--help" || rest[0] === "-h") return { kind: "help" };
@@ -453,8 +468,16 @@ export interface ToolResult {
 
 /** What the CLI needs from an MCP client: call a tool, then close. Tests
  * pass a fake; the real one runs the server in this process. */
+export interface ToolInfo {
+  name: string;
+  description?: string;
+  inputSchema: { properties?: Record<string, Record<string, unknown>>; required?: string[] };
+}
+
 export interface ToolClient {
   call(name: string, args: Record<string, unknown>): Promise<ToolResult>;
+  /** Every registered tool (#495). Optional so a test fake can leave it out. */
+  list?(): Promise<ToolInfo[]>;
   close(): Promise<void>;
 }
 
@@ -478,8 +501,52 @@ export async function connect(): Promise<ToolClient> {
         structured: res.structuredContent as Record<string, unknown> | undefined,
       };
     },
+    async list() {
+      return (await client.listTools()).tools as ToolInfo[];
+    },
     close: () => client.close(),
   };
+}
+
+/** The first sentence or line of a description, for one-line listings. Pure. */
+export function firstSentence(text: string | undefined, max = 110): string {
+  const line = (text ?? "").trim().split(/\n/)[0] ?? "";
+  // A full stop before a capital or the end; not "e.g." or "0.5 s".
+  const end = line.search(/\.(\s+[A-Z`(]|$)/);
+  const s = end >= 0 ? line.slice(0, end + 1) : line;
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/** A JSON-schema property's type, briefly: string, number, a|b for an enum,
+ * array of T, or the alternatives of an anyOf. Pure. */
+export function schemaType(p: Record<string, unknown>): string {
+  if (Array.isArray(p.enum)) return p.enum.map(String).join("|");
+  if (Array.isArray(p.anyOf)) return [...new Set((p.anyOf as Record<string, unknown>[]).map(schemaType))].join(" or ");
+  if (p.type === "array") return p.items && typeof p.items === "object" ? `array of ${schemaType(p.items as Record<string, unknown>)}` : "array";
+  if (Array.isArray(p.type)) return p.type.join(" or ");
+  return typeof p.type === "string" ? p.type : "any";
+}
+
+/** `tools`: one line per tool. Pure. */
+export function formatToolList(tools: readonly ToolInfo[]): string {
+  const width = Math.max(0, ...tools.map((t) => t.name.length));
+  return [...tools]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => `${t.name.padEnd(width)}  ${firstSentence(t.description)}`)
+    .join("\n");
+}
+
+/** `call <tool> --help`: the tool's description and its arguments, required
+ * ones first. Pure. */
+export function formatToolHelp(tool: ToolInfo): string {
+  const props = Object.entries(tool.inputSchema.properties ?? {});
+  const required = new Set(tool.inputSchema.required ?? []);
+  props.sort(([a], [b]) => Number(required.has(b)) - Number(required.has(a)));
+  const rows = props.map(([name, p]) => [`${name}${required.has(name) ? " (required)" : ""}`, schemaType(p), firstSentence(p.description as string | undefined, 90)]);
+  const w0 = Math.max(0, ...rows.map((r) => r[0]!.length));
+  const w1 = Math.min(28, Math.max(0, ...rows.map((r) => r[1]!.length)));
+  const lines = rows.map(([a, b, c]) => `  ${a!.padEnd(w0)}  ${b!.padEnd(w1)}  ${c}`.trimEnd());
+  return [`${tool.name}: ${firstSentence(tool.description, 300)}`, "", props.length ? "Arguments:" : "No arguments.", ...lines, "", `Call it: screencast-mcp call ${tool.name} '{...}'`].join("\n");
 }
 
 export async function mustCall(client: ToolClient, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -844,6 +911,46 @@ async function ocrErrors(
   }
 }
 
+/** `tools` and `call <tool> --help` (#495): read from tools/list, so they
+ * match what an MCP client sees with every toolset loaded. */
+async function listTools(tool: string | null, io: CliIo): Promise<number> {
+  const client = await connect();
+  try {
+    const tools = (await client.list?.()) ?? [];
+    if (tool === null) {
+      io.out(`${formatToolList(tools)}\n`);
+      return 0;
+    }
+    const found = tools.find((t) => t.name === tool);
+    if (!found) {
+      io.err(`screencast-mcp: no tool named ${tool}; screencast-mcp tools lists them.\n`);
+      return 2;
+    }
+    io.out(`${formatToolHelp(found)}\n`);
+    return 0;
+  } finally {
+    await client.close();
+  }
+}
+
+/** `doctor` (#495): the problems, or that none were found; exit 1 when the
+ * report is not ok, so a CI job can gate on "this runner can record". */
+export async function runDoctor(client: ToolClient, json: boolean, io: CliIo): Promise<number> {
+  const res = await client.call("doctor", {});
+  if (res.isError) {
+    io.err(`${res.text}\n`);
+    return 1;
+  }
+  const report = res.structured ?? {};
+  const ok = report.ok === true;
+  if (json) io.out(`${JSON.stringify(report, null, 2)}\n`);
+  else {
+    const problems = Array.isArray(report.problems) ? report.problems.map(String) : [];
+    io.out(ok ? "doctor: no problems found.\n" : `doctor: ${problems.length} problem(s):\n${problems.map((p) => `- ${p}`).join("\n")}\n`);
+  }
+  return ok ? 0 : 1;
+}
+
 async function call(tool: string, rawArgs: string | undefined, io: CliIo): Promise<number> {
   const args = parseToolArgs(rawArgs);
   const client = await connect();
@@ -883,6 +990,18 @@ export async function runCli(argv: readonly string[], io: CliIo = defaultIo): Pr
       return runRecord(command.options, io);
     case "setup":
       return runSetup(command.options, defaultSetupDeps({ connect, io }));
+    case "tools":
+      return listTools(null, io);
+    case "tool-help":
+      return listTools(command.tool, io);
+    case "doctor": {
+      const client = await connect();
+      try {
+        return await runDoctor(client, command.json, io);
+      } finally {
+        await client.close();
+      }
+    }
     case "call":
       try {
         return await call(command.tool, command.args, io);

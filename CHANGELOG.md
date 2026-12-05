@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- CLI: `screencast-mcp tools` lists every tool with a one-line description, `screencast-mcp call <tool> --help` lists a tool's arguments (required first, with types), and `screencast-mcp doctor [--json]` prints the problems it finds and exits 1 when there are any, so a CI job can gate on "this runner can record" (#495).
+
 ### Changed
 
 - `transcribe`, `index_recording { transcript: "whisper" }` and a pipeline `burn_subtitles { transcribe: true }` report progress while whisper runs, so a client that resets its timeout on progress no longer times out a long transcription. In the other two tools, whisper takes half of the progress range. The whisper pass is also stopped and run once more if it stalls, and cancelled by a server shutdown (#494).
