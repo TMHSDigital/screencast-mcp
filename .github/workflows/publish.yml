@@ -114,9 +114,6 @@ jobs:
 
       - name: Publish to npm
         if: steps.pub.outputs.skip == 'false' && (env.HAS_NPM_TOKEN == 'true' || env.TRUSTED == 'true')
-        # Through env, not pasted into the script (#491).
-        env:
-          DIST_TAG: ${{ steps.pub.outputs.dist_tag }}
         run: |
           set -o pipefail
           if npm publish "$TARBALL" --provenance --access public --tag "$DIST_TAG" 2>&1 | tee publish.log; then exit 0; fi
@@ -128,6 +125,8 @@ jobs:
           # With trusted publishing, no token: npm uses the OIDC identity instead.
           NODE_AUTH_TOKEN: ${{ env.TRUSTED != 'true' && secrets.NPM_TOKEN || '' }}
           TARBALL: ${{ steps.tgz.outputs.path }}
+          # Through env, not pasted into the script (#491).
+          DIST_TAG: ${{ steps.pub.outputs.dist_tag }}
 
       # List the release in the official MCP Registry (#90). The registry checks
       # that the npm package's mcpName matches server.json, and it reads npm, so
