@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync, existsSync, writeFileSync, readFileSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { rmSync, existsSync, writeFileSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, utimesSync } from "node:fs";
 import {
   classifyOrphan,
   isAlive,
@@ -572,6 +572,25 @@ describe("stale-lock takeover (#185)", () => {
     expect(readFileSync(lock, "utf8")).toBe(fresh);
     expect(readdirSync(dir)).toEqual(["sessions.json.lock"]);
     expect(breakStaleLock(join(dir, "missing.lock"), stale)).toBe(false);
+  });
+
+  it("leaves the lock alone while another waiter is breaking it, and clears a guard left behind (#513)", () => {
+    dir = mkdtempSync(join(tmpdir(), "sc-stale-"));
+    const lock = join(dir, "sessions.json.lock");
+    const stale = JSON.stringify({ pid: 0, at: 1 });
+    writeFileSync(lock, stale);
+    writeFileSync(`${lock}.break`, "");
+    // Another waiter holds the guard: never touch the lock, not even to move it.
+    expect(breakStaleLock(lock, stale)).toBe(false);
+    expect(readFileSync(lock, "utf8")).toBe(stale);
+    expect(existsSync(`${lock}.break`)).toBe(true);
+    // A guard as old as a stale lock was left by a waiter that died: cleared,
+    // so the next try takes the stale lock over.
+    const old = (Date.now() - LOCK_STALE_MS - 5_000) / 1000;
+    utimesSync(`${lock}.break`, old, old);
+    expect(breakStaleLock(lock, stale)).toBe(false);
+    expect(breakStaleLock(lock, stale)).toBe(true);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it("does not delete a lock another holder took over while it ran", () => {

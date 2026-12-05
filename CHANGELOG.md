@@ -17,6 +17,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two server instances writing the session registry at the same moment no longer lose a session record. Taking over a stale registry lock briefly moved a live lock aside, so a third instance could take it in between and two writers held it at once; that could also leave a dead lock behind that made the next write fail as "busy". A stale lock is now deleted only after re-reading it, under a separate guard file (#513).
 - The server starts with an unusable `SCREENCAST_HOME` (a file, a missing or read-only drive) instead of exiting before the client's `initialize`. Resource change notifications subscribe once the client is initialized, a failure there is reported on stderr, and a closed server's listener is removed (#489).
 - `clip` checks every segment against the video's length before writing any, like `trim`. A segment starting past the end is refused by number, and an end past it is clamped. If a later segment fails, the error names the clips already written (#489).
 - `extract_audio` refuses a video with no audio for every format, not only `copy`; mp3, aac and wav ended in an ffmpeg error. It also probes the input once (#489).

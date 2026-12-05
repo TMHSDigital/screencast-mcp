@@ -3,7 +3,7 @@
  * read-merge-write (#55, #235), plus a rename that retries Windows sharing
  * errors. Split out of sessions.ts (#360).
  */
-import { readFileSync, writeFileSync, renameSync, openSync, closeSync, unlinkSync, statSync, linkSync } from "node:fs";
+import { readFileSync, writeFileSync, renameSync, openSync, closeSync, unlinkSync, statSync } from "node:fs";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { isAlive } from "./processes.js";
 
@@ -62,34 +62,41 @@ export function renameWithRetry(from: string, to: string, waitMs = 1_000): void 
   }
 }
 
-/** Take over a stale lock by renaming it aside rather than deleting it, then
- * confirm the file moved is the one judged stale (`raw`). Two waiters can judge
- * the same lock stale; a plain unlink by the slower one would delete the lock
- * the faster one just created. If that happened, put the live lock back.
- * Returns true only when the stale lock is gone, so a lock that cannot be
- * moved (held open elsewhere) is waited on, not retried in a tight loop. */
+/** Take over a stale lock: delete it only if it still holds `raw`, the content
+ * judged stale. Two waiters can judge the same lock stale, and the holder it
+ * names may release it and a new one take it meanwhile, so the check and the
+ * delete run under a second O_EXCL file (`<lock>.break`) that only one waiter
+ * holds. The live lock is never moved: moving it aside and back let a third
+ * process take the lock in between, so two writers held it and a record was
+ * lost (#513). Returns true only when the stale lock is gone; false means
+ * wait (released, taken over, or another waiter is breaking it). */
 export function breakStaleLock(lock: string, raw: string): boolean {
-  const aside = `${lock}.${process.pid}.${Date.now()}.stale`;
+  const guard = `${lock}.break`;
   try {
-    renameSync(lock, aside);
+    closeSync(openSync(guard, "wx"));
   } catch {
-    return false; // released, taken over, or held open meanwhile; the caller waits
-  }
-  let removed = true;
-  try {
-    if (readFileSync(aside, "utf8") !== raw) {
-      removed = false;
-      linkSync(aside, lock);
+    // Another waiter is breaking it. A guard left by one that died between
+    // these few calls is cleared once it is as old as a stale lock.
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > LOCK_STALE_MS) unlinkSync(guard);
+    } catch {
+      /* gone meanwhile */
     }
-  } catch {
-    /* best effort: a new holder may already have recreated it */
+    return false;
   }
   try {
-    unlinkSync(aside);
+    if (readFileSync(lock, "utf8") !== raw) return false;
+    unlinkSync(lock);
+    return true;
   } catch {
-    /* best effort */
+    return false; // released meanwhile; the caller retries the create
+  } finally {
+    try {
+      unlinkSync(guard);
+    } catch {
+      /* best effort */
+    }
   }
-  return removed;
 }
 
 /** Run `fn` holding an exclusive lockfile next to the registry (#55), so two
@@ -156,8 +163,7 @@ export function withRegistryLock<T>(registry: string, fn: () => T, waitMs = LOCK
           if (
             isLockStale(seen.holder, Date.now(), isAlive(seen.holder?.pid ?? null)) &&
             breakStaleLock(lock, seen.raw)
-          ) {
-            continue;
+          ) {            continue;
           }
           // A lock that changes hands is a queue; one that sits unchanged is
           // stuck (#409).
