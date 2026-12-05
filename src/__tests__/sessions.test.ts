@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync, existsSync, writeFileSync, readFileSync, mkdtempSync, readdirSync } from "node:fs";
+import { rmSync, existsSync, writeFileSync, readFileSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import {
   classifyOrphan,
   isAlive,
@@ -274,6 +274,31 @@ describe("SessionStore", () => {
     expect(store.list()).toEqual([]);
     expect(existsSync(`${p}.bak`)).toBe(true);
     rmSync(`${p}.bak`, { force: true });
+  });
+
+  it("a write over a registry that turned unreadable keeps the other records (#457)", () => {
+    const p = newPath();
+    const store = new SessionStore(p);
+    store.load();
+    store.create(record({ id: "a" }));
+    store.create(record({ id: "b", status: "stopped" }));
+    // Corrupt: the write starts from this server's view, not from nothing.
+    writeFileSync(p, "{ not json");
+    store.update("b", { label: "x" });
+    expect(existsSync(`${p}.bak`)).toBe(true);
+    rmSync(`${p}.bak`, { force: true });
+    expect(store.get("a")).toBeDefined();
+    expect((JSON.parse(readFileSync(p, "utf8")) as Array<{ id: string }>).map((r) => r.id).sort()).toEqual(["a", "b"]);
+    // Present but not readable now: the write fails and the change stays pending.
+    rmSync(p, { force: true });
+    mkdirSync(p);
+    try {
+      expect(() => store.update("b", { label: "y" })).toThrow(/Could not read the session registry/);
+      expect(store.get("a")).toBeDefined();
+      expect(store.get("b")?.label).toBe("y");
+    } finally {
+      rmSync(p, { recursive: true, force: true });
+    }
   });
 
   it("reaps a dead recording into a stopped state at boot", () => {

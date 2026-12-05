@@ -14,7 +14,7 @@
  */
 import { readFileSync, writeFileSync, existsSync, copyFileSync, statSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
-import { errorMessage } from "./errors.js";
+import { errorMessage, ScreencastError } from "./errors.js";
 import type { Quality } from "./targets.js";
 import { WGC_WINDOW_CLOSED_EXIT } from "./wgc.js";
 import type { ReplayBuffer } from "./replay.js";
@@ -184,21 +184,33 @@ export class SessionStore {
   /** Read the on-disk records, tolerating a missing or corrupt file. A corrupt
    * registry is copied to .bak for inspection instead of silently discarded -
    * it may hold "recording" entries whose ffmpeg would otherwise never be
-   * reaped. */
-  private readDisk(): Map<string, SessionRecord> {
+   * reaped.
+   *
+   * `forWrite`: what a write builds on (#457). A file that exists but cannot
+   * be read right now (held open, EBUSY, EACCES) throws, so the change stays
+   * pending like a busy lock; and a corrupt one gives our last good view, not
+   * nothing, so the write does not drop every record without a pending change. */
+  private readDisk(forWrite = false): Map<string, SessionRecord> {
     if (!existsSync(this.path)) return new Map();
     try {
       return this.parseDisk();
-    } catch {
+    } catch (err) {
+      if (forWrite && !(err instanceof SyntaxError)) {
+        throw new ScreencastError(`Could not read the session registry ${this.path}: ${errorMessage(err)}`);
+      }
       try {
         copyFileSync(this.path, `${this.path}.bak`);
         process.stderr.write(
-          `Session registry was unreadable; saved a copy to ${this.path}.bak and starting fresh.\n`,
+          forWrite
+            ? `Session registry was unreadable; saved a copy to ${this.path}.bak and rewrote it from this server's view.
+`
+            : `Session registry was unreadable; saved a copy to ${this.path}.bak and starting fresh.
+`,
         );
       } catch {
         /* best effort */
       }
-      return new Map();
+      return forWrite ? new Map(this.records) : new Map();
     }
   }
 
@@ -276,7 +288,7 @@ export class SessionStore {
     withRegistryLock(
       this.path,
       () => {
-        const pruned = pruneRecords([...this.overlay(this.readDisk()).values()]);
+        const pruned = pruneRecords([...this.overlay(this.readDisk(true)).values()]);
         const tmp = `${this.path}.${process.pid}.tmp`;
         writeFileSync(tmp, JSON.stringify(pruned, null, 2));
         renameWithRetry(tmp, this.path);
