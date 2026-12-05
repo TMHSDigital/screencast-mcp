@@ -28,7 +28,7 @@ jobs:
       actions: write
     outputs:
       version: ${{ steps.ver.outputs.version }}
-      skip: ${{ steps.check.outputs.skip }}
+      bundle: ${{ steps.check.outputs.bundle }}
     steps:
       # The default GITHUB_TOKEN (contents: write) pushes tags and creates the
       # release. CI never writes to main; bump the version in the commit
@@ -52,32 +52,55 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "package.json version: $v"
 
-      - name: Check if tag already exists
+      # Each part of a release is checked on its own, not inferred from the
+      # tag, so a re-run (or the next green CI run) finishes a release that
+      # failed halfway: tag pushed but no GitHub Release, no npm publish, or
+      # no .mcpb attached (#461). A finished release makes every step skip.
+      - name: Check what this version still lacks
         id: check
         # Values reach the script through env, never pasted into it (#491).
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v$VERSION exists; nothing to release."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          set -uo pipefail
+          tag=false; release=false; bundle=true; publish=true
+          git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && tag=true
+          if assets=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null); then
+            release=true
+            printf '%s\n' "$assets" | grep -q '\.mcpb$' && bundle=false
           fi
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            publish=false
+          else
+            # publish.yml takes minutes: do not queue a second one while one
+            # for this tag is still running, or after one succeeded (a skipped
+            # publish, no token, also succeeds; that needs a person, not a loop).
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish.yml --branch "v$VERSION" --limit 20 \
+              --json status,conclusion --jq '[.[] | select(.status != "completed" or .conclusion == "success")] | length' 2>/dev/null || echo 0)
+            [ "${runs:-0}" -gt 0 ] && publish=false
+          fi
+          { echo "tag=$tag"; echo "release=$release"; echo "bundle=$bundle"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          echo "v$VERSION: tag $tag, release $release; needs bundle $bundle, needs publish $publish"
 
-      - name: Tag, release, and trigger publish
-        if: steps.check.outputs.skip == 'false'
+      - name: Tag and release
+        if: steps.check.outputs.release == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
+          HAS_TAG: ${{ steps.check.outputs.tag }}
         run: |
           set -euo pipefail
           v="$VERSION"
           IFS='.' read -r major minor _patch <<< "$v"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "v$v"
-          git push origin "v$v"
+          # A tag left by a run that failed later is reused, not moved.
+          if [ "$HAS_TAG" != "true" ]; then
+            git tag "v$v"
+            git push origin "v$v"
+          fi
           # A CI run that finishes late can release an older version after a
           # newer one; the floating tags move only for the newest release.
           newest=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
@@ -103,10 +126,16 @@ jobs:
             echo "::warning::CHANGELOG.md has no [$v] section; using generated notes."
             gh release create "v$v" --title "v$v" --generate-notes --latest="$latest"
           fi
-          # Publish builds the tag, not main: main may already be at a newer
-          # version by the time it runs (#190). publish.yml is idempotent
-          # (skips an already-published version), so a duplicate is harmless.
-          gh workflow run publish.yml --ref "v$v"
+
+      - name: Trigger publish
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        # Publish builds the tag, not main: main may already be at a newer
+        # version by the time it runs (#190). publish.yml is idempotent
+        # (skips an already-published version).
+        run: gh workflow run publish.yml --ref "v$VERSION"
 
   # Build a one-click Claude Desktop bundle (.mcpb) for the release (#127),
   # plus an unversioned screencast-mcp.mcpb copy so
@@ -117,7 +146,8 @@ jobs:
   bundle:
     name: Build the .mcpb bundle
     needs: tag-and-release
-    if: needs.tag-and-release.outputs.skip == 'false'
+    # Also re-runs for a release whose bundle never got attached (#461).
+    if: needs.tag-and-release.outputs.bundle == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
