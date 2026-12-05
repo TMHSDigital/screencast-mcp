@@ -185,9 +185,14 @@ export class SessionStore {
     private readonly lockWaitMs = LOCK_WAIT_MS,
   ) {}
 
-  /** Run `cb` after each registry write. A throwing listener is ignored. */
-  onChange(cb: () => void): void {
+  /** Run `cb` after each registry write. A throwing listener is ignored.
+   * Returns a function that removes it (#489). */
+  onChange(cb: () => void): () => void {
     this.listeners.push(cb);
+    return () => {
+      const i = this.listeners.indexOf(cb);
+      if (i >= 0) this.listeners.splice(i, 1);
+    };
   }
 
   /** Read the on-disk records, tolerating a missing or corrupt file. A corrupt

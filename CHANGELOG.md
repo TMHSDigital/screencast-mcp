@@ -16,6 +16,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The server starts with an unusable `SCREENCAST_HOME` (a file, a missing or read-only drive) instead of exiting before the client's `initialize`. Resource change notifications subscribe once the client is initialized, a failure there is reported on stderr, and a closed server's listener is removed (#489).
 - `clip` checks every segment against the video's length before writing any, like `trim`. A segment starting past the end is refused by number, and an end past it is clamped. If a later segment fails, the error names the clips already written (#489).
 - `extract_audio` refuses a video with no audio for every format, not only `copy`; mp3, aac and wav ended in an ffmpeg error. It also probes the input once (#489).
 - `burn_subtitles` keeps the punctuation of a word-level SRT ("demo" then "."), as `transcribe` does. It dropped zero-length punctuation cues before folding them into their word (#489).

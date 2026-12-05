@@ -14,7 +14,7 @@ import { existsSync, rmSync } from "node:fs";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SubscribeRequestSchema, UnsubscribeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { getStore, isShuttingDown } from "./context.js";
-import { ScreencastError } from "./utils/errors.js";
+import { errorMessage, ScreencastError } from "./utils/errors.js";
 import { runFfmpeg, probeMedia } from "./utils/ffmpeg.js";
 import { encodeInlineImages } from "./utils/images.js";
 import { tempPath } from "./utils/paths.js";
@@ -100,9 +100,29 @@ export function registerResources(server: McpServer): void {
   });
 
   // Skipped once shutdown starts (the client's pipe may be gone), and never
-  // allowed to throw into a registry write (#229).
-  getStore().onChange(() => {
-    if (isShuttingDown() || !server.isConnected()) return;
+  // allowed to throw into a registry write (#229). Subscribed once the
+  // client is initialized, not when the server is built (#489): building it
+  // must not need a usable SCREENCAST_HOME, and a server built and dropped
+  // (tests, the CLI) leaves no listener behind. A closed server's listener
+  // removes itself.
+  let off: (() => void) | null = null;
+  const previous = server.server.oninitialized;
+  server.server.oninitialized = () => {
+    previous?.();
+    if (off) return;
+    try {
+      off = getStore().onChange(onRegistryChange);
+    } catch (err) {
+      process.stderr.write(`Resource change notifications are off: ${errorMessage(err)}\n`);
+    }
+  };
+  const onRegistryChange = (): void => {
+    if (!server.isConnected()) {
+      off?.();
+      off = null;
+      return;
+    }
+    if (isShuttingDown()) return;
     try {
       server.sendResourceListChanged();
     } catch {
@@ -116,7 +136,7 @@ export function registerResources(server: McpServer): void {
         /* the client went away */
       });
     }
-  });
+  };
 }
 
 /** What a subscribable URI currently holds, to tell whether it changed; null
