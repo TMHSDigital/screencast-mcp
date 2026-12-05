@@ -83,14 +83,21 @@ export function buildSheetArgs(
   ];
 }
 
+/** From this length on, the poster is picked from keyframes only (#469). */
+export const POSTER_KEYFRAMES_FROM_SEC = 120;
+
 /** A single representative poster frame: sample 30 candidates across the
- * whole video and let ffmpeg's `thumbnail` filter pick the most typical. */
+ * whole video and let ffmpeg's `thumbnail` filter pick the most typical.
+ * A long video is decoded from keyframes only (recordings carry one every
+ * couple of seconds): decoding every frame of an hour-long capture held up
+ * stop_recording for a minute or more (#469). A short one is decoded in
+ * full, so a file with few keyframes still gets 30 real candidates. */
 export function buildPosterArgs(input: string, durationSec: number, output: string, width: number): string[] {
   if (!(durationSec > 0)) throw new ScreencastError("Could not read the video's duration.");
   const candidates = 30;
   const rate = Math.max(1e-4, candidates / durationSec);
   return [
-    "-y", "-v", "error", "-i", input,
+    "-y", "-v", "error", ...(durationSec >= POSTER_KEYFRAMES_FROM_SEC ? ["-skip_frame", "nokey"] : []), "-i", input,
     "-vf", `fps=${rate.toFixed(4)},thumbnail=${candidates},scale='min(${width},iw)':-2`,
     "-frames:v", "1",
     ...stillOutput(output),

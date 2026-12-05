@@ -52,6 +52,10 @@ describe("contact sheet helpers (#115)", () => {
   it("samples 30 poster candidates across the whole video", () => {
     const a = buildPosterArgs("in.mp4", 60, "p.png", 1280);
     expect(a[a.indexOf("-vf") + 1]).toBe("fps=0.5000,thumbnail=30,scale='min(1280,iw)':-2");
+    // #469: a short video is decoded in full, a long one from keyframes only.
+    expect(a).not.toContain("-skip_frame");
+    const long = buildPosterArgs("in.mp4", 3600, "p.png", 1280);
+    expect(long.slice(long.indexOf("-skip_frame"), long.indexOf("-i") + 2)).toEqual(["-skip_frame", "nokey", "-i", "in.mp4"]);
   });
 });
 

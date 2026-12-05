@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- The poster frame (`stop_recording { preview: "poster" }`, `contact_sheet { poster: true }`) of a video 2 minutes or longer is picked from keyframes only, instead of decoding every frame. On a 4-minute 1080p30 clip it went from 3.3 s to 0.5 s, and the saving grows with length: an hour-long capture no longer holds up the stop result for a minute or more. Shorter videos are decoded in full as before (#469).
+
 ### Fixed
 
 - Pipeline and timeline overlay layers no longer change how long the result is. A still layer that starts late (or has `start` and `end` adding up to more than the video's length) and a video layer longer than the footage made the output run past the end, holding the last frame with no audio; a video layer with `loop: true` never ended, so the encode ran into the job timeout. Each layer is now read for its own window, holds its last frame, and the overlay ends with the footage (#444).
