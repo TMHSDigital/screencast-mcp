@@ -20,6 +20,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks } from "../../utils/ffmpeg.js";
 import { formatEventsJsonl, type InputEvent } from "../../utils/events.js";
+import { writeMarkers } from "../../utils/chapters.js";
 import { ocrStatus } from "../../utils/capabilities.js";
 import { ttsStatus } from "../../utils/narrate.js";
 import { MCP_APPS_EXTENSION, MCP_APP_MIME } from "../../utils/player.js";
@@ -454,6 +455,21 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
       const at = await call({ mode: "timestamps", timestamps: [t], outputDir: join(home, `dense-at-${t}`) });
       expect(readFileSync(dense.frames[t]!).equals(readFileSync(at.frames[0]!)), `frame at ${t}s`).toBe(true);
     }
+  });
+
+  it("compose alignMarker reads chapters too and ignores case and outer spaces (#487)", async () => {
+    const a = join(fx.dir, "align-a.mp4");
+    copyFileSync(fx.av, a);
+    writeMarkers(a, [{ t: 1, label: "Click Save" }]);
+    // The second input has the moment only as an embedded chapter.
+    writeFileSync(join(fx.dir, "align.ffmeta"), ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=Open\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=3000\ntitle=click save\n");
+    ffmpeg(fx.dir, ["-i", "av2.mp4", "-i", "align.ffmeta", "-map", "0", "-map_chapters", "1", "-c", "copy", "align-b.mp4"]);
+    const res = await client.callTool({ name: "compose", arguments: { inputs: [{ path: a }, { path: join(fx.dir, "align-b.mp4") }], alignMarker: " CLICK SAVE " } }, undefined, CALL_OPTS);
+    const text = (res.content as Array<{ text?: string }>).map((c) => c.text).join("\n");
+    expect(res.isError ?? false, text).toBe(false);
+    const missing = await client.callTool({ name: "compose", arguments: { inputs: [{ path: a }, { path: fx.av2 }], alignMarker: "Click Save" } }, undefined, CALL_OPTS);
+    expect(missing.isError).toBe(true);
+    expect((missing.content as Array<{ text?: string }>).map((c) => c.text).join("\n")).toMatch(/Input 1: No marker "Click Save"/);
   });
 
   it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {

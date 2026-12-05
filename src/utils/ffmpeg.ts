@@ -191,15 +191,19 @@ export function runCapture(
     };
     if (opts.signal?.aborted) onAbort();
     else opts.signal?.addEventListener("abort", onAbort, { once: true });
+    // Decode per stream, not per chunk: a UTF-8 character split across two
+    // pipe reads would become U+FFFD on both sides (#487).
+    child.stdout?.setEncoding?.("utf8");
+    child.stderr?.setEncoding?.("utf8");
     child.stdout?.on("data", (d) => {
-      const s = d.toString();
+      const s = String(d);
       if (!opts.progressed || opts.progressed(s)) armStall();
       stdout += s;
       opts.onStdout?.(s);
     });
     child.stderr?.on("data", (d) => {
       if (!opts.progressed) armStall();
-      stderr += d.toString();
+      stderr += String(d);
     });
     child.on("error", (err) => {
       cleanup();
@@ -348,7 +352,8 @@ function streamFfmpeg(
         kill(error);
       }
     });
-    child.stderr?.on("data", (d) => (stderr += d.toString()));
+    child.stderr?.setEncoding?.("utf8");
+    child.stderr?.on("data", (d) => (stderr += String(d)));
     child.on("error", (err) => {
       settle();
       reject(err);

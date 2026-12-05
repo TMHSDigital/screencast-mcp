@@ -27,6 +27,11 @@ describe("colorParts", () => {
   });
   it("refuses a step that changes nothing", () => {
     expect(() => colorParts({ contrast: 1 }, "p0")).toThrow(/changes nothing/);
+    // A LUT at strength 0 is no change, not an empty filter in the graph (#487).
+    expect(() => colorParts({ lut: "a.cube", lutStrength: 0 }, "p0")).toThrow(/changes nothing/);
+    const kept = colorParts({ lut: "a.cube", lutStrength: 0, contrast: 1.2 }, "p0");
+    expect(kept.video).toBe("eq=contrast=1.2");
+    expect(kept.summary).not.toMatch(/LUT/);
   });
   it("is a pipeline step that keeps the frame size", () => {
     const p = planPipeline("in.mp4", "out.mp4", [{ op: "color", preset: "vivid" }], { width: 640, height: 360, fps: 30, durationSec: 5, hasAudio: false });

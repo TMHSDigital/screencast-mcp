@@ -96,7 +96,8 @@ export function colorParts(opts: ColorOptions, tag: string): { video: string; su
     did.push(`${o.temperature}K`);
   }
   let lut: string | null = null;
-  if (o.lut) {
+  // A LUT at strength 0 changes nothing, so it does not count as a change (#487).
+  if (o.lut && o.lutStrength !== 0) {
     lut = `lut3d=file=${escapeFilterPath(o.lut)}`;
     did.push(`LUT${o.lutStrength !== undefined && o.lutStrength < 1 ? ` at ${Math.round(o.lutStrength * 100)}%` : ""}`);
   }
@@ -105,7 +106,7 @@ export function colorParts(opts: ColorOptions, tag: string): { video: string; su
 
   const s = o.lutStrength ?? 1;
   // The LUT at a strength below 1 is blended over the frame before it.
-  const lutPart = !lut || s === 0 ? "" : s >= 1 ? lut : `split[${tag}l0][${tag}l1];[${tag}l1]${lut}[${tag}l2];[${tag}l0][${tag}l2]blend=all_mode=normal:all_opacity=${s}`;
+  const lutPart = !lut ? "" : s >= 1 ? lut : `split[${tag}l0][${tag}l1];[${tag}l1]${lut}[${tag}l2];[${tag}l0][${tag}l2]blend=all_mode=normal:all_opacity=${s}`;
   const chain = [...f, ...(lutPart ? [lutPart] : []), ...(o.vignette ? [`vignette=a=${r3(0.15 + o.vignette * 0.85)}`] : [])].join(",");
   const timed = o.start !== undefined || o.end !== undefined;
   if (timed && o.start !== undefined && o.end !== undefined && o.end <= o.start) throw new ScreencastError("color end must be after start.");

@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { readMarkers } from "../utils/chapters.js";
+import { markersOrChapters, markerTime } from "../utils/chapters.js";
 import { resolveTextFont } from "../utils/fonts.js";
 import {
   buildComposeArgs,
@@ -55,9 +55,14 @@ export function register(server: McpServer): void {
           if (!info.width || !info.height || info.durationSec === null) throw new ScreencastError(`Input ${i} has no readable video: ${inp.path}`);
           let skipSec = 0;
           if (args.alignMarker) {
-            const m = readMarkers(inp.path).find((k) => k.label === args.alignMarker);
-            if (!m) throw new ScreencastError(`Input ${i} has no marker "${args.alignMarker}".`, "Add one with add_marker, or leave alignMarker out.");
-            skipSec = m.t;
+            // Like trim and narrate: embedded chapters too, case and outer
+            // spaces ignored (#487).
+            const { markers } = await markersOrChapters(inp.path, extra.signal);
+            try {
+              skipSec = markerTime(markers, args.alignMarker);
+            } catch (err) {
+              throw new ScreencastError(`Input ${i}: ${errorMessage(err)}`, "Add one with add_marker, or leave alignMarker out.");
+            }
           }
           let label: ComposeSource["label"];
           if (inp.label) {

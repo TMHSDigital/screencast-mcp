@@ -15,6 +15,17 @@ describe("runCapture stdin (#281)", () => {
   });
 });
 
+describe("runCapture text decoding (#487)", () => {
+  it("keeps a UTF-8 character split across two pipe chunks", async () => {
+    // "日本" is e6 97 a5 e6 9c ac; write it in two pieces 100 ms apart.
+    const halves = (fd: string) =>
+      `{ const b = Buffer.from([0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac]); ${fd}.write(b.subarray(0, 4)); setTimeout(() => ${fd}.write(b.subarray(4)), 100); }`;
+    const res = await runCapture(process.execPath, ["-e", halves("process.stdout") + halves("process.stderr")], 10_000);
+    expect(res.stdout).toBe("日本");
+    expect(res.stderr).toBe("日本");
+  });
+});
+
 describe("runCapture stall watchdog (#281)", () => {
   it("stops a child that writes nothing for stallMs", async () => {
     const t0 = Date.now();

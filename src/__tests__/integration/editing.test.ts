@@ -507,6 +507,21 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(f.audio).toBeCloseTo(2, 0);
   });
 
+  it("fade out ends on the picture's end when the audio runs longer (#487)", async () => {
+    const longAudio = p("longaudio487.mp4"); // 3 s of white, 5 s of tone
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=white:s=320x240:r=30:d=3", "-f", "lavfi", "-i", "sine=f=440:d=5:r=48000",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", longAudio,
+    ]);
+    const s0 = await streams(longAudio);
+    expect(s0.audio! - s0.video).toBeGreaterThan(1.5);
+    const out = p("longaudio487-fade.mp4");
+    await call("pipeline", { input: longAudio, output: out, steps: [{ op: "fade", out: 1 }] });
+    // The picture's last frames are faded, not cut off at full white.
+    expect(mean(await frame(out, 2.95))).toBeLessThan(40);
+    expect(mean(await frame(out, 1))).toBeGreaterThan(200);
+  });
+
   it("convert turns an odd-sized GIF into mp4, by format and by encode (#455)", async () => {
     const gif = p("odd455.gif");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=322x182:r=10:d=1", "-vf", "crop=321:181:0:0:exact=1", gif]);

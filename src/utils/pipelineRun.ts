@@ -40,6 +40,7 @@ import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
 import { writeRetimedSidecars } from "./sidecarRetime.js";
 import { checkLut } from "./color.js";
+import { clipLength } from "./produce.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { isStillPath, type LayerMedia } from "./layers.js";
 import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./export.js";
@@ -128,7 +129,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   const warnings: string[] = [];
   let steps = args.steps ?? [];
   if (spec && args.retarget) {
-    const geo = { durationSec: info.durationSec, width: info.width ?? 0, height: info.height ?? 0 };
+    const geo = { durationSec: clipLength(info), width: info.width ?? 0, height: info.height ?? 0 };
     const base = args.retarget === "style" ? retargetSteps(spec.steps, "style", geo) : { steps: spec.steps, warnings: [] };
     // Given steps replace the spec's first, so they can fix what does not fit.
     const checked = retargetSteps(applyOverrides(base.steps, steps), "all", geo);
@@ -182,7 +183,9 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   return {
     input,
     info,
-    src: { width: info.width, height: info.height, fps: info.fps ?? 30, durationSec: info.durationSec, hasAudio },
+    // The video stream's length, as timeline and concat use (#205, #487);
+    // the container may run longer on its audio.
+    src: { width: info.width, height: info.height, fps: info.fps ?? 30, durationSec: clipLength(info), hasAudio },
     steps,
     ...(recipe && { recipe }),
     quality: args.quality ?? spec?.quality ?? "standard",
@@ -251,7 +254,7 @@ export async function scanIdle(ffmpeg: string, req: PipelineRequest, signal?: Ab
   const at = req.steps.findIndex((s) => s.op === "cut_idle");
   const step = req.steps[at];
   if (step?.op !== "cut_idle") return undefined;
-  const total = req.info.durationSec;
+  const total = req.src.durationSec;
   if (total === null) throw new ScreencastError(`Could not read the duration of ${req.input}.`);
   // A stretch minIdleSec long at the step is longer in the source after a speed-up.
   const speedUp = req.steps.slice(0, at).reduce((f, x) => (x.op === "speed" && x.factor ? f * x.factor : f), 1);
@@ -369,7 +372,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       }
       // Trims and cuts before this step (#442): its times go back to the
       // source's to track, and the tracked points come forward again.
-      const ops = clockOps(before, req.info.durationSec);
+      const ops = clockOps(before, req.src.durationSec);
       const frame = secretsFrame(before, i + 1, { width: req.src.width, height: req.src.height });
       const { g } = frame;
       const toSrc = (r: RedactRegion) => ({
@@ -381,7 +384,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
         start: unmapTime(r.start ?? 0, ops),
         ...(r.end !== undefined && { end: unmapTime(r.end, ops) }),
       });
-      const paths = await trackRegions(req.input, regions.map(toSrc), { width: req.src.width, height: req.src.height, durationSec: req.info.durationSec }, signal);
+      const paths = await trackRegions(req.input, regions.map(toSrc), { width: req.src.width, height: req.src.height, durationSec: req.src.durationSec }, signal);
       regions = regions.map((r, k) => {
         const p = paths[k];
         if (!p) return r;
@@ -414,7 +417,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
         scanned = true;
         const scanDir = mkdtempSync(join(tmpdir(), "screencast-secrets-"));
         try {
-          const total = req.info.durationSec ?? 0;
+          const total = req.src.durationSec ?? 0;
           // Scan only what the leading trims keep (#391); its times are then
           // already on the trimmed clock.
           const range = total > 0 ? trimWindow(lead, total) : null;
@@ -512,7 +515,7 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
       req.warnings.push(...k.warnings.map((w) => stepWarning(i, w)));
     } else if (s.op === "cursor") {
       a.cursor[i] = {
-        plan: loadCursor(req.input, s.events, s, req.info.durationSec),
+        plan: loadCursor(req.input, s.events, s, req.src.durationSec),
         sprite: cursorSpritePath(),
         commandsFile: dryRun ? `<cursor ${i}.cmd>` : join(work, `s${i}_cursor.cmd`),
       };
