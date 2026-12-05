@@ -130,6 +130,13 @@ no first frame (#436); caller-written event logs and a scripted-demo workflow
 (#437); steps on timeline still clips (#438); `fontFile` on the text step
 (#439); output folders created as needed (#440).
 
+**Replay, notes and secrets** (0.60.0). `record --replay` keeps only the last
+seconds of a long CI run (#401); notes and a secret scan in the review player
+(#376, #374), with clicks and captions on its timeline (#378); `ignoreRegions`
+for `wait_for_change` and `screen_diff` (#400); an OCR language setting (#379);
+sidecars named after the whole file (#394); faster OCR scans of long videos
+(#391); two-pass vidstab stabilizing (#432); QR codes on end cards (#434).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)
@@ -137,7 +144,7 @@ no first frame (#436); caller-written event logs and a scripted-demo workflow
 ## Next
 
 - An opt-in input tool to click and type into the recorded window (#441)
-- Editing follow-ups: webcam background blur (#431), vidstab stabilizing (#432), OCR-tracked redaction and callouts (#433), QR codes on end cards (#434), a webcam bubble that dodges clicks (#435)
+- Editing follow-ups: webcam background blur (#431), OCR-tracked redaction and callouts (#433), a webcam bubble that dodges clicks (#435)
 - Visual baseline assertions ("golden flows") for desktop-app regression tests in CI (#269)
 - Scheduled agent evals and a tool-selection scoreboard (#270)
 - Directory listings and install badges (#178)
