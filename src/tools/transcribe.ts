@@ -4,8 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
-import { jobTimeoutMs } from "../utils/jobs.js";
+import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
+import { runAuxJob } from "../utils/jobs.js";
 import {
   resolveWhisperModel,
   buildTranscribeArgs,
@@ -61,9 +61,10 @@ export function register(server: McpServer): void {
         // then tidy it into the output.
         const raw = tempPath(".srt");
         try {
-          await runFfmpeg(buildTranscribeArgs(args.input, model, raw, args.language ?? "auto", args.words), jobTimeoutMs(info.durationSec), {
-            signal: extra.signal,
-          });
+          // As a tracked job (#494): progress over the audio's length (a
+          // long CPU whisper pass runs for minutes), a stall watchdog, and
+          // cancelled by a server shutdown.
+          await runAuxJob(buildTranscribeArgs(args.input, model, raw, args.language ?? "auto", args.words), { durationSec: info.durationSec, extra });
           const cues = existsSync(raw) ? wordCues(parseSrt(readFileSync(raw, "utf8"))) : [];
           writeFileSync(output, formatSrt(cues));
           const text = cues.map((c) => c.text.replace(/\n/g, " ")).join(" ");
