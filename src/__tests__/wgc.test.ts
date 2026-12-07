@@ -1,7 +1,7 @@
 /** #113: recording one window through Windows Graphics Capture. */
 import { describe, it, expect } from "vitest";
 import { defined } from "./testUtils.js";
-import { buildWgcEncodeArgs, buildWgcGrabArgs, FrameAssembler, framesDue, nudgeScript, parseRawSize, startBanner, yuv420FrameBytes, wgcStopFile } from "../utils/wgc.js";
+import { buildWgcEncodeArgs, buildWgcGrabArgs, FrameAssembler, framesDue, framesToWrite, nudgeScript, parseRawSize, startBanner, yuv420FrameBytes, wgcStopFile } from "../utils/wgc.js";
 import { parseCaptureStart } from "../utils/clock.js";
 
 const CFG = { ffmpeg: "ffmpeg", hwnd: 4242, fps: 15, encode: ["-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p"], output: "o.mp4", maxDurationSec: 0 };
@@ -49,6 +49,36 @@ describe("wgc recorder helpers", () => {
     expect(framesDue(66, 15)).toBe(1);
     expect(framesDue(67, 15)).toBe(2);
     expect(framesDue(1000, 30)).toBe(31);
+  });
+
+  it("keeps the frames owed when the encoder is behind instead of skipping them (#446)", () => {
+    const fb = 100;
+    // Caught up: nothing to write.
+    expect(framesToWrite(10, 10, 0, fb, 4)).toBe(0);
+    // Owed 3, empty pipe: write all 3.
+    expect(framesToWrite(7, 10, 0, fb, 4)).toBe(3);
+    // Owed 30, pipe full: write nothing now, and the debt stays (written is not advanced).
+    expect(framesToWrite(0, 30, 4 * fb, fb, 4)).toBe(0);
+    // The pipe drained a little: write only what fits.
+    expect(framesToWrite(0, 30, 150, fb, 4)).toBe(2);
+    // Simulate a slow encoder: every frame due is written in the end, so the
+    // frame count (and so the video's length) matches the wall clock.
+    let written = 0;
+    let queued = 0;
+    for (let tick = 1; tick <= 100; tick++) {
+      const due = tick * 2;
+      const n = framesToWrite(written, due, queued, fb, 4);
+      written += n;
+      queued = Math.max(0, queued + n * fb - fb); // the encoder takes one frame per tick
+    }
+    expect(written).toBeLessThan(200);
+    // The pipe drains after the stop and the rest is paid.
+    while (written < 200) {
+      const n = framesToWrite(written, 200, 0, fb, 4);
+      expect(n).toBeGreaterThan(0);
+      written += n;
+    }
+    expect(written).toBe(200);
   });
 
   it("prints a start banner the event log aligns to, like gdigrab's", () => {

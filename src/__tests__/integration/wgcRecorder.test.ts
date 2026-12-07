@@ -230,17 +230,21 @@ describe.skipIf(!existsSync(RECORDER))("wgc recorder process (#296)", { timeout:
     expect(res.enc!.leftover).toBe(0);
   });
 
-  it("drops frames instead of queueing them when the encoder falls behind", async () => {
+  it("keeps wall-clock time when the encoder falls behind, writing the frames owed (#446)", async () => {
     const r = run("slowEncoder");
     await r.started();
+    const t0 = Date.now();
     await sleep(1200);
     r.child.stdin.write("q");
+    const elapsed = Date.now() - t0;
     const res = await r.result();
     expect(res.code, res.stderr).toBe(0);
-    // ~12 frames were due while the encoder read nothing; at most a few
-    // queued frames (plus what the pipe holds) reach it.
-    expect(res.enc!.frames).toBeLessThan(10);
+    // The encoder read nothing for 1.5 s. Skipping the frames due then made
+    // the video ~1 s short at 10 fps; every frame due by the stop arrives now.
+    expect(res.enc!.frames).toBeGreaterThanOrEqual(Math.floor((elapsed * 10) / 1000));
     expect(res.enc!.uniform).toBe(true);
+    expect(res.enc!.leftover).toBe(0);
+    expect(res.stderr).toContain("held frame");
   });
 
   it("maxDurationSec ends the recording on its own", async () => {

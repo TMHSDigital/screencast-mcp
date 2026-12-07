@@ -125,10 +125,24 @@ export function buildWgcEncodeArgs(width: number, height: number, cfg: WgcRecord
 }
 
 /** Frames the output should have after `elapsedMs`: the first frame at 0, then
- * one per 1/fps second. Pacing to this keeps the video on wall-clock time even
- * when frames are repeated or skipped. */
+ * one per 1/fps second. The encoder times its rawvideo input by frame count, so
+ * the recorder must write exactly this many frames (repeating the latest one
+ * when the window is static) for the video to last as long as the wall clock. */
 export function framesDue(elapsedMs: number, fps: number): number {
   return Math.floor((elapsedMs * fps) / 1000) + 1;
+}
+
+/** How many frames the pacer may write now: the frames still owed
+ * (`due - written`), limited by the room left in the encoder's pipe. A frame
+ * owed but not written is never counted as written: a rawvideo input is timed
+ * by frame count, so a skipped frame would shorten the video by 1/fps (#446).
+ * When the encoder is behind this returns 0, and the debt is paid (with the
+ * newest frame) once the pipe drains. */
+export function framesToWrite(written: number, due: number, queuedBytes: number, frameBytes: number, maxQueuedFrames: number): number {
+  const owed = due - written;
+  if (owed <= 0 || frameBytes <= 0) return 0;
+  const room = maxQueuedFrames - Math.ceil(queuedBytes / frameBytes);
+  return Math.max(0, Math.min(owed, room));
 }
 
 /** What the recorder prints when its first frame is written: the same shape as

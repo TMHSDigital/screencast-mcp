@@ -19,6 +19,7 @@ import {
   buildWgcGrabArgs,
   FrameAssembler,
   framesDue,
+  framesToWrite,
   parseRawSize,
   nudgeScript,
   WGC_RESTORED_LINE,
@@ -29,7 +30,8 @@ import {
   type WgcRecorderConfig,
 } from "./utils/wgc.js";
 
-/** Skip a frame instead of queueing when the encoder is this far behind. */
+/** Hold off writing (keeping the frames owed) once this many frames wait in
+ * the encoder's pipe. */
 const MAX_QUEUED_FRAMES = 4;
 
 const cfg = JSON.parse(process.argv[2] ?? "{}") as WgcRecorderConfig;
@@ -137,15 +139,12 @@ function begin(): void {
   log(startBanner(startedAt));
   log(`wgc: ${size!.width}x${size!.height} at ${cfg.fps} fps`);
   const tick = () => {
-    const due = framesDue(Date.now() - startedAt, cfg.fps);
-    while (written < due && latest && encoder?.stdin?.writable) {
-      if ((encoder.stdin.writableLength ?? 0) > MAX_QUEUED_FRAMES * frameBytes) {
-        written = due; // behind: drop to stay on wall-clock time
-        break;
-      }
-      encoder.stdin.write(latest);
-      written++;
-    }
+    if (!latest || !encoder?.stdin?.writable) return;
+    // Behind: write nothing now and keep the debt; skipping frames would make
+    // the video shorter than the wall clock (#446).
+    const n = framesToWrite(written, framesDue(Date.now() - startedAt, cfg.fps), encoder.stdin.writableLength ?? 0, frameBytes, MAX_QUEUED_FRAMES);
+    for (let i = 0; i < n; i++) encoder.stdin.write(latest);
+    written += n;
   };
   tick();
   pacer = setInterval(tick, Math.max(5, Math.floor(1000 / cfg.fps / 2)));
@@ -169,8 +168,32 @@ function finish(): void {
     log("wgc: no frame was captured from the window");
     exitWith(1);
   }
-  encoder.stdin?.end();
+  void payDebtAndEnd(encoder, framesDue(Date.now() - startedAt, cfg.fps));
   // encoder's exit handler ends this process with its exit code.
+}
+
+/** Write the frames still owed at the stop (the encoder fell behind, #446),
+ * waiting for the pipe to drain between writes so memory stays bounded, then
+ * close stdin so the encoder finalizes the file. */
+async function payDebtAndEnd(enc: ChildProcess, due: number): Promise<void> {
+  const stdin = enc.stdin;
+  if (!stdin) return;
+  const owed = Math.max(0, due - written);
+  if (owed > 0 && latest) log(`wgc: the encoder fell behind; writing ${owed} held frame(s) to keep wall-clock time`);
+  while (written < due && latest && stdin.writable) {
+    const ok = stdin.write(latest);
+    written++;
+    if (!ok) await new Promise<void>((resolve) => {
+      const done = () => {
+        stdin.off("drain", done);
+        stdin.off("close", done);
+        resolve();
+      };
+      stdin.on("drain", done);
+      stdin.on("close", done);
+    });
+  }
+  stdin.end();
 }
 
 grab.on("exit", (code, signal) => {
