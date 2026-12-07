@@ -35,6 +35,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
+import { addTypeCached, powerShellArgs, shimCacheDir, withPayloadFile } from "./powershell.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { legacySidecarPath, sidecarPath } from "./sidecars.js";
 
@@ -331,11 +332,9 @@ export const HEARTBEAT_GAP_SEC = 3;
 // The hook helper. __PATH__ is the raw output file (base64 UTF-8), __MODE__ is
 // 1 for shortcuts, __PARENT__ the server pid: the helper exits on its own if
 // the server dies, so a crash cannot leave a hook running.
-const PS_HOOK = `
-$ErrorActionPreference='Stop'
-$ProgressPreference='SilentlyContinue'
-Add-Type @"
-#pragma warning disable 649
+// The C# is compiled once and cached (addTypeCached, #472); the script is too
+// long for -EncodedCommand then, so it runs from a payload file.
+const SC_EVENTS_SRC = `#pragma warning disable 649
 using System;using System.IO;using System.Text;using System.Threading;using System.Diagnostics;using System.Collections.Generic;using System.Runtime.InteropServices;
 public static class ScEvents{
  delegate IntPtr Proc(int n,IntPtr w,IntPtr l);
@@ -445,8 +444,12 @@ public static class ScEvents{
   Say("ready");
   MSG msg;while(GetMessage(out msg,IntPtr.Zero,0,0)>0){if(msg.m==0x312){string a=msg.w.ToInt64()==1?"marker":"stop";Put("hotkey",cx,cy,a);Say("hotkey "+a);}}
  }
-}
-"@
+}`;
+
+const PS_HOOK = `
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+__SCEVENTS__
 [ScEvents]::Rot=__ROTATE__
 [ScEvents]::Focus=__FOCUS__
 [ScEvents]::Hotkeys=$__HOTKEYS__
@@ -458,11 +461,7 @@ __ELEMS__
 // about 0.4 s to every helper start. ScElems.At describes the element at a
 // desktop point as `<role>|<exe>|<automationId>|<name>`, with no name for a
 // password field; ScEvents calls it from its own thread, never in the hook.
-const PS_ELEMENTS = `
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
-$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.ControlType].Assembly.Location,[System.Windows.Point].Assembly.Location)
-Add-Type -ReferencedAssemblies $refs @"
-using System;using System.Diagnostics;using System.Windows.Automation;
+const SC_ELEMS_SRC = `using System;using System.Diagnostics;using System.Windows.Automation;
 public static class ScElems{
  static string Clean(string s){return (s??"").Replace('\\r',' ').Replace('\\n',' ').Trim();}
  public static string At(double x,double y){AutomationElement el=AutomationElement.FromPoint(new System.Windows.Point(x,y));if(el==null)return null;var cur=el.Current;
@@ -470,8 +469,12 @@ public static class ScElems{
   string name=cur.IsPassword?"":Clean(cur.Name);if(name.Length>200)name=name.Substring(0,200);
   string exe;try{exe=Process.GetProcessById(cur.ProcessId).ProcessName+".exe";}catch{exe="";}
   return role+"|"+exe+"|"+Clean(cur.AutomationId).Replace('|',' ')+"|"+name;}
-}
-"@
+}`;
+
+const PS_ELEMENTS = `
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.ControlType].Assembly.Location,[System.Windows.Point].Assembly.Location)
+__SCELEMS__
 [ScEvents]::Describer=[Delegate]::CreateDelegate([Func[double,double,string]],[ScElems].GetMethod('At'))
 `;
 
@@ -500,7 +503,7 @@ export function parseHotkeyLine(line: string): { pressed: HotkeyAction } | { tak
   return m[1] === "hotkey" ? { pressed: action } : { taken: action };
 }
 
-export function buildHookScript(rawPath: string, mode: KeyMode, parentPid: number, opts: HookOptions = {}): string {
+export function buildHookScript(rawPath: string, mode: KeyMode, parentPid: number, opts: HookOptions = {}, cacheDir = shimCacheDir()): string {
   const rotateMs = Math.max(0, Math.round((opts.rotateSec ?? 0) * 1000));
   const focus = opts.focus ?? "off";
   return PS_HOOK.replace("__PATH__", Buffer.from(rawPath, "utf8").toString("base64"))
@@ -508,8 +511,12 @@ export function buildHookScript(rawPath: string, mode: KeyMode, parentPid: numbe
     .replace("__PARENT__", String(parentPid))
     .replace("__ROTATE__", String(rotateMs))
     .replace("__FOCUS__", focus === "title" ? "2" : focus === "app" ? "1" : "0")
-    .replace("__ELEMS__", opts.elements ? PS_ELEMENTS : "")
-    .replace("__HOTKEYS__", opts.hotkeys ? "true" : "false");
+    .replace("__HOTKEYS__", opts.hotkeys ? "true" : "false")
+    // Last, and through functions: the inserted code is not searched for
+    // placeholders, and "$" in it is not a replacement pattern.
+    .replace("__ELEMS__", () => (opts.elements ? PS_ELEMENTS : ""))
+    .replace("__SCEVENTS__", () => addTypeCached(SC_EVENTS_SRC, "ScEvents", cacheDir))
+    .replace("__SCELEMS__", () => addTypeCached(SC_ELEMS_SRC, "ScElems", cacheDir, { referencedAssemblies: "$refs" }));
 }
 
 /** Where a rotating log's previous period goes (#258): the helper renames the
@@ -561,6 +568,10 @@ export function cleanPsError(stderr: string): string {
     .trim();
 }
 
+/** Runs the hook script from the payload file. Dot-sourced from a script
+ * block, so the execution policy, which applies to -File, does not. */
+export const HOOK_LOADER = ". ([scriptblock]::Create($Payload))";
+
 /** How long the helper gets to compile its hooks and report ready. */
 export const LOGGER_READY_TIMEOUT_MS = 20_000;
 
@@ -576,8 +587,13 @@ export async function startEventLogger(
     throw new ScreencastError("The input event log is implemented for Windows only.");
   }
   rmSync(`${rawPath}.stop`, { force: true }); // a stale one would stop the helper at once
-  const encoded = Buffer.from(buildHookScript(rawPath, mode, process.pid, opts), "utf16le").toString("base64");
-  const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+  // The script is read from a payload file at start; it is deleted once the
+  // helper is ready or has failed.
+  return withPayloadFile(buildHookScript(rawPath, mode, process.pid, opts), (payload) => runEventHelper(rawPath, opts, payload));
+}
+
+async function runEventHelper(rawPath: string, opts: { onHotkey?: (action: HotkeyAction) => void }, payload: string): Promise<ChildProcess> {
+  const child = spawn("powershell", powerShellArgs(HOOK_LOADER, payload), {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

@@ -117,6 +117,20 @@ describe("hook helper script", () => {
     expect(buildHookScript("p", "masked", 1)).toContain("[bool]0, 1)");
     expect(s).not.toMatch(/__PATH__|__MODE__|__PARENT__/);
   });
+  it("loads both helper types through the compiled-shim cache (#472)", () => {
+    const s = buildHookScript("p", "masked", 1, { elements: true }, "C:/cache");
+    expect(s).toMatch(/\$__dll=Join-Path \$__dir 'ScEvents-[0-9a-f]{12}\.dll'/);
+    expect(s).toMatch(/\$__dll=Join-Path \$__dir 'ScElems-[0-9a-f]{12}\.dll'/);
+    expect(s).toContain("-ReferencedAssemblies $refs");
+    // UI Automation is loaded before ScElems, and ScElems before it is used.
+    expect(s.indexOf("UIAutomationClient")).toBeLessThan(s.indexOf("'ScElems-"));
+    expect(s.indexOf("'ScElems-")).toBeLessThan(s.indexOf("[ScEvents]::Describer="));
+    expect(s).not.toMatch(/__SCEVENTS__|__SCELEMS__|__ELEMS__/);
+    // The same source gives the same DLL name, so later starts skip the compiler.
+    const name = (x: string) => /'ScEvents-([0-9a-f]{12})\.dll'/.exec(x)![1];
+    expect(name(buildHookScript("q", "shortcuts", 2, {}, "C:/cache"))).toBe(name(s));
+    expect(buildHookScript("p", "masked", 1, {}, "C:/cache")).not.toContain("ScElems");
+  });
   it("names keys only inside a Ctrl/Alt/Win chord, never plain typing or AltGr", () => {
     const s = buildHookScript("p", "shortcuts", 1);
     expect(s).toContain("if(sc&&!Down(0xA5))"); // right Alt = AltGr: stay masked

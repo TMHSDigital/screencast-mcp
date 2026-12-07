@@ -21,6 +21,7 @@ import {
   writeEventsFile,
 } from "../utils/events.js";
 import { trackFinalizer, whenFinalized } from "../utils/finalizers.js";
+import { commandLineLength } from "../utils/powershell.js";
 
 type FakeHelper = EventEmitter & {
   stdout: EventEmitter;
@@ -81,6 +82,23 @@ describe("startEventLogger (#298)", () => {
     expect(spawnMock.mock.calls[0]![0]).toBe("powershell");
     expect(existsSync(`${raw}.stop`)).toBe(false);
     expect(helper.kill).not.toHaveBeenCalled();
+  });
+
+  it("runs the script from a payload file, deleted once ready, so the command line stays short (#472)", async () => {
+    const helper = fakeHelper();
+    let payload = "";
+    spawnMock.mockImplementation((_cmd: string, args: string[]) => {
+      const script = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
+      const b64 = /FromBase64String\('([^']+)'\)/.exec(script)![1]!;
+      payload = Buffer.from(b64, "base64").toString("utf8");
+      expect(readFileSync(payload, "utf8")).toContain("'ScEvents-");
+      setTimeout(() => helper.stdout.emit("data", Buffer.from("ready\r\n")), 5);
+      return helper;
+    });
+    await startEventLogger(raw, "masked", { elements: true });
+    const args = spawnMock.mock.calls[0]![1] as string[];
+    expect(commandLineLength("powershell", args)).toBeLessThan(2000);
+    expect(existsSync(payload)).toBe(false);
   });
 
   it("rejects with the helper's cleaned error when it exits first", async () => {
