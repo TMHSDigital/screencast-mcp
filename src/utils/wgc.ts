@@ -151,6 +151,11 @@ export function framesToWrite(written: number, due: number, queuedBytes: number,
 /** The wgc recorder's exit code when the recorded window closed (#240). */
 export const WGC_WINDOW_CLOSED_EXIT = 3;
 
+/** The wgc recorder's exit code when the capture ended some other way (a
+ * device reset, the grab killed): the file is finalized, but the session is
+ * a failure, not a closed window (#489). */
+export const WGC_CAPTURE_FAILED_EXIT = 4;
+
 /** A file whose appearance asks a running wgc recorder to finalize: the
  * graceful stop for an instance that holds no stdin handle to it (#182). */
 export function wgcStopFile(output: string): string {

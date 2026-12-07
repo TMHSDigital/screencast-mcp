@@ -7,7 +7,9 @@
  * and stopped like ffmpeg: "q" on stdin, stdin closing (the server went away),
  * the stop file appearing (a stop from another server instance, #182), or the
  * duration cap finalizes the file and exits 0. If the window closes, the
- * recording ends there too, with WGC_WINDOW_CLOSED_EXIT (#240). Every exit
+ * recording ends there too, with WGC_WINDOW_CLOSED_EXIT (#240); if the
+ * capture ends any other way, the file is finalized and the recorder exits
+ * with WGC_CAPTURE_FAILED_EXIT (#489). Every exit
  * path kills the grab, encoder and nudge children first (#208). Diagnostics go
  * to stderr; the first frame prints an ffmpeg-style "start:" banner the
  * session code reads.
@@ -27,6 +29,7 @@ import {
   yuv420FrameBytes,
   wgcStopFile,
   WGC_WINDOW_CLOSED_EXIT,
+  WGC_CAPTURE_FAILED_EXIT,
   type WgcRecorderConfig,
 } from "./utils/wgc.js";
 
@@ -72,6 +75,7 @@ let written = 0;
 let pacer: NodeJS.Timeout | null = null;
 let finishing = false;
 let windowClosed = false;
+let captureFailed = false;
 const stopFile = wgcStopFile(cfg.output);
 
 function killChild(c: ChildProcess | null): void {
@@ -131,7 +135,7 @@ function begin(): void {
     log(`wgc: could not start the encoder: ${err.message}`);
     exitWith(1);
   });
-  encoder.on("exit", (code) => exitWith(code === 0 && windowClosed ? WGC_WINDOW_CLOSED_EXIT : (code ?? 1)));
+  encoder.on("exit", (code) => exitWith(code !== 0 ? (code ?? 1) : windowClosed ? WGC_WINDOW_CLOSED_EXIT : captureFailed ? WGC_CAPTURE_FAILED_EXIT : 0));
   encoder.stdin?.on("error", () => {
     // The encoder went away; its exit handler reports it.
   });
@@ -202,11 +206,17 @@ grab.on("exit", (code, signal) => {
     log(`wgc: capture failed: ${errorLines(grabErr) || "gfxcapture exited"}`);
     exitWith(1);
   }
-  // A clean exit is the window closing. Any other end is finalized the same
-  // way, but the log says how it ended and why (#489).
-  if (code === 0 && !signal) log("wgc: the window closed; recording ended");
-  else log(`wgc: the capture ended (${signal ?? `exit code ${code}`}${errorLines(grabTail) ? `: ${errorLines(grabTail)}` : ""}); recording ended`);
-  windowClosed = true;
+  // A clean exit is the window closing: gfxcapture exits 0 then (checked
+  // live). Any other end is finalized the same way, so the video is kept, but
+  // the log says how it ended and why, and the recorder exits with its own
+  // code so the session reads as a failure, not a closed window (#489).
+  if (code === 0 && !signal) {
+    log("wgc: the window closed; recording ended");
+    windowClosed = true;
+  } else {
+    log(`wgc: the capture ended (${signal ?? `exit code ${code}`}${errorLines(grabTail) ? `: ${errorLines(grabTail)}` : ""}); recording ended`);
+    captureFailed = true;
+  }
   finish();
 });
 

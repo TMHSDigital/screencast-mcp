@@ -13,7 +13,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { wgcStopFile, WGC_WINDOW_CLOSED_EXIT } from "../../utils/wgc.js";
+import { wgcStopFile, WGC_CAPTURE_FAILED_EXIT, WGC_WINDOW_CLOSED_EXIT } from "../../utils/wgc.js";
+import { classifyUnrequestedExit } from "../../utils/sessions.js";
 
 const RECORDER = fileURLToPath(new URL("../../../dist/wgcRecorder.js", import.meta.url));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -189,6 +190,9 @@ describe.skipIf(!existsSync(RECORDER))("wgc recorder process (#296)", { timeout:
 
   it("a capture that ends with an error says how it ended, not that the window closed (#489)", async () => {
     const res = await run("crashAfterFrames").result();
+    // Its own exit code, so the session reads as a failure, not window_closed.
+    expect(res.code, res.stderr).toBe(WGC_CAPTURE_FAILED_EXIT);
+    expect(classifyUnrequestedExit({ code: res.code as number, backend: "wgc", maxDurationSec: 0, elapsedMs: 1000 })).toEqual({ status: "failed", endReason: "crashed" });
     expect(res.stderr).toMatch(/the capture ended \(exit code 3: .*device removed\)/);
     expect(res.stderr).not.toContain("the window closed");
     expect(res.enc!.frames).toBeGreaterThan(0);
