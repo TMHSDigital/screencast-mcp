@@ -195,6 +195,51 @@ describe("start_recording startWhen on a minimized window (#404)", () => {
   });
 });
 
+describe("start_recording startWhen on the recorded window (#485)", () => {
+  it("counts a minimized window as existing", async () => {
+    const { getArm } = await import("../utils/triggers.js");
+    const r = await call("start_recording", { target: "full", startWhen: { window: "window:Notes", timeoutSec: 30 } });
+    expect(r.isError, r.text).toBe(false);
+    const armId = r.data!.sessionId as string;
+    await until(() => getArm(armId)?.status === "started" || getArm(armId)?.status === "failed");
+    expect(getArm(armId)?.status).toBe("started");
+    await call("stop_recording", { sessionId: armId });
+  });
+
+  it("arms when the target is the window still being waited for", async () => {
+    const r = await call("start_recording", { target: "window:Error", startWhen: { window: "window:Error", timeoutSec: 30 } });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data).toMatchObject({ status: "armed" });
+    const stopped = await call("stop_recording", { sessionId: r.data!.sessionId as string });
+    expect(stopped.isError, stopped.text).toBe(false);
+  });
+
+  it("refuses a text condition on a minimized target, which could never show it", async () => {
+    const r = await call("start_recording", { target: "window:Notes", startWhen: { text: "ready", timeoutSec: 30 } });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("minimized");
+    expect(asked).toEqual([]);
+  });
+
+  it("reads the text through the backend the start will use (WGC for a window)", async () => {
+    const { getArm } = await import("../utils/triggers.js");
+    const { armBackend } = await import("../tools/startRecording.js");
+    expect(armBackend({ target: "window:Build" })).toBe("wgc");
+    expect(armBackend({ target: "window:Build", alwaysOnTop: true })).toBe("gdigrab");
+    expect(armBackend({ target: "window:Build", replayBufferSec: 30 })).toBe("gdigrab");
+    expect(armBackend({ target: "full" })).toBeUndefined();
+    expect(armBackend({ target: "full", backend: "ddagrab" })).toBe("ddagrab");
+    // The text never shows, so the arm only polls; each poll is one still.
+    const r = await call("start_recording", { target: "window:Build", startWhen: { text: "ready", timeoutSec: 30 } });
+    expect(r.isError, r.text).toBe(false);
+    const armId = r.data!.sessionId as string;
+    await until(() => stillBackends.length > 0);
+    expect(getArm(armId)?.status).toBe("armed");
+    expect(stillBackends[0]).toBe("wgc");
+    await call("stop_recording", { sessionId: armId });
+  });
+});
+
 describe("start_recording stopWhen (#349)", () => {
   it("stops the session once the text shows", async () => {
     const { getStore } = await import("../context.js");

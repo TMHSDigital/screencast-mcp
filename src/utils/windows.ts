@@ -134,7 +134,7 @@ export function selectWindow(
 }
 
 /** No window matched at all (as opposed to a match that can't be captured). */
-class NoWindowMatch extends ScreencastError {}
+export class NoWindowMatch extends ScreencastError {}
 
 /** The matched window is minimized; capture tools restore it (without
  * focus) and resolve again. */

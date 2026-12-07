@@ -4,7 +4,7 @@ import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, type CaptureBackend } from "../utils/startPlan.js";
-import { MinimizedWindowError, type WindowBounds } from "../utils/windows.js";
+import { MinimizedWindowError, NoWindowMatch, type WindowBounds } from "../utils/windows.js";
 import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { probeDuration, requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
@@ -20,10 +20,11 @@ import {
   MAX_RECORDING_CAP_SEC,
   resolveMaxDuration,
   captureKeyframeArgs,
+  parseTarget,
   type Quality,
 } from "../utils/targets.js";
 import { captureReport, holdPin, minimizeRestored, prepareCapture, resolveCaptureTarget, RESTORE_NOTE, type PreparedCapture } from "../utils/resolveTarget.js";
-import type { WindowPin } from "../utils/windowControl.js";
+import { chooseBackend, type WindowPin } from "../utils/windowControl.js";
 import { WGC_RESTORED_LINE } from "../utils/wgc.js";
 import { resolveLoopbackDevice, resolveVideoDevice } from "../utils/audioDevices.js";
 import { confirmCapture, describeTarget } from "../utils/consent.js";
@@ -256,14 +257,33 @@ export async function textOnTarget(target: string, exactTitle: boolean | undefin
   }
 }
 
-/** True when the window: target exists now. */
+/** True when the window: target exists now. A minimized window exists too:
+ * resolving it throws only because it cannot be captured as it is (#485). */
 async function windowExists(target: string): Promise<boolean> {
   try {
     await resolveCaptureTarget(target.startsWith("window:") ? target : `window:${target}`);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return err instanceof MinimizedWindowError;
   }
+}
+
+/** The backend the start an arm fires will use, so its text check reads the
+ * target the way the recording will (#485, as stopWhen does since #388): the
+ * named one, else WGC for a window when the start would choose it. Pure apart
+ * from the ffmpeg feature check. */
+export function armBackend(args: Pick<StartArgs, "target" | "backend" | "alwaysOnTop" | "replayBufferSec" | "webcam">): CaptureBackend | undefined {
+  if (args.backend) return args.backend;
+  const isWindow = parseTarget(args.target).kind === "window";
+  if (!isWindow) return undefined;
+  return chooseBackend({
+    alwaysOnTop: args.alwaysOnTop,
+    isWindow,
+    wgcAvailable: wgcAvailable(),
+    wgcCompatible: args.replayBufferSec === undefined && !args.webcam,
+    occluded: false,
+    mode: "record",
+  }).backend;
 }
 
 /** Calls an armed recording's start already approved, at arm time (#336). */
@@ -561,10 +581,26 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
     const timeoutSec = when.timeoutSec ?? DEFAULT_ARM_TIMEOUT_SEC;
     const conditions = { ...(when.window ? { window: when.window } : {}), ...(when.text ? { text: when.text } : {}) };
     // A minimized window is fine here: the start restores it, as it does
-    // without startWhen (#404).
-    await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend }).catch((err: unknown) => {
-      if (!(err instanceof MinimizedWindowError)) throw err;
-    });
+    // without startWhen (#404). A window that is not open yet is fine too:
+    // the start resolves it again when it fires, and the window waited for
+    // may be the target itself (#485). Any other problem fails now.
+    const minimized = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend }).then(
+      () => false,
+      (err: unknown) => {
+        if (err instanceof MinimizedWindowError) return true;
+        if (err instanceof NoWindowMatch) return false;
+        throw err;
+      },
+    );
+    // Text is read from the target, and a minimized window shows none, so the
+    // arm would only time out (#485).
+    if (minimized && when.text) {
+      throw new ScreencastError(
+        `startWhen.text reads the target window, which is minimized, so the text could never show.`,
+        "Restore the window before arming, or wait for it with startWhen.window instead.",
+      );
+    }
+    const backend = armBackend(args);
     await confirmCapture(
       server,
       `When ${describeConditions(conditions)} (within ${timeoutSec} s), start recording ${describeTarget(args.target)}` +
@@ -579,7 +615,7 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
       timeoutSec,
       checks: [
         ...(when.window ? [() => windowExists(when.window!)] : []),
-        ...(when.text ? [() => textOnTarget(args.target, args.exactTitle, when.text!)] : []),
+        ...(when.text ? [() => textOnTarget(args.target, args.exactTitle, when.text!, backend)] : []),
       ],
       fire: async () => {
         const handler = tool.handler as (a: unknown, e: unknown) => Promise<CallToolResult>;
