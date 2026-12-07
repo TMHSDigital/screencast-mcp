@@ -34,6 +34,17 @@ const frame = (f: string, t: number) =>
 /** The frame at `t`, scaled to 8x6 RGB. */
 export const rgb = (f: string, t: number) =>
   runFfmpegBuffer(["-v", "error", "-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:6,format=rgb24", "-f", "rawvideo", "-"]);
+/** Frames `from`..`to` (by index, inclusive), scaled to w x h in `fmt`, decoded
+ * in one pass. Unlike a seek by timestamp, which can land on the same frame
+ * twice or skip one depending on the build (#514), this gives the same frames
+ * on every build and runner. */
+const framesByIndex = async (f: string, from: number, to: number, w = 32, h = 24, fmt: "gray" | "rgb24" = "gray") => {
+  const buf = await runFfmpegBuffer([
+    "-v", "error", "-i", f, "-vf", `select='between(n,${from},${to})',scale=${w}:${h},format=${fmt}`, "-fps_mode", "passthrough", "-f", "rawvideo", "-",
+  ]);
+  const size = w * h * (fmt === "gray" ? 1 : 3);
+  return Array.from({ length: Math.floor(buf.length / size) }, (_, i) => buf.subarray(i * size, (i + 1) * size));
+};
 const mean = (b: Buffer) => b.reduce((s, v) => s + v, 0) / b.length;
 const meanDiff = (a: Buffer, b: Buffer) => a.reduce((s, v, i) => s + Math.abs(v - (b[i] ?? 0)), 0) / a.length;
 
@@ -212,14 +223,16 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(r.steps).toEqual(["enhance stabilize (vidstab, two-pass)"]);
     expect((await streams(out)).video).toBeCloseTo(3, 0);
     expect(trfs()).toEqual([]);
-    // How much the picture moves from one frame to the next, across the clip.
-    // Ten pairs and a loose bound: the measure swings with the build and the
-    // runner (one CI job read 0.77 of the input over five pairs).
+    // How much the picture moves from one frame to the next, across the
+    // clip: consecutive frames 18..39 by index (21 pairs), the same on every
+    // build. Grabbing pairs by timestamp could land twice on one frame or skip
+    // one, and made the measure swing from run to run (#514).
     const jitter = async (f: string) => {
-      const at = Array.from({ length: 10 }, (_, k) => 0.6 + k * 0.2);
+      const fr = await framesByIndex(f, 18, 39);
+      expect(fr).toHaveLength(22);
       let sum = 0;
-      for (const t of at) sum += meanDiff(await frame(f, t), await frame(f, t + 1 / 30));
-      return sum / at.length;
+      for (let i = 1; i < fr.length; i++) sum += meanDiff(fr[i - 1]!, fr[i]!);
+      return sum / (fr.length - 1);
     };
     expect(await jitter(out)).toBeLessThan((await jitter(shaky)) * 0.85);
 
@@ -707,8 +720,12 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     for (let i = 0; i < lt.length; i += 3) if (lt[i + 2]! > lt[i]! + 60) blue++;
     expect(blue).toBeGreaterThan(200);
     // The outro card has a gradient: darker at the top than the bottom.
-    const top = await region(4.6, "640:20:0:0");
-    const bottom = await region(4.6, "640:20:0:340");
+    // Frame 138 (4.6 s at 30 fps) by index, not by a timestamp seek (#514).
+    const [card138] = await framesByIndex(out, 138, 138, 640, 360, "rgb24");
+    expect(card138, "no frame 138").toBeDefined();
+    const rows = (y: number, n: number) => card138!.subarray(y * 640 * 3, (y + n) * 640 * 3);
+    const top = rows(0, 20);
+    const bottom = rows(340, 20);
     // Blue rises most down this gradient; older apt ffmpeg renders it softer, so the margin is small.
     const blueMean = (buf: Buffer) => {
       let sum = 0;
