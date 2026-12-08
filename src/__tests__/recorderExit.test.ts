@@ -23,7 +23,7 @@ vi.mock("../utils/lifecycle.js", async (orig) => ({
 }));
 
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
-import { attachExitHandler, resumeSession, settleCapture, type CaptureWatch } from "../utils/recorder.js";
+import { attachExitHandler, captureHealthWarning, resumeSession, settleCapture, type CaptureWatch } from "../utils/recorder.js";
 import { clearPausing, markPausing, partPath, sessionEnded } from "../utils/pause.js";
 import { WGC_WINDOW_CLOSED_EXIT } from "../utils/wgc.js";
 
@@ -49,7 +49,7 @@ function exit(child: FakeChild, code: number | null): void {
 }
 
 const asChild = (c: FakeChild) => c as unknown as ChildProcess;
-const watch = (tail = ""): CaptureWatch => ({ head: () => "", tail: () => tail, outputAt: () => null });
+const watch = (tail = "", stats: ReturnType<CaptureWatch["stats"]> = null): CaptureWatch => ({ head: () => "", tail: () => tail, outputAt: () => null, stats: () => stats });
 
 let dir: string;
 let n = 0;
@@ -218,7 +218,7 @@ describe("settleCapture (#297)", () => {
   it("wgc: running once the start banner is printed", async () => {
     const child = fakeChild();
     let head = "";
-    const w: CaptureWatch = { head: () => head, tail: () => "", outputAt: () => null };
+    const w: CaptureWatch = { head: () => head, tail: () => "", outputAt: () => null, stats: () => null };
     const p = settleCapture(asChild(child), w, "wgc");
     head = BANNER;
     child.stderr.emit("data", Buffer.from(BANNER));
@@ -274,5 +274,39 @@ describe("resume failures (#297)", () => {
 
     await expect(resumeSession(store, rec, "ffmpeg")).rejects.toThrow(`No session with id "${rec.id}".`);
     expect(store.getChild(rec.id)).toBeUndefined();
+  });
+});
+
+describe("capture health (#464)", () => {
+  it("adds each part's frame counts to the session when its capture exits", () => {
+    const store = newStore();
+    const rec = recording({ status: "paused" });
+    store.create(rec);
+    // Two parts of a paused-and-resumed recording, each with its own capture.
+    for (const stats of [{ frames: 300, dropped: 4, duplicated: 1, fps: 30 }, { frames: 150, dropped: 20, duplicated: 0, fps: 28 }]) {
+      const child = fakeChild();
+      store.attachChild(rec.id, asChild(child));
+      attachExitHandler(store, rec.id, asChild(child), { backend: "gdigrab", maxDurationSec: 0, spawnedAt: Date.now(), watch: watch("", stats) });
+      markPausing(rec.id);
+      exit(child, 0);
+      clearPausing(rec.id);
+    }
+    expect(store.get(rec.id)?.captureStats).toEqual({ frames: 450, dropped: 24, duplicated: 1 });
+  });
+
+  it("records nothing for a capture that printed no stats (the WGC recorder)", () => {
+    const store = newStore();
+    const { rec, child } = running(store, {}, { backend: "wgc" });
+    exit(child, 0);
+    expect(store.get(rec.id)?.captureStats).toBeUndefined();
+  });
+
+  it("warns, with what to change, only above 2% dropped", () => {
+    expect(captureHealthWarning(undefined, 30)).toBeNull();
+    expect(captureHealthWarning({ frames: 1000, dropped: 0 }, 30)).toBeNull();
+    expect(captureHealthWarning({ frames: 1000, dropped: 20 }, 30)).toBeNull(); // 1.96%
+    const w = captureHealthWarning({ frames: 900, dropped: 100 }, 60)!;
+    expect(w).toContain("dropped 100 of 1000 frames (10.0%)");
+    expect(w).toMatch(/lower fps \(now 60\).*"draft".*"ddagrab"/);
   });
 });

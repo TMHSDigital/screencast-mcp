@@ -86,6 +86,9 @@ export interface SessionRecord {
   encoder?: VideoEncoder;
   /** How to start another segment after pause_recording (#200). */
   capture?: SegmentCapture;
+  /** Frame counts from the capture's stats line, summed over its parts
+   * (#464). Absent when the capture printed none (the WGC recorder). */
+  captureStats?: { frames: number; dropped: number; duplicated: number };
   /** The recorded segments (#200): finished parts and the one running now. */
   segments?: SegmentState;
   /** Webcam sidecar (#200). */

@@ -67,7 +67,7 @@ function exit(child: FakeChild, code: number): void {
 }
 
 const asChild = (c: FakeChild) => c as unknown as ChildProcess;
-const watch: CaptureWatch = { head: () => "", tail: () => "", outputAt: () => null };
+const watch: CaptureWatch = { head: () => "", tail: () => "", outputAt: () => null, stats: () => null };
 
 let dir: string;
 let n = 0;

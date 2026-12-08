@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `transcribe`, captions, `cut_by_transcript` and `index_recording { transcript: "whisper" }` find a Whisper model on their own: when no `model` argument or `SCREENCAST_WHISPER_MODEL` names one, they use the first `ggml-*.bin` in `SCREENCAST_HOME/models`. `screencast-mcp setup --whisper-model <tiny.en|tiny|base.en|base|small.en|small>` downloads one into that folder from the whisper.cpp repository on Hugging Face and checks it against a pinned SHA-256 and size (deleting it on a mismatch); `--dry-run` shows the URL and size. It runs in `setup` only; the server never downloads anything. `doctor` reports a `whisper` block (filter, model, where it came from, the models folder) and, with no model, a note with the command, not a problem (#463).
+- `stop_recording` and `get_session` report the capture's frame counts as `captureStats: { frames, dropped, duplicated }` (summed over the parts of a paused recording), and `stop_recording` adds a warning when more than 2% of frames were dropped, naming what to change: a lower fps, `quality: "draft"`, `backend: "ddagrab"`, or a smaller target. ffmpeg printed the counts all along, but they only reached a log notification most clients never show the model. The WGC recorder prints none, so its recordings have no counts (#464).
 
 ## [0.62.0] - 2026-12-08
 

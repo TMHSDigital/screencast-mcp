@@ -248,5 +248,14 @@ describe("log messages (#222)", () => {
       ["warning", "[dshow @ 0x1] real-time buffer too full! frame dropped!", { sessionId: "rec-9", source: "ffmpeg" }],
       ["warning", "The recording has dropped 4 frame(s) so far.", { sessionId: "rec-9", dropped: 4 }],
     ]);
+    // The counts are kept on every stats line, not only when reported (#464).
+    expect(watch.stats()).toEqual({ frames: 50, dropped: 7, duplicated: 0, fps: 10 });
+  });
+
+  it("keeps the latest frame, drop and dup counts, and none before any stats line (#464)", () => {
+    const watch = new StderrWatch(() => ({}), () => {});
+    expect(watch.stats()).toBeNull();
+    watch.feed("frame= 1200 fps= 29.5 q=23.0 size=   4096kB time=00:00:40.00 bitrate= 838.9kbits/s dup=3 drop=12 speed=0.98x\r");
+    expect(watch.stats()).toEqual({ frames: 1200, dropped: 12, duplicated: 3, fps: 29.5 });
   });
 });

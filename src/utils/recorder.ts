@@ -6,7 +6,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { logMessage, StderrWatch } from "./logging.js";
+import { logMessage, StderrWatch , type CaptureStats } from "./logging.js";
 import { parseCaptureStart } from "./clock.js";
 import { whenFinalized } from "./finalizers.js";
 import { buildCaptureArgs } from "./targets.js";
@@ -32,6 +32,22 @@ export interface CaptureWatch {
   /** When ffmpeg announced its output (≈ the first frame for sources whose
    * banner carries no wall-clock start, like ddagrab). */
   outputAt(): number | null;
+  /** The capture's latest frame counts (#464). */
+  stats(): CaptureStats | null;
+}
+
+/** Frame drops above this share of the frames get a warning (#464). */
+export const DROP_WARN_SHARE = 0.02;
+
+/** A warning for a capture that dropped too many frames, or null. Pure. */
+export function captureHealthWarning(stats: { frames: number; dropped: number } | undefined, fps: number): string | null {
+  if (!stats || stats.dropped <= 0) return null;
+  const share = stats.dropped / (stats.frames + stats.dropped);
+  if (share <= DROP_WARN_SHARE) return null;
+  return (
+    `The capture dropped ${stats.dropped} of ${stats.frames + stats.dropped} frames (${(share * 100).toFixed(1)}%), so the video stutters. ` +
+    `Re-record with a lower fps (now ${fps}), quality "draft", or backend "ddagrab" (GPU capture), or record a smaller target.`
+  );
 }
 
 /** Collect a capture child's stderr and forward warnings and dropped frames
@@ -51,7 +67,7 @@ export function watchStderr(child: ChildProcess, sessionId: string): CaptureWatc
   child.on("error", (err) => {
     tail += `\n${err.message}`;
   });
-  return { head: () => head, tail: () => tail, outputAt: () => outputAt };
+  return { head: () => head, tail: () => tail, outputAt: () => outputAt, stats: () => watch.stats() };
 }
 
 /** The last lines of stderr, for an error message. */
@@ -111,6 +127,14 @@ export function attachExitHandler(
     const attached = store.getChild(id);
     if (attached && attached !== child) return;
     store.detachChild(id, child);
+    // Add this part's frame counts to the session's (#464): a paused
+    // recording's parts each run their own capture.
+    const part = opts.watch.stats();
+    const before = store.get(id);
+    if (part && before) {
+      const sum = before.captureStats ?? { frames: 0, dropped: 0, duplicated: 0 };
+      store.tryUpdate(id, { captureStats: { frames: sum.frames + part.frames, dropped: sum.dropped + part.dropped, duplicated: sum.duplicated + part.duplicated } });
+    }
     if (!isPausing(id)) endSession(id);
     const cur = store.get(id);
     if (!cur || cur.status !== "recording" || store.isStopping(id)) return;

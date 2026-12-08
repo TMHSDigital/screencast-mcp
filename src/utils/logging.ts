@@ -67,11 +67,35 @@ export const DROP_REPORT_INTERVAL_MS = 10_000;
  * warning line is forwarded once, and a growing `drop=` count in the stats
  * line is reported at most every DROP_REPORT_INTERVAL_MS.
  */
+/** A capture's frame counts from ffmpeg's stats line (#464). */
+export interface CaptureStats {
+  /** Frames written. */
+  frames: number;
+  /** Frames the capture could not keep up with. */
+  dropped: number;
+  /** Frames repeated to keep the rate. */
+  duplicated: number;
+  /** The rate ffmpeg last reported. */
+  fps: number | null;
+}
+
+/** One `key=value` number from an ffmpeg stats line, or null. Pure. */
+function statNumber(line: string, key: string): number | null {
+  const m = new RegExp(`\\b${key}=\\s*([\\d.]+)`).exec(line);
+  return m ? Number(m[1]) : null;
+}
+
 export class StderrWatch {
   private partial = "";
   private readonly seen = new Set<string>();
-  private dropped = 0;
+  private reportedDrops = 0;
   private lastDropReport = -Infinity;
+  private latest: CaptureStats | null = null;
+
+  /** The latest frame counts, or null before ffmpeg printed any. */
+  stats(): CaptureStats | null {
+    return this.latest ? { ...this.latest } : null;
+  }
 
   constructor(
     private readonly data: () => Record<string, unknown>,
@@ -88,10 +112,18 @@ export class StderrWatch {
   private line(line: string): void {
     if (!line) return;
     if (PROGRESS.test(line)) {
-      const drop = Number(/\bdrop=\s*(\d+)/.exec(line)?.[1] ?? 0);
-      if (drop > this.dropped && this.now() - this.lastDropReport >= DROP_REPORT_INTERVAL_MS) {
+      const drop = statNumber(line, "drop") ?? 0;
+      // Kept on every stats line, so the counts at the stop are the final ones
+      // (#464); the log message below still goes out at most every 10 s.
+      this.latest = {
+        frames: statNumber(line, "frame") ?? this.latest?.frames ?? 0,
+        dropped: drop,
+        duplicated: statNumber(line, "dup") ?? 0,
+        fps: statNumber(line, "fps"),
+      };
+      if (drop > this.reportedDrops && this.now() - this.lastDropReport >= DROP_REPORT_INTERVAL_MS) {
         this.lastDropReport = this.now();
-        this.dropped = drop;
+        this.reportedDrops = drop;
         this.send("warning", `The recording has dropped ${drop} frame(s) so far.`, { ...this.data(), dropped: drop });
       }
       return;

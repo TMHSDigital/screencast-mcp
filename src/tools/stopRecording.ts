@@ -14,6 +14,7 @@ import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
 import { disarm, getArm, isArmId, whenStarted } from "../utils/triggers.js";
 import { finishReplay, replayEventsPatch, type ReplayStopResult } from "../utils/replay.js";
 import { segmentsPending, webcamPlacement, type WebcamInfo } from "../utils/pause.js";
+import { captureHealthWarning } from "../utils/recorder.js";
 
 /** A replay buffer's fate, for the stop result (#197). */
 function replayReport(r: ReplayStopResult): Record<string, unknown> {
@@ -210,6 +211,9 @@ export function register(server: McpServer): void {
               ? { eventsPath: updated.events.path, events: updated.events.summary ?? {}, ...(updated.events.error ? { eventsError: updated.events.error } : {}) }
               : {}),
             fileExists: existsSync(record.outputPath),
+            // Frame counts and a warning when the capture could not keep up (#464).
+            ...(updated?.captureStats ? { captureStats: updated.captureStats } : {}),
+            ...(captureHealthWarning(updated?.captureStats, record.fps) ? { warnings: [captureHealthWarning(updated?.captureStats, record.fps)!] } : {}),
             ...(look ? { preview: look.preview } : {}),
             note: graceful
               ? "ffmpeg quit cleanly; file finalized."
