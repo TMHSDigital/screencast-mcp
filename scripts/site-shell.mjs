@@ -60,7 +60,7 @@ export function page({ path, title, description, root, crumbs, body, type = "art
       <p class="crumbs">${crumbs}</p>
 ${body}
     <footer>
-      <span>Built by <a href="https://github.com/TMHSDigital">TMHSDigital</a></span>
+      <span>Built by <a href="https://github.com/TMHSDigital">TMHSDigital</a> &middot; <a href="https://github.com/sponsors/TMHSDigital">Sponsor the project</a></span>
       <span>License: <a href="https://github.com/TMHSDigital/screencast-mcp/blob/main/LICENSE">CC BY-NC-ND 4.0</a> &middot; free for non-commercial use</span>
     </footer>
   </main>

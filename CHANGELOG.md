@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- Sponsorship: the repository shows a Sponsor button (`.github/FUNDING.yml`), `npm fund` lists the project through the new `funding` field in `package.json`, and the README and the docs site footer link to GitHub Sponsors (#201).
+
 ## [0.61.1] - 2026-12-07
 
 ### Fixed

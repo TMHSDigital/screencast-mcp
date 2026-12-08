@@ -11,6 +11,7 @@ Local ffmpeg over stdio. No cloud service, no telemetry. Free for non-commercial
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-6E56CF)](https://registry.modelcontextprotocol.io/v0/servers?search=screencast-mcp)
 [![CI](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml)
 [![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/license-CC--BY--NC--ND--4.0-green)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-TMHSDigital-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/TMHSDigital)
 
 [**Quick start**](#quick-start) · [Workflows](#workflows) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [**Docs site**](https://tmhsdigital.github.io/screencast-mcp/)
 
@@ -333,6 +334,12 @@ Supported ([#246](https://github.com/TMHSDigital/screencast-mcp/issues/246)): CI
 - **App logs only when you name them.** `start_recording` `logs` reads just the files you list, and only lines written while it records; they are stored next to the recording and masked for secrets before they reach an index or a bug report.
 - **Deleting data.** `delete_recording` removes a recording with its sidecars (event log, webcam, transcript, index with its screen text, markers) and registry entry, asking you first when the client supports it. Otherwise delete files under `SCREENCAST_HOME`, or set `SCREENCAST_RETENTION_DAYS` (and `SCREENCAST_EDITS_RETENTION_DAYS` for edits); recordings are never deleted automatically.
 
+## Sponsor
+
+Screencast MCP is built in the open by TMHSDigital. If it records, checks, or demos your work, [sponsoring on GitHub](https://github.com/sponsors/TMHSDigital) keeps it maintained: new FFmpeg and Windows releases, the CI that tests every release on x64 and ARM64, and the next tools on the [roadmap](ROADMAP.md). `npm fund` in a project that uses it links here too.
+
+Sponsoring does not change the license; for commercial use see [License](#license).
+
 ## Contributing
 
 Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) (development setup and project structure) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security reports go through [SECURITY.md](SECURITY.md).
@@ -346,7 +353,7 @@ Released under the [CC-BY-NC-ND-4.0](LICENSE) license: free to use and share for
 <div align="center">
 <br />
 
-[**Documentation**](https://tmhsdigital.github.io/screencast-mcp/) · [**Roadmap**](ROADMAP.md) · [**Report an issue**](https://github.com/TMHSDigital/screencast-mcp/issues) · [**License**](LICENSE)
+[**Documentation**](https://tmhsdigital.github.io/screencast-mcp/) · [**Sponsor**](https://github.com/sponsors/TMHSDigital) · [**Roadmap**](ROADMAP.md) · [**Report an issue**](https://github.com/TMHSDigital/screencast-mcp/issues) · [**License**](LICENSE)
 
 <sub>Built by <a href="https://github.com/TMHSDigital">TMHSDigital</a> · <a href="#screencast-mcp">Back to top ↑</a></sub>
 
