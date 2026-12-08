@@ -4,7 +4,7 @@
  * pause point while it is paused, #200).
  */
 import { errorMessage, ScreencastError } from "./errors.js";
-import { insertMarker, markerTimeSec, markersPath, writeMarkers, type Marker } from "./chapters.js";
+import { editMarker, insertMarker, markerTimeSec, markersPath, writeMarkers, type Marker, type MarkerEdit } from "./chapters.js";
 import { recordedSec } from "./pause.js";
 import type { SessionStore } from "./sessions.js";
 
@@ -14,6 +14,33 @@ export interface SessionMarkerResult {
   markersPath: string;
   live: boolean;
   warning?: string;
+}
+
+/** Rename, move or remove one of a session's markers (#466), in the session
+ * record and its sidecar, so the two keep agreeing. */
+export function editSessionMarker(store: SessionStore, sessionId: string, edit: MarkerEdit): SessionMarkerResult & { markers: Marker[] } {
+  const record = store.get(sessionId);
+  if (!record) throw new ScreencastError(`No session with id "${sessionId}".`);
+  if (edit.action === "move" && record.durationSec != null && edit.t > record.durationSec) {
+    throw new ScreencastError(`at ${edit.t}s is past the end of the recording (${record.durationSec}s).`);
+  }
+  const markers = editMarker(record.markers ?? [], edit);
+  store.update(sessionId, { markers });
+  let sidecar = markersPath(record.outputPath);
+  let warning: string | undefined;
+  try {
+    sidecar = writeMarkers(record.outputPath, markers, sessionId);
+  } catch (err) {
+    warning = `Saved in the session, but the sidecar ${sidecar} could not be written: ${errorMessage(err)}`;
+  }
+  return {
+    t: edit.action === "move" ? edit.t : 0,
+    count: markers.length,
+    markersPath: sidecar,
+    live: record.status === "recording" || record.status === "paused",
+    markers,
+    ...(warning ? { warning } : {}),
+  };
 }
 
 export function addSessionMarker(store: SessionStore, sessionId: string, label: string, at?: number): SessionMarkerResult {

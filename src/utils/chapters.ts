@@ -90,6 +90,33 @@ export function insertMarker(list: readonly Marker[], marker: Marker): Marker[] 
   return i === -1 ? [...list, m] : [...list.slice(0, i), m, ...list.slice(i)];
 }
 
+/** A change to one existing marker (#466), picked by its 1-based place in
+ * time order, as a list shows it: labels can repeat, places cannot. */
+export type MarkerEdit =
+  | { action: "rename"; index: number; label: string }
+  | { action: "move"; index: number; t: number }
+  | { action: "remove"; index: number };
+
+/** Apply one MarkerEdit; returns the new list in time order. Pure. */
+export function editMarker(list: readonly Marker[], edit: MarkerEdit): Marker[] {
+  const sorted = [...list].sort((a, b) => a.t - b.t);
+  const i = edit.index - 1;
+  const old = sorted[i];
+  if (!Number.isInteger(edit.index) || !old) {
+    throw new ScreencastError(
+      sorted.length === 0 ? "There are no markers to change." : `No marker ${edit.index}: pick 1 to ${sorted.length} (action list shows them).`,
+    );
+  }
+  const rest = [...sorted.slice(0, i), ...sorted.slice(i + 1)];
+  if (edit.action === "remove") return rest;
+  if (edit.action === "rename") {
+    const label = cleanLabel(edit.label);
+    if (!label) throw new ScreencastError("A marker needs a non-empty label.");
+    return [...sorted.slice(0, i), { ...old, label }, ...sorted.slice(i + 1)];
+  }
+  return insertMarker(rest, { ...old, t: edit.t });
+}
+
 function isMarker(v: unknown): v is Marker {
   const m = v as Marker;
   return !!m && typeof m.t === "number" && Number.isFinite(m.t) && m.t >= 0 && typeof m.label === "string";

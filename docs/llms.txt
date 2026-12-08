@@ -31,7 +31,7 @@ Every tool is an explicit call: nothing records on its own. Tools return file pa
 - [list_sessions](https://tmhsdigital.github.io/screencast-mcp/tools/list_sessions.html): List recording sessions, newest first: id, status, target, output path, duration, and whether the recorder is alive.
 - [get_session](https://tmhsdigital.github.io/screencast-mcp/tools/get_session.html): Inspect a single recording session by id, including live status and whether its output file exists on disk.
 - [read_events](https://tmhsdigital.github.io/screencast-mcp/tools/read_events.html): Read the input events (clicks, scroll, cursor, shortcuts, typing bursts) of a recording made with events: true, in video seconds and pixels; e.g. types: ['down'], then sample_frames there.
-- [add_marker](https://tmhsdigital.github.io/screencast-mcp/tools/add_marker.html): Mark a labelled moment on a recording, live or at a second.
+- [add_marker](https://tmhsdigital.github.io/screencast-mcp/tools/add_marker.html): Mark a labelled moment on a recording, live or at a second; or list, rename, move or remove markers.
 - [review_recording](https://tmhsdigital.github.io/screencast-mcp/tools/review_recording.html): Open a recording for a person to review: in MCP Apps clients an inline player to scrub, trim, and redact, then export; elsewhere just the video's details.
 - [player_frames](https://tmhsdigital.github.io/screencast-mcp/tools/player_frames.html): Preview frames for the review player: JPEGs on an even grid over the video plus frames at scene changes, with their real times.
 - [screenshot](https://tmhsdigital.github.io/screencast-mcp/tools/screenshot.html): Capture one PNG of the screen, a monitor, a window, or a region, returned inline and by path.

@@ -84,3 +84,64 @@ describe("add_marker (#174)", () => {
     expect((await call("add_marker", { sessionId: "nope", label: "x" })).text).toMatch(/No session/);
   });
 });
+
+describe("add_marker list, rename, move, remove (#466)", () => {
+  type Listed = { index: number; t: number; label: string };
+  const listed = (r: { json: Record<string, unknown> | null }) => r.json!.markers as Listed[];
+
+  it("edits a session's markers in the record and the sidecar together", async () => {
+    const { getStore } = await import("../context.js");
+    const output = join(home, "edit.mp4");
+    getStore().create({
+      id: "rec-edit",
+      target: "full",
+      outputPath: output,
+      fps: 30,
+      quality: "standard",
+      pid: null,
+      status: "stopped",
+      startedAt: new Date().toISOString(),
+      durationSec: 30,
+    });
+    for (const [label, at] of [["intro", 1], ["dup", 5], ["dup", 9]] as const) {
+      await call("add_marker", { sessionId: "rec-edit", label, at });
+    }
+    expect(listed(await call("add_marker", { sessionId: "rec-edit", action: "list" }))).toEqual([
+      { index: 1, t: 1, label: "intro" },
+      { index: 2, t: 5, label: "dup" },
+      { index: 3, t: 9, label: "dup" },
+    ]);
+
+    // Duplicate labels: the index picks the one meant.
+    await call("add_marker", { sessionId: "rec-edit", action: "rename", index: 3, label: "fixed" });
+    // Moving re-sorts: "dup" at 5 goes after "fixed" at 9.
+    const moved = await call("add_marker", { sessionId: "rec-edit", action: "move", index: 2, at: 12 });
+    expect(listed(moved).map((m) => m.label)).toEqual(["intro", "fixed", "dup"]);
+    expect((await call("add_marker", { sessionId: "rec-edit", action: "move", index: 1, at: 99 })).text).toMatch(/past the end/);
+    const removed = await call("add_marker", { sessionId: "rec-edit", action: "remove", index: 1 });
+    expect(removed.json!.count).toBe(2);
+
+    const session = await call("get_session", { sessionId: "rec-edit" });
+    const sidecar = JSON.parse(readFileSync(join(home, "edit.mp4.markers.json"), "utf8"));
+    const want = [{ t: 9, label: "fixed" }, { t: 12, label: "dup" }];
+    expect((session.json!.markers as Listed[]).map(({ t, label }) => ({ t, label }))).toEqual(want);
+    expect(sidecar.markers.map(({ t, label }: Listed) => ({ t, label }))).toEqual(want);
+    expect(sidecar.sessionId).toBe("rec-edit");
+  });
+
+  it("edits a plain file's sidecar and names what is missing", async () => {
+    const video = join(home, "plain2.mp4");
+    writeFileSync(video, "x");
+    expect((await call("add_marker", { input: video, action: "remove", index: 1 })).text).toMatch(/no markers/);
+    await call("add_marker", { input: video, label: "a", at: 2 });
+    await call("add_marker", { input: video, label: "b", at: 4 });
+    expect((await call("add_marker", { input: video, action: "remove" })).text).toMatch(/Pass index/);
+    expect((await call("add_marker", { input: video, action: "rename", index: 1 })).text).toMatch(/Pass label/);
+    expect((await call("add_marker", { input: video, action: "move", index: 1 })).text).toMatch(/Pass at/);
+    expect((await call("add_marker", { input: video, action: "remove", index: 3 })).text).toMatch(/pick 1 to 2/);
+    const res = await call("add_marker", { input: video, action: "remove", index: 1 });
+    expect(listed(res)).toEqual([{ index: 1, t: 4, label: "b" }]);
+    expect(listed(await call("add_marker", { input: video, action: "list" }))).toEqual([{ index: 1, t: 4, label: "b" }]);
+    expect((await call("add_marker", { input: video })).text).toMatch(/Pass label/);
+  });
+});

@@ -244,14 +244,16 @@ Minimal call:
 
 **Add Marker** (since v0.45.0)
 
-Mark a labelled moment on a recording, live or at a second. Kept in the session and a sidecar; chapters and pipeline turn markers into chapters.
+Mark a labelled moment on a recording, live or at a second; or list, rename, move or remove markers. Kept in the session and a sidecar; chapters and pipeline turn markers into chapters.
 
 Parameters:
 
-- `label` (string; required, at most 200 characters): e.g. "bug appears".
+- `action` ("add" | "list" | "rename" | "move" | "remove"): Default add.
+- `label` (string; at most 200 characters): e.g. "bug appears"; the new label for rename.
 - `sessionId` (string): Recording to mark (a stopped one needs at).
 - `input` (string): Or a video path (needs at).
-- `at` (number; ≥ 0): Video second (default: now, while recording).
+- `at` (number; ≥ 0): Video second (default: now, while recording); the new time for move.
+- `index` (integer; ≥ 1, ≤ 9007199254740991): Marker to change, as list numbers them.
 
 Minimal call:
 

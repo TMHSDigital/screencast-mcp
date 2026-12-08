@@ -574,19 +574,30 @@
     "title": "Add Marker",
     "annotations": {
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Mark a labelled moment on a recording, live or at a second. Kept in the session and a sidecar; chapters and pipeline turn markers into chapters.",
+    "description": "Mark a labelled moment on a recording, live or at a second; or list, rename, move or remove markers. Kept in the session and a sidecar; chapters and pipeline turn markers into chapters.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "action": {
+          "description": "Default add.",
+          "type": "string",
+          "enum": [
+            "add",
+            "list",
+            "rename",
+            "move",
+            "remove"
+          ]
+        },
         "label": {
+          "description": "e.g. \"bug appears\"; the new label for rename.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 200,
-          "description": "e.g. \"bug appears\"."
+          "maxLength": 200
         },
         "sessionId": {
           "description": "Recording to mark (a stopped one needs at).",
@@ -599,14 +610,17 @@
           "minLength": 1
         },
         "at": {
-          "description": "Video second (default: now, while recording).",
+          "description": "Video second (default: now, while recording); the new time for move.",
           "type": "number",
           "minimum": 0
+        },
+        "index": {
+          "description": "Marker to change, as list numbers them.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
-      },
-      "required": [
-        "label"
-      ]
+      }
     }
   },
   {
