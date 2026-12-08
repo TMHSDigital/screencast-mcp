@@ -16,6 +16,10 @@ vi.mock("node:child_process", async (orig) => {
   const { PassThrough } = await import("node:stream");
   return {
     ...real,
+    // ffmpeg.ts's own calls reach its unmocked requireFfmpeg, which checks
+    // the binaries with spawnSync: answer as a working ffmpeg, so the test
+    // runs where none is installed (the publish job).
+    spawnSync: () => ({ status: 0, stdout: "", stderr: "", pid: 0, output: [], signal: null }),
     spawn: (_cmd: string, args: string[]) => {
       calls.push(args);
       const child = Object.assign(new EventEmitter(), { pid: 4242, exitCode: null as number | null, stdout: new PassThrough(), stderr: new PassThrough(), stdin: null, kill: () => true });
