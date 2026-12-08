@@ -107,15 +107,20 @@ describe("edits retention (#413)", () => {
   it("schedules nothing when both settings are off, and prunes again on its timer", async () => {
     const base = mkdtempSync(join(root, "sched-"));
     const lines: string[] = [];
-    const opts = { root: () => base, log: (l: string) => void lines.push(l), intervalMs: 1_000 };
+    // Each finished prune resolves the next waiter: the test waits on the
+    // prunes themselves, not on wall time, so a loaded machine cannot fail it (#515).
+    const waiters: Array<() => void> = [];
+    const pruned = () => new Promise<void>((r) => waiters.push(r));
+    const opts = { root: () => base, log: (l: string) => void lines.push(l), intervalMs: 1_000, afterRun: () => waiters.shift()?.() };
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       expect(vi.getTimerCount()).toBe(0);
       startRetention({ ...opts, env: {} })();
       expect(vi.getTimerCount()).toBe(0);
+      const first = pruned();
       const stop = startRetention({ ...opts, env: { [EDITS_RETENTION_ENV]: "30" } });
       expect(vi.getTimerCount()).toBe(1);
-      await new Promise((r) => setTimeout(r, 100)); // let the first prune (of nothing) finish
+      await first; // the first prune, of nothing
       expect(lines).toEqual([]);
       // A file that ages past the cutoff while the server runs goes on the next tick.
       const p = join(base, "edits", "later.mp4");
@@ -123,12 +128,31 @@ describe("edits retention (#413)", () => {
       writeFileSync(p, "x");
       const t = (Date.now() - 40 * DAY) / 1000;
       utimesSync(p, t, t);
+      const second = pruned();
       vi.advanceTimersByTime(1_000);
-      for (let i = 0; i < 200 && existsSync(p); i++) await new Promise((r) => setTimeout(r, 5));
+      await second;
       expect(existsSync(p)).toBe(false);
       expect(lines.join("\n")).toMatch(/Deleted 1 edit file\(s\) older than 30 day\(s\) \(SCREENCAST_EDITS_RETENTION_DAYS\)/);
       stop();
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips a tick while a prune is still running instead of overlapping it (#515)", async () => {
+    const base = mkdtempSync(join(root, "overlap-"));
+    let runs = 0;
+    const waiters: Array<() => void> = [];
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const done = new Promise<void>((r) => waiters.push(r));
+      const stop = startRetention({ root: () => base, log: () => {}, intervalMs: 1_000, env: { [EDITS_RETENTION_ENV]: "30" }, afterRun: () => { runs++; waiters.shift()?.(); } });
+      // Three ticks before the first prune has had a chance to finish.
+      vi.advanceTimersByTime(3_000);
+      await done;
+      expect(runs).toBe(1);
+      stop();
     } finally {
       vi.useRealTimers();
     }

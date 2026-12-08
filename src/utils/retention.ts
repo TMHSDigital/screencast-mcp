@@ -164,11 +164,23 @@ export async function runRetention(opts: RetentionOptions = {}): Promise<void> {
 /** Prune now, then every RETENTION_INTERVAL_MS while the server runs (#413).
  * The timer is unref'd so it never keeps the process alive. Returns a stop
  * function; nothing is scheduled when both settings are off. */
-export function startRetention(opts: RetentionOptions & { intervalMs?: number } = {}): () => void {
+export function startRetention(opts: RetentionOptions & { intervalMs?: number; afterRun?: () => void } = {}): () => void {
   const env = opts.env ?? process.env;
   if (retentionDays(env) === null && editsRetentionDays(env) === null) return () => {};
-  void runRetention(opts);
-  const timer = setInterval(() => void runRetention(opts), opts.intervalMs ?? RETENTION_INTERVAL_MS);
+  // One prune at a time: a tick that comes while one still runs (a slow disk,
+  // a huge folder) is skipped rather than overlapping it. afterRun is called
+  // when each prune ends, so a caller can wait for it (#515).
+  let running = false;
+  const tick = () => {
+    if (running) return;
+    running = true;
+    void runRetention(opts).finally(() => {
+      running = false;
+      opts.afterRun?.();
+    });
+  };
+  tick();
+  const timer = setInterval(tick, opts.intervalMs ?? RETENTION_INTERVAL_MS);
   timer.unref?.();
   return () => clearInterval(timer);
 }
