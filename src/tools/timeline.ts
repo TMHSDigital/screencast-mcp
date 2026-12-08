@@ -223,7 +223,7 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
     const ext = args.encode?.container ?? (args.encode?.codec === "prores" ? "mov" : args.encode?.codec === "vp9" ? "webm" : "mp4");
     const output = editOutput(args.output, "timeline", `.${ext}`, { overwrite: args.overwrite, anyContainer: !!args.encode });
     if (args.encode) {
-      const pick = resolveExportEncoder(args.encode);
+      const pick = await resolveExportEncoder(args.encode);
       if (pick.note) warnings.push(pick.note);
       const ex = exportArgs(args.encode, pick.encoder, quality, seq.durationSec, seq.hasAudio, join(work, "pass"));
       tail = [...ex.video, ...(ex.twoPass ? ["-pass", "2"] : []), ...ex.audio, ...(ex.faststart ? ["-movflags", "+faststart"] : [])];

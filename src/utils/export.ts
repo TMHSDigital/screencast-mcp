@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { spawnSync } from "node:child_process";
 import { ScreencastError } from "./errors.js";
-import { requireFfmpeg } from "./ffmpeg.js";
+import { requireFfmpeg, runCapture } from "./ffmpeg.js";
 import type { Quality } from "./encode.js";
 import { QUALITY_PRESETS } from "./encode.js";
 
@@ -226,8 +226,8 @@ export function hasEncoder(name: string): boolean {
   if (cached !== undefined) return cached;
   let found: boolean;
   try {
-    const r = spawnSync(requireFfmpeg().ffmpeg, ["-hide_banner", "-h", `encoder=${name}`], { encoding: "utf8", windowsHide: true, timeout: 10_000 });
-    found = new RegExp(`^Encoder ${name.replace(/[-]/g, "\\-")}\\b`, "m").test(r.stdout ?? "");
+    const r = spawnSync(requireFfmpeg().ffmpeg, helpArgs(name), { encoding: "utf8", windowsHide: true, timeout: 10_000 });
+    found = listsEncoder(name, r.stdout);
   } catch {
     found = false;
   }
@@ -235,25 +235,46 @@ export function hasEncoder(name: string): boolean {
   return found;
 }
 
-/** A trial encode of a few frames: the encoder and its driver work here. */
-export function encoderWorks(name: string): boolean {
-  const cached = encoderCache.get(`run:${name}`);
+const helpArgs = (name: string) => ["-hide_banner", "-h", `encoder=${name}`];
+const listsEncoder = (name: string, help: string | null | undefined) => new RegExp(`^Encoder ${name.replace(/[-]/g, "\\-")}\\b`, "m").test(help ?? "");
+
+/** hasEncoder without blocking the event loop, sharing its cache (#498). */
+async function hasEncoderAsync(name: string): Promise<boolean> {
+  const cached = encoderCache.get(`has:${name}`);
   if (cached !== undefined) return cached;
-  let ok = false;
-  if (hasEncoder(name)) {
+  let found: boolean;
+  try {
+    found = listsEncoder(name, (await runCapture(requireFfmpeg().ffmpeg, helpArgs(name), 10_000)).stdout);
+  } catch {
+    found = false;
+  }
+  encoderCache.set(`has:${name}`, found);
+  return found;
+}
+
+const trialCache = new Map<string, Promise<boolean>>();
+
+/** A trial encode of a few frames: the encoder and its driver work here.
+ * Asynchronous (#498): a stuck driver used to block the server for up to
+ * 20 s per encoder. One trial per encoder per process. */
+export function encoderWorks(name: string): Promise<boolean> {
+  const cached = trialCache.get(name);
+  if (cached) return cached;
+  const trial = (async () => {
+    if (!(await hasEncoderAsync(name))) return false;
     try {
-      const r = spawnSync(
+      const r = await runCapture(
         requireFfmpeg().ffmpeg,
         ["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:r=30", "-frames:v", "3", "-c:v", name, "-f", "null", "-"],
-        { windowsHide: true, timeout: 20_000 },
+        20_000,
       );
-      ok = r.status === 0;
+      return r.code === 0;
     } catch {
-      ok = false;
+      return false;
     }
-  }
-  encoderCache.set(`run:${name}`, ok);
-  return ok;
+  })();
+  trialCache.set(name, trial);
+  return trial;
 }
 
 /**
@@ -261,7 +282,11 @@ export function encoderWorks(name: string): boolean {
  * falls back from SVT to libaom); a named hardware encoder must pass a trial;
  * auto takes the first hardware encoder that does, else cpu.
  */
-export function resolveExportEncoder(spec: ExportSpec, works: (name: string) => boolean = encoderWorks, has: (name: string) => boolean = hasEncoder): { encoder: string; note?: string } {
+export async function resolveExportEncoder(
+  spec: ExportSpec,
+  works: (name: string) => boolean | Promise<boolean> = encoderWorks,
+  has: (name: string) => boolean = hasEncoder,
+): Promise<{ encoder: string; note?: string }> {
   const codec = spec.codec ?? "h264";
   const choice = spec.encoder ?? "cpu";
   const cpu = () => {
@@ -271,15 +296,16 @@ export function resolveExportEncoder(spec: ExportSpec, works: (name: string) => 
   };
   if (choice === "cpu") return { encoder: cpu() };
   if (choice === "auto") {
-    for (const hw of ["nvenc", "qsv", "amf"] as const) {
-      const name = hwEncoderName(codec, hw);
-      if (name && works(name)) return { encoder: name };
-    }
+    // The three trials run at once; the first that works, in this order, wins.
+    const names = (["nvenc", "qsv", "amf"] as const).flatMap((hw) => hwEncoderName(codec, hw) ?? []);
+    const ok = await Promise.all(names.map((name) => works(name)));
+    const found = names.find((_, i) => ok[i]);
+    if (found) return { encoder: found };
     return { encoder: cpu(), note: `No hardware ${codec} encoder works here; used ${cpu()}.` };
   }
   const name = hwEncoderName(codec, choice);
   if (!name) throw new ScreencastError(`There is no ${choice} encoder for ${codec}; use encoder "cpu".`);
-  if (!works(name)) throw new ScreencastError(`The ${name} encoder failed a trial encode here.`, 'Use encoder "auto" (falls back to the CPU) or "cpu".');
+  if (!(await works(name))) throw new ScreencastError(`The ${name} encoder failed a trial encode here.`, 'Use encoder "auto" (falls back to the CPU) or "cpu".');
   return { encoder: name };
 }
 

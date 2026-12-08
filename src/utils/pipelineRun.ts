@@ -162,7 +162,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   const output = editOutput(args.output, args.preview ? "preview" : "pipeline", ext, { overwrite: args.overwrite, anyContainer: gif || !!encodeSpec });
   let encode: PipelineRequest["encode"];
   if (encodeSpec) {
-    const pick = resolveExportEncoder(encodeSpec);
+    const pick = await resolveExportEncoder(encodeSpec);
     if (pick.note) warnings.push(pick.note);
     encode = { spec: encodeSpec, encoder: pick.encoder };
   }

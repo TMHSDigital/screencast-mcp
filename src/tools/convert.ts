@@ -51,7 +51,7 @@ export function register(server: McpServer): void {
           // Codec, rate control and container (#428).
           const spec = args.encode;
           const info = await probeMedia(args.input);
-          const pick = resolveExportEncoder(spec);
+          const pick = await resolveExportEncoder(spec);
           const container = spec.container ?? defaultContainer(spec.codec ?? "h264");
           const output = editOutput(args.output, "convert", `.${container}`, { overwrite: args.overwrite, anyContainer: true });
           work = mkdtempSync(join(tmpdir(), "screencast-convert-"));

@@ -75,16 +75,32 @@ describe("firstPassArgs", () => {
 
 describe("resolveExportEncoder", () => {
   const has = (n: string) => n !== "libsvtav1";
-  it("picks the CPU encoder, falling back from SVT to libaom for AV1", () => {
-    expect(resolveExportEncoder({ codec: "av1" }, () => false, has)).toEqual({ encoder: "libaom-av1" });
+  it("picks the CPU encoder, falling back from SVT to libaom for AV1", async () => {
+    expect(await resolveExportEncoder({ codec: "av1" }, () => false, has)).toEqual({ encoder: "libaom-av1" });
   });
-  it("takes the first working hardware encoder on auto, else the CPU with a note", () => {
-    expect(resolveExportEncoder({ codec: "hevc", encoder: "auto" }, (n) => n === "hevc_qsv", has)).toEqual({ encoder: "hevc_qsv" });
-    expect(resolveExportEncoder({ encoder: "auto" }, () => false, has).note).toMatch(/No hardware h264 encoder/);
+  it("takes the first working hardware encoder on auto, else the CPU with a note", async () => {
+    expect(await resolveExportEncoder({ codec: "hevc", encoder: "auto" }, (n) => n === "hevc_qsv", has)).toEqual({ encoder: "hevc_qsv" });
+    expect((await resolveExportEncoder({ encoder: "auto" }, () => false, has)).note).toMatch(/No hardware h264 encoder/);
   });
-  it("refuses a named hardware encoder that fails or does not exist", () => {
-    expect(() => resolveExportEncoder({ encoder: "nvenc" }, () => false, has)).toThrow(/failed a trial/);
-    expect(() => resolveExportEncoder({ codec: "vp9", encoder: "qsv" }, () => true, has)).toThrow(/no qsv encoder for vp9/);
+  it("runs the auto trials at once and keeps nvenc > qsv > amf whatever finishes first (#498)", async () => {
+    const started: string[] = [];
+    const finish = new Map<string, (ok: boolean) => void>();
+    const works = (n: string) =>
+      new Promise<boolean>((resolve) => {
+        started.push(n);
+        finish.set(n, resolve);
+      });
+    const pick = resolveExportEncoder({ encoder: "auto" }, works, has);
+    await Promise.resolve();
+    expect(started).toEqual(["h264_nvenc", "h264_qsv", "h264_amf"]);
+    finish.get("h264_amf")!(true);
+    finish.get("h264_qsv")!(true);
+    finish.get("h264_nvenc")!(false);
+    expect(await pick).toEqual({ encoder: "h264_qsv" });
+  });
+  it("refuses a named hardware encoder that fails or does not exist", async () => {
+    await expect(resolveExportEncoder({ encoder: "nvenc" }, () => false, has)).rejects.toThrow(/failed a trial/);
+    await expect(resolveExportEncoder({ codec: "vp9", encoder: "qsv" }, () => true, has)).rejects.toThrow(/no qsv encoder for vp9/);
   });
 });
 
