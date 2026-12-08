@@ -959,9 +959,11 @@ export function redactSteps(
   steps.push(`${input}split=${n + 1}[${splitOuts.join("][")}]`);
   rs.forEach((r, i) => {
     const crop = r.xe === String(r.x) && r.ye === String(r.y) ? `crop=${r.w}:${r.h}:${r.x}:${r.y}` : `crop=w=${r.w}:h=${r.h}:x='${r.xe}':y='${r.ye}'`;
+    // boxblur supports timeline editing: outside the region's window it
+    // passes the crop through, which the overlay below also skips (#498).
     const soften =
       style === "blur"
-        ? `boxblur=${blurRadius(r)}`
+        ? `boxblur=${blurRadius(r)}${r.enable ? `:enable='${r.enable}'` : ""}`
         : pixelateFilter(r);
     steps.push(`[${tag}s${i}]${crop},${soften}[${tag}b${i}]`);
   });

@@ -73,6 +73,14 @@ describe("buildRedactArgs blur / pixelate", () => {
     expect(s).toContain("-map 0:a?");
   });
 
+  it("blur runs only in a timed region's window, like its overlay (#498)", () => {
+    const s = buildRedactArgs("in.mp4", "o.mp4", [{ x: 0, y: 0, width: 80, height: 80, start: 2, end: 5 }], { style: "blur" }).join(" ");
+    const en = /overlay=0:0(:enable='[^']+')/.exec(s)![1]!;
+    expect(s).toMatch(new RegExp(`boxblur=[^\\[]*${en.replace(/[()*+.]/g, "\\$&")}\\[`));
+    const untimed = buildRedactArgs("in.mp4", "o.mp4", [{ x: 0, y: 0, width: 80, height: 80 }], { style: "blur" }).join(" ");
+    expect(untimed).not.toContain("enable");
+  });
+
   it("pixelate scales down and back up with neighbor sampling", () => {
     const s = buildRedactArgs("in.mp4", "o.mp4", [{ x: 0, y: 0, width: 80, height: 80 }], {
       style: "pixelate",
