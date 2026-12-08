@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.61.0] - 2026-12-07
+
 ### Added
 
 - CLI: `screencast-mcp tools` lists every tool with a one-line description, `screencast-mcp call <tool> --help` lists a tool's arguments (required first, with types), and `screencast-mcp doctor [--json]` prints the problems it finds and exits 1 when there are any, so a CI job can gate on "this runner can record" (#495).
