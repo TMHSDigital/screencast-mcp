@@ -298,7 +298,7 @@ export async function resolveExportEncoder(
   if (choice === "auto") {
     // The three trials run at once; the first that works, in this order, wins.
     const names = (["nvenc", "qsv", "amf"] as const).flatMap((hw) => hwEncoderName(codec, hw) ?? []);
-    const ok = await Promise.all(names.map((name) => works(name)));
+    const ok = await Promise.all(names.map(async (name) => works(name)));
     const found = names.find((_, i) => ok[i]);
     if (found) return { encoder: found };
     return { encoder: cpu(), note: `No hardware ${codec} encoder works here; used ${cpu()}.` };
