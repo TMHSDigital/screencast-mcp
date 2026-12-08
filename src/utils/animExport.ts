@@ -4,12 +4,14 @@
  * smallest). Shared by export_gif and pipeline.
  */
 import { basename, dirname, extname, join } from "node:path";
-import { renameSync, rmSync, statSync } from "node:fs";
-import { runEditJob, probeDuration, type ToolExtra } from "./jobs.js";
+import { mkdtempSync, renameSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { runAuxJob, runEditJob, probeDuration, type ToolExtra } from "./jobs.js";
 import {
   animLadder,
   nextLadderIndex,
   buildAnimArgs,
+  buildAnimPaletteArgs,
   DEFAULT_ANIM_FPS,
   DEFAULT_ANIM_WIDTH,
   DEFAULT_MAX_BYTES,
@@ -39,6 +41,8 @@ export async function exportAnimation(input: string, output: string, opts: AnimE
   const ext = extname(output);
   const attemptPath = (i: number) => join(dirname(output), `${basename(output, ext)}.try${i}${ext}`);
   const attempts: Array<{ path: string; size: number; settings: AnimSettings }> = [];
+  // A GIF's palette pass writes here (#473).
+  const work = format === "gif" ? mkdtempSync(join(tmpdir(), "screencast-palette-")) : null;
   try {
     let index: number | null = 0;
     while (index !== null && attempts.length < MAX_ATTEMPTS) {
@@ -46,10 +50,13 @@ export async function exportAnimation(input: string, output: string, opts: AnimE
       if (!settings) break;
       const path = attemptPath(attempts.length);
       const clip = { start: opts.start, duration: opts.duration };
-      await runEditJob(buildAnimArgs(input, path, format, settings, clip), {
+      const palette = work ? join(work, `palette${attempts.length}.png`) : undefined;
+      if (palette) await runAuxJob(buildAnimPaletteArgs(input, palette, settings, clip), { durationSec: clipSec, extra, span: [0, 0.35] });
+      await runEditJob(buildAnimArgs(input, path, format, settings, clip, palette), {
         output: path,
         durationSec: clipSec,
         extra,
+        ...(palette ? { span: [0.35, 1] as const } : {}),
       });
       const size = statSync(path).size;
       attempts.push({ path, size, settings });
@@ -77,5 +84,6 @@ export async function exportAnimation(input: string, output: string, opts: AnimE
     };
   } finally {
     for (const a of attempts) rmSync(a.path, { force: true });
+    if (work) rmSync(work, { recursive: true, force: true });
   }
 }

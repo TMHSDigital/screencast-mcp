@@ -50,7 +50,7 @@ import {
 import { bundledFontPath, systemFontsDir, FALLBACK_FAMILIES } from "../../utils/fonts.js";
 import { prepareCalloutAssets } from "../../utils/calloutAssets.js";
 import { encodeInlineImages } from "../../utils/images.js";
-import { animLadder, buildAnimArgs } from "../../utils/anim.js";
+import { animLadder, buildAnimArgs, buildAnimPaletteArgs , type AnimSettings } from "../../utils/anim.js";
 import { buildArrowImageArgs, buildCalloutArgs } from "../../utils/callout.js";
 import { buildBackdropArgs } from "../../utils/backdrop.js";
 import { planBadges, groupBadges, buildKeystrokeArgs } from "../../utils/keystrokes.js";
@@ -925,8 +925,14 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const ladder = animLadder("gif", 12, 320);
     const big = p("big.gif");
     const small = p("small.gif");
-    await runFfmpeg(buildAnimArgs(av, big, "gif", defined(ladder[0]), { duration: 3 }));
-    await runFfmpeg(buildAnimArgs(av, small, "gif", ladder.at(-1)!, { duration: 3 }));
+    // Two passes per GIF: the palette, then the encode onto it (#473).
+    const gif = async (out: string, s: AnimSettings) => {
+      const pal = `${out}.palette.png`;
+      await runFfmpeg(buildAnimPaletteArgs(av, pal, s, { duration: 3 }));
+      await runFfmpeg(buildAnimArgs(av, out, "gif", s, { duration: 3 }, pal));
+    };
+    await gif(big, defined(ladder[0]));
+    await gif(small, ladder.at(-1)!);
     const bigInfo = await probeMedia(big);
     expect(bigInfo.videoCodec).toBe("gif");
     expect(bigInfo.width).toBe(320);

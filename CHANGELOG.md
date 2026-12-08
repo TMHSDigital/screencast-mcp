@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Whole-clip OCR (`bug_report` redaction, a pipeline step with `secrets`, `find_text` with `scanEverySec`, `index_recording`, `step_guide`) writes far less scratch: frames are read 8 at a time, each batch's upscaled pass images are deleted before the next, and they are written with light PNG compression, which OCR reads as fast with the same text. On 20 frames of a 1080p screen the peak went from 2,380 MB to 60 MB at about the same speed (26.1 s, now 27.3 s), so a long scan no longer fills a small system drive (#471).
+- GIF export (`export_gif`, a pipeline `export_gif` step, `bug_report`'s GIF, and `convert { format: "gif" }`) builds its palette in a first pass and encodes onto it in a second. Building both in one command made ffmpeg hold every frame in memory until the palette was ready: 2,355 MB for 90 s of 1080p, growing with the clip, enough to run a long recording out of memory. Two passes peak near 200 MB, write the same bytes, and take about the same time (#473).
 
 ### Added
 

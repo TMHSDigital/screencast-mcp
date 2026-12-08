@@ -18,7 +18,7 @@ import {
   trimSpan,
   buildConcatListContent,
   buildConcatArgs,
-  buildConvertArgs,
+  buildConvertArgs, buildConvertPaletteArgs,
   enableExpr,
   buildCropArgs,
   buildScaleArgs,
@@ -215,13 +215,16 @@ describe("concat", () => {
 });
 
 describe("buildConvertArgs", () => {
-  it("uses a palette filter for gif", () => {
-    expect(buildConvertArgs("in.mp4", "o.gif", "gif").join(" ")).toContain("palettegen");
+  it("converts to gif in two passes: a palette PNG, then paletteuse onto it (#473)", () => {
+    expect(buildConvertPaletteArgs("in.mp4", "p.png").join(" ")).toBe("-y -i in.mp4 -vf fps=12,scale='min(720,iw)':-1:flags=lanczos,palettegen -update 1 -frames:v 1 p.png");
+    const g = buildConvertArgs("in.mp4", "o.gif", "gif", { palette: "p.png" }).join(" ");
+    expect(g).toBe("-y -i in.mp4 -i p.png -lavfi [0:v]fps=12,scale='min(720,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse o.gif");
+    expect(() => buildConvertArgs("in.mp4", "o.gif", "gif")).toThrow(/palette/);
   });
   it("uses vp9 for webm", () => {
     expect(buildConvertArgs("in.mp4", "o.webm", "webm").join(" ")).toContain("libvpx-vp9");
     expect(buildConvertArgs("in.mp4", "o.webm", "webm").join(" ")).toContain("-deadline good -cpu-used 4 -row-mt 1"); // #189
-    expect(buildConvertArgs("in.mp4", "o.gif", "gif").join(" ")).toContain("scale='min(720,iw)':-1"); // #189
+    expect(buildConvertArgs("in.mp4", "o.gif", "gif", { palette: "p.png" }).join(" ")).toContain("scale='min(720,iw)':-1"); // #189
   });
   it("uses h264 + faststart for mp4", () => {
     const s = buildConvertArgs("in.webm", "o.mp4", "mp4").join(" ");

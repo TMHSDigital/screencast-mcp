@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { defined } from "./testUtils.js";
-import { animLadder, nextLadderIndex, buildAnimArgs } from "../utils/anim.js";
+import { animLadder, nextLadderIndex, buildAnimArgs, buildAnimPaletteArgs } from "../utils/anim.js";
 
 describe("animated export (#124)", () => {
   it("builds a GIF ladder that steps fps, width, and palette down", () => {
@@ -27,14 +27,21 @@ describe("animated export (#124)", () => {
     expect(nextLadderIndex(5, 9_000_000, 1_000_000, 6)).toBeNull(); // smallest step already tried
   });
 
-  it("uses a diff-stats palette and rectangle diffs for GIF", () => {
-    const a = buildAnimArgs("in.mp4", "o.gif", "gif", { fps: 10, width: 640, colors: 128 }, { start: 2, duration: 5 });
-    expect(a.slice(0, 6)).toEqual(["-y", "-ss", "2", "-t", "5", "-i"]);
-    const vf = a[a.indexOf("-vf") + 1];
-    expect(vf).toContain("fps=10,scale='min(640,iw)':-1:flags=lanczos"); // never upscales (#189)
-    expect(vf).toContain("palettegen=stats_mode=diff:max_colors=128");
-    expect(vf).toContain("paletteuse=dither=sierra2_4a:diff_mode=rectangle");
+  it("builds a GIF in two passes: a diff-stats palette PNG, then rectangle diffs onto it (#473)", () => {
+    const s = { fps: 10, width: 640, colors: 128 };
+    const clip = { start: 2, duration: 5 };
+    const p = buildAnimPaletteArgs("in.mp4", "pal.png", s, clip);
+    expect(p.slice(0, 6)).toEqual(["-y", "-ss", "2", "-t", "5", "-i"]);
+    expect(p[p.indexOf("-vf") + 1]).toBe("fps=10,scale='min(640,iw)':-1:flags=lanczos,palettegen=stats_mode=diff:max_colors=128");
+    expect(p.slice(-5)).toEqual(["-update", "1", "-frames:v", "1", "pal.png"]);
+    const a = buildAnimArgs("in.mp4", "o.gif", "gif", s, clip, "pal.png");
+    expect(a.slice(0, 8)).toEqual(["-y", "-ss", "2", "-t", "5", "-i", "in.mp4", "-i"]);
+    expect(a[a.indexOf("-i", 7) + 1]).toBe("pal.png");
+    // The same frames as the palette pass (never upscaled, #189), mapped onto it.
+    expect(a[a.indexOf("-lavfi") + 1]).toBe("[0:v]fps=10,scale='min(640,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle");
+    expect(a.join(" ")).not.toContain("palettegen"); // no frame queue behind a one-command palette
     expect(a.at(-1)).toBe("o.gif");
+    expect(() => buildAnimArgs("in.mp4", "o.gif", "gif", s)).toThrow(/palette/);
   });
 
   it("encodes WebP with libwebp_anim at the step's quality", () => {

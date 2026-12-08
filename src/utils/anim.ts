@@ -64,15 +64,7 @@ export interface AnimClip {
   duration?: number;
 }
 
-/** Encode one attempt. GIF uses a palette built from frame differences
- * (stats_mode=diff), which suits screen recordings where little changes. */
-export function buildAnimArgs(
-  input: string,
-  output: string,
-  format: AnimFormat,
-  s: AnimSettings,
-  clip: AnimClip = {},
-): string[] {
+function animWindow(s: AnimSettings, clip: AnimClip): { window: string[]; base: string } {
   if (!(s.fps > 0) || !Number.isInteger(s.width) || s.width < 16) {
     throw new ScreencastError("fps must be positive and width an integer of at least 16.");
   }
@@ -83,14 +75,40 @@ export function buildAnimArgs(
     ...(clip.duration ? ["-t", String(clip.duration)] : []),
   ];
   // Never upscale: a bigger GIF of a small clip only costs bytes (#189).
-  const base = `fps=${s.fps},scale='min(${s.width},iw)':-1:flags=lanczos`;
+  return { window, base: `fps=${s.fps},scale='min(${s.width},iw)':-1:flags=lanczos` };
+}
+
+/** A GIF's first pass: build its palette from frame differences
+ * (stats_mode=diff, which suits screen recordings where little changes) into
+ * a small PNG. Building it in the same command as the encode made ffmpeg
+ * queue every frame until the palette was done, which grows without bound
+ * with the clip (2.3 GB for 90 s at 1080p); two passes stay flat (#473). */
+export function buildAnimPaletteArgs(input: string, palette: string, s: AnimSettings, clip: AnimClip = {}): string[] {
+  const { window, base } = animWindow(s, clip);
+  return [
+    "-y", ...window, "-i", input, "-an",
+    "-vf", `${base},palettegen=stats_mode=diff:max_colors=${s.colors ?? 256}`,
+    "-update", "1", "-frames:v", "1",
+    palette,
+  ];
+}
+
+/** Encode one attempt. A GIF maps its frames onto the palette that
+ * buildAnimPaletteArgs wrote, with the same settings and clip. */
+export function buildAnimArgs(
+  input: string,
+  output: string,
+  format: AnimFormat,
+  s: AnimSettings,
+  clip: AnimClip = {},
+  palette?: string,
+): string[] {
+  const { window, base } = animWindow(s, clip);
   if (format === "gif") {
-    const colors = s.colors ?? 256;
+    if (!palette) throw new ScreencastError("A GIF needs the palette from its first pass.");
     return [
-      "-y", ...window, "-i", input, "-an",
-      "-vf",
-      `${base},split[a][b];[a]palettegen=stats_mode=diff:max_colors=${colors}[p];` +
-        "[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
+      "-y", ...window, "-i", input, "-i", palette, "-an",
+      "-lavfi", `[0:v]${base}[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,
       "-loop", "0",
       output,
     ];

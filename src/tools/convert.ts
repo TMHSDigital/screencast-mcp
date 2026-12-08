@@ -7,8 +7,8 @@ import { editOutput, requireInput, overwriteField, editOutputField } from "../ut
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runFfmpeg } from "../utils/ffmpeg.js";
-import { runEditJob, probeDuration, jobTimeoutMs } from "../utils/jobs.js";
-import { buildConvertArgs, type ConvertFormat } from "../utils/media.js";
+import { runAuxJob, runEditJob, probeDuration, jobTimeoutMs } from "../utils/jobs.js";
+import { buildConvertArgs, buildConvertPaletteArgs, type ConvertFormat } from "../utils/media.js";
 import { defaultContainer, exportArgs, exportSchema, firstPassArgs, resolveExportEncoder } from "../utils/export.js";
 
 const inputSchema = {
@@ -70,11 +70,20 @@ export function register(server: McpServer): void {
         }
         const format = args.format as ConvertFormat;
         const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+        const durationSec = await probeDuration(args.input);
+        // A GIF builds its palette in a first pass (#473).
+        let palette: string | undefined;
+        if (format === "gif") {
+          work = mkdtempSync(join(tmpdir(), "screencast-convert-"));
+          palette = join(work, "palette.png");
+          await runAuxJob(buildConvertPaletteArgs(args.input, palette, { fps: args.fps, width: args.width }), { durationSec, extra, span: [0, 0.35] });
+        }
         const ffArgs = buildConvertArgs(args.input, output, format, {
           fps: args.fps,
           width: args.width,
+          palette,
         });
-        await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
+        await runEditJob(ffArgs, { output, durationSec, extra, ...(palette ? { span: [0.35, 1] as const } : {}) });
         return okResponse({ outputPath: output, format, ...(ignored.length > 0 && { warnings: ignored }) });
       } catch (error) {
         return errorResponse(error);

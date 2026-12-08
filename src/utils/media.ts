@@ -421,22 +421,27 @@ export function concatCopyBlocker(paths: string[], infos: MediaInfo[]): string |
 
 export type ConvertFormat = "mp4" | "gif" | "webm";
 
-/** Build conversion args for mp4 <-> gif/webm. gif uses a single-pass
- * palette-quality filter; webm uses VP9; mp4 uses H.264. */
+/** The scaled frames a converted GIF is built from. */
+const gifBase = (opts: { fps?: number; width?: number }) => `fps=${opts.fps ?? 12},scale='min(${opts.width ?? 720},iw)':-1:flags=lanczos`;
+
+/** A converted GIF's first pass: its palette, to a small PNG. Built apart from
+ * the encode so ffmpeg does not queue every frame until it is done (#473). */
+export function buildConvertPaletteArgs(input: string, palette: string, opts: { fps?: number; width?: number } = {}): string[] {
+  return ["-y", "-i", input, "-vf", `${gifBase(opts)},palettegen`, "-update", "1", "-frames:v", "1", palette];
+}
+
+/** Build conversion args for mp4 <-> gif/webm. gif maps onto the palette from
+ * buildConvertPaletteArgs; webm uses VP9; mp4 uses H.264. */
 export function buildConvertArgs(
   input: string,
   output: string,
   format: ConvertFormat,
-  opts: { fps?: number; width?: number } = {},
+  opts: { fps?: number; width?: number; palette?: string } = {},
 ): string[] {
   switch (format) {
     case "gif": {
-      const fps = opts.fps ?? 12;
-      const width = opts.width ?? 720;
-      const filter =
-        `fps=${fps},scale='min(${width},iw)':-1:flags=lanczos,split[s0][s1];` +
-        `[s0]palettegen[p];[s1][p]paletteuse`;
-      return ["-y", "-i", input, "-vf", filter, output];
+      if (!opts.palette) throw new ScreencastError("A GIF needs the palette from its first pass.");
+      return ["-y", "-i", input, "-i", opts.palette, "-lavfi", `[0:v]${gifBase(opts)}[x];[x][1:v]paletteuse`, output];
     }
     case "webm":
       return [
