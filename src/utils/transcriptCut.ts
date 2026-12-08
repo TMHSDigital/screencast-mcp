@@ -76,6 +76,34 @@ export function cueWords(cues: Cue[]): Word[] {
   return out;
 }
 
+/** `words` grouped by cue (cueWords emits them in cue order), so a per-cue
+ * lookup is not a scan of every word (#498). */
+function wordsByCue(words: readonly Word[], count: number): Word[][] {
+  const out: Word[][] = Array.from({ length: count }, () => []);
+  for (const w of words) out[w.cue]!.push(w);
+  return out;
+}
+
+/** A test for "this word lies wholly inside some cut" in O(log cuts): with
+ * the cuts sorted by start, the ones starting at or before the word are a
+ * prefix, and the word is inside one of them when the furthest end among
+ * them reaches the word's end (#498). Same tolerance as before. */
+function insideCuts(cuts: readonly Interval[]): (w: Word) => boolean {
+  const sorted = [...cuts].sort((a, b) => a.start - b.start);
+  const reach: number[] = [];
+  for (const c of sorted) reach.push(Math.max(reach.at(-1) ?? -Infinity, c.end + 0.0005));
+  return (w) => {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (w.start >= sorted[mid]!.start - 0.0005) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 && w.end <= reach[lo - 1]!;
+  };
+}
+
 /** Indexes into `words` of the spoken (non-punctuation) tokens. */
 const spoken = (words: Word[]) => words.flatMap((w, i) => (w.norm ? [i] : []));
 
@@ -179,10 +207,11 @@ export function planTranscriptCuts(cues: Cue[], req: CutRequest): CutPlan {
   let skippedFillers = 0;
   if (req.fillers) {
     const fill = new Set(FILLERS);
+    const byCue = wordsByCue(words, cues.length);
     words.forEach((w) => {
       if (!fill.has(w.norm)) return;
       // Exact only when the filler is its cue's only spoken word.
-      const alone = words.every((o) => o.cue !== w.cue || o === w || !o.norm);
+      const alone = byCue[w.cue]!.every((o) => o === w || !o.norm);
       if (!alone) {
         skippedFillers++;
         return;
@@ -193,7 +222,7 @@ export function planTranscriptCuts(cues: Cue[], req: CutRequest): CutPlan {
       const cue = cues[w.cue]!;
       const start = Math.max(cues[w.cue - 1]?.end ?? 0, cue.start - FILLER_REACH);
       const end = Math.min(cues[w.cue + 1]?.start ?? Infinity, cue.end + FILLER_REACH);
-      cuts.push({ start: r3(Math.min(start, cue.start)), end: r3(Math.max(end, cue.end)), text: words.filter((o) => o.cue === w.cue).map((o) => o.raw).join(" "), exact: true });
+      cuts.push({ start: r3(Math.min(start, cue.start)), end: r3(Math.max(end, cue.end)), text: byCue[w.cue]!.map((o) => o.raw).join(" "), exact: true });
     });
   }
   return { cuts: mergeCuts(cuts), skippedFillers };
@@ -213,11 +242,11 @@ export function mapTime(t: number, cuts: Interval[]): number {
  * left empty are dropped, and the rest move back by the time cut before
  * them. Pure. */
 export function retimeCues(cues: Cue[], cuts: Interval[]): Cue[] {
-  const words = cueWords(cues);
-  const inCut = (w: Word) => cuts.some((c) => w.start >= c.start - 0.0005 && w.end <= c.end + 0.0005);
+  const byCue = wordsByCue(cueWords(cues), cues.length);
+  const inCut = insideCuts(cuts);
   const out: Cue[] = [];
   cues.forEach((c, ci) => {
-    const own = words.filter((w) => w.cue === ci);
+    const own = byCue[ci]!;
     const kept = own.filter((w) => !inCut(w));
     if (!kept.some((w) => w.norm)) return;
     const text = kept.length === own.length ? c.text : kept.map((w) => w.raw).join(" ");

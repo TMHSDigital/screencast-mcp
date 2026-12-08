@@ -204,3 +204,37 @@ describe("cut_by_transcript (#173)", () => {
     expect(out[1]?.end).toBeCloseTo(10 - cutLen, 3);
   });
 });
+
+describe("retimeCues against the per-cut scan it replaced (#498)", () => {
+  /** The old retimeCues, verbatim apart from its names. */
+  function scanRetime(cues: Parameters<typeof retimeCues>[0], cuts: Parameters<typeof retimeCues>[1]) {
+    const words = cueWords(cues);
+    const inCut = (w: (typeof words)[number]) => cuts.some((c) => w.start >= c.start - 0.0005 && w.end <= c.end + 0.0005);
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    return cues.flatMap((c, ci) => {
+      const own = words.filter((w) => w.cue === ci);
+      const kept = own.filter((w) => !inCut(w));
+      if (!kept.some((w) => w.norm)) return [];
+      const text = kept.length === own.length ? c.text : kept.map((w) => w.raw).join(" ");
+      const start = r3(mapTime(c.start, cuts));
+      const end = r3(mapTime(c.end, cuts));
+      return end > start ? [{ start, end, text }] : [];
+    });
+  }
+
+  it("gives the same cues for random, overlapping and touching cuts", () => {
+    let seed = 3;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const cues = Array.from({ length: 60 }, (_, i) => ({ index: i + 1, start: i, end: i + 0.8, text: "alpha beta gamma" }));
+    for (let round = 0; round < 50; round++) {
+      const cuts = Array.from({ length: 6 }, () => {
+        const start = Math.round(rnd() * 600) / 10;
+        return { start, end: start + Math.round(rnd() * 30) / 10 };
+      });
+      // Touching cuts: one ends exactly where the next begins.
+      cuts.push({ start: cuts[0]!.end, end: cuts[0]!.end + 0.5 });
+      const sorted = mergeCuts(cuts.map((c) => ({ ...c, text: "", exact: true })));
+      expect(retimeCues(cues, sorted)).toEqual(scanRetime(cues, sorted));
+    }
+  });
+});
