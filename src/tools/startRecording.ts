@@ -508,8 +508,8 @@ function stopFromWatcher(store: SessionStore, id: string, why: string): void {
   );
 }
 
-/** Hotkeys (#337): M adds a marker, S stops. */
-function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyAction) => void {
+/** Hotkeys (#337): M adds a marker, S stops. Exported for tests (#484). */
+export function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyAction) => void {
   return (action) => {
     const cur = store.get(id);
     if (!cur || (cur.status !== "recording" && cur.status !== "paused")) return;
@@ -538,8 +538,9 @@ function watchStopWhen(store: SessionStore, id: string, o: { target: string; exa
 
 /** saveWhen (#356): on a replay buffer, save a clip each time the text
  * shows, after a post-roll, then wait for it to go before re-arming. Each
- * save is a marker and an autoSaves entry, so subscribers hear about it. */
-function watchSaveWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; when: NonNullable<StartArgs["saveWhen"]> }): void {
+ * save is a marker and an autoSaves entry, so subscribers hear about it.
+ * Exported for tests (#484), which shorten the poll with `intervalMs`. */
+export function watchSaveWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; when: NonNullable<StartArgs["saveWhen"]>; intervalMs?: number }): void {
   const done = new AbortController();
   void sessionEnded(id).then(() => done.abort());
   const save = async (): Promise<boolean> => {
@@ -566,7 +567,7 @@ function watchSaveWhen(store: SessionStore, id: string, o: { target: string; exa
     act: save,
     max: o.when.maxSaves ?? DEFAULT_AUTO_SAVES,
     postRollMs: (o.when.postRollSec ?? DEFAULT_POST_ROLL_SEC) * 1000,
-    intervalMs: ARM_POLL_MS,
+    intervalMs: o.intervalMs ?? ARM_POLL_MS,
     signal: done.signal,
   });
 }

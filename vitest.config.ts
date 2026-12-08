@@ -29,6 +29,9 @@ export default defineConfig({
         "src/utils/sessions.ts": { lines: 88 },
         "src/utils/events.ts": { lines: 66 },
         "src/tools/**": { lines: 77 },
+        // The main user path, hidden by the tools aggregate (#484): 76.4 locally
+        // (Dec 2026) once saveWhen and the hotkeys got tests.
+        "src/tools/startRecording.ts": { lines: 72 },
       },
     },
   },
