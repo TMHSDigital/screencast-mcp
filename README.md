@@ -1,33 +1,71 @@
 <div align="center">
 
+<a href="https://tmhsdigital.github.io/screencast-mcp/"><img src="https://tmhsdigital.github.io/screencast-mcp/media/readme-banner.svg" width="100%" alt="Screencast MCP: a recording banner with a red REC dot and a running timecode. Inside a dashed capture marquee: Give your agent eyes on the screen. A timeline below marks RECORD, WATCH and EDIT." /></a>
+
 # Screencast MCP
 
-**An MCP server that lets an agent record the screen, _watch_ the footage, and edit it with ffmpeg — over stdio, on Windows.**
-
-Capture the desktop, a monitor, a window, or a region; sample a recording into frames the agent can actually look at; then edit like a video editor: trim and cut, zoom toward clicks, redact secrets (even as they scroll), color-grade, fade and freeze, animate overlays and text, add word-by-word captions, mix audio, cut several clips into one timeline, and export to any codec or platform. No cloud service, no telemetry: ffmpeg and ffprobe behind <!--tool-count-->63<!--/tool-count--> typed tools.
-
-**For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
-
-<br />
-
-[![Documentation](https://img.shields.io/badge/Documentation-2D7FF9?style=for-the-badge&logo=readthedocs&logoColor=white)](https://tmhsdigital.github.io/screencast-mcp/)
-
-<br />
+**An MCP server that lets your agent record the Windows screen, look at the footage, and edit it, all through <!--tool-count-->63<!--/tool-count--> typed tools.**<br />
+Local ffmpeg over stdio. No cloud service, no telemetry. Free for non-commercial use.
 
 [![npm](https://img.shields.io/npm/v/@tmhs/screencast-mcp?color=CB3837&logo=npm)](https://www.npmjs.com/package/@tmhs/screencast-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-6E56CF)](https://registry.modelcontextprotocol.io/v0/servers?search=screencast-mcp)
 [![CI](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml)
 [![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/license-CC--BY--NC--ND--4.0-green)](LICENSE)
 
-<br />
-
-<img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/zoom-after.gif" width="480" alt="A settings window recorded by screencast-mcp: the camera glides in on the Save button as the cursor clicks it, a red ring marks the click, then the view eases back out as a green Saved banner appears." />
-
-<sub>Made with the tool: <code>start_recording</code> with <code>events: true</code>, one click, then <code>zoom { highlightClicks: true }</code> and <code>export_gif</code>. <a href="https://tmhsdigital.github.io/screencast-mcp/workflows/zoom-clicks.html">How it was made</a> · <a href="https://tmhsdigital.github.io/screencast-mcp/workflows/">more workflows</a></sub>
-
-[Quick start](#quick-start) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [More docs](#more-docs) · [Privacy](#privacy)
+[**Quick start**](#quick-start) · [Workflows](#workflows) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [**Docs site**](https://tmhsdigital.github.io/screencast-mcp/)
 
 </div>
+
+## Record, watch, edit
+
+Most screen tools hand a human a video file. This one hands your agent the footage: it records a window, **looks at what happened** in frames it can actually see, and edits the result into something you can paste into a PR. Bug repros, checks of its own UI changes, and demo clips, without you at the controls.
+
+<table>
+<tr>
+<td width="50%" valign="top"><b><code>● REC</code></b> &nbsp;the raw take<br /><sub><code>start_recording { "target": "window:Demo Settings", "events": true }</code></sub></td>
+<td width="50%" valign="top"><b><code>■ EDIT</code></b> &nbsp;the same take, zoomed toward the click<br /><sub><code>zoom { "highlightClicks": true }</code> → <code>export_gif</code></sub></td>
+</tr>
+<tr>
+<td><img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/zoom-before.gif" width="100%" alt="The raw recording: a settings window, the cursor clicks Save, and a green Saved banner appears." /></td>
+<td><img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/zoom-after.gif" width="100%" alt="The edited recording: the view glides in on the Save button as it is clicked, a red ring marks the click, then eases back out as the Saved banner appears." /></td>
+</tr>
+<tr>
+<td colspan="2"><b><code>◆ WATCH</code></b> &nbsp;what the agent sees in between: the whole take as one image, each tile stamped with its time, so it can check what happened before it edits<br /><sub><code>contact_sheet { "input": "rec-….mp4", "count": 6, "columns": 3 }</code></sub><br /><br /><img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/contact-sheet.png" width="100%" alt="A contact sheet of six frames from the recording, each stamped with its time, from 0:00.6 to 0:06.5: the progress bar fills, then the Saved banner appears." /></td>
+</tr>
+</table>
+
+<sub>Every image here is real output, from the calls shown. <a href="https://tmhsdigital.github.io/screencast-mcp/workflows/zoom-clicks.html">How the zoom was made</a>.</sub>
+
+### One prompt, the calls it becomes
+
+> Record the Demo Settings window while I click Save. Then hide the API key, trim it to the save, put a box on the Save button saying it hangs, and give me a GIF for the PR.
+
+<table>
+<tr>
+<td width="56%" valign="top">
+
+```text
+start_recording  window:Demo Settings, fps 15
+ → matched "exact", 602×352
+stop_recording
+ → 7.07 s, finalized
+find_text        regex "sk-[\w-]+", redact
+ → 1 match at 152,121 196×22
+redact_region    that rectangle, whole clip
+find_text        "sk-"
+ → 0 matches: the key is gone
+trim             0.5 → 5 s
+callout          box + "Save hangs for 2.5 s"
+export_gif       480 px, 10 fps, ≤ 2 MB
+ → 71,206 bytes, within budget
+```
+
+</td>
+<td width="44%" valign="top"><img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/bug-repro.gif" width="100%" alt="The resulting GIF: the settings window with the API key covered by a black box, and a red box labelled Save hangs for 2.5 s around the Save button until the Saved banner appears." /><br /><sub>The GIF those calls produced, 70 KB. <a href="https://tmhsdigital.github.io/screencast-mcp/workflows/bug-repro.html">Full walkthrough</a>.</sub></td>
+</tr>
+</table>
+
+Or let one `pipeline` call do the whole edit: redact, trim, callout and export, planned together. The edit side goes well past GIFs: cuts by transcript, redaction that follows scrolling text, word-by-word captions, color, audio mixing, multi-clip timelines, and export presets per platform. See [Tools](#tools).
 
 ## Quick start
 
@@ -45,7 +83,7 @@ npx -y @tmhs/screencast-mcp setup
 
 > Record my VS Code window for five seconds while I reproduce the bug, then show me the frames where something changed.
 
-Every capture tool takes one `target`: `full`, `monitor:<index>`, `window:<title>`, `window:exe=<app.exe>`, `window:hwnd=<handle>`, or `region:<x>,<y>,<w>,<h>`; `list_targets` returns ready-made ones. More in the [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/).
+Every capture tool takes one `target`: `full`, `monitor:<index>`, `window:<title>`, `window:exe=<app.exe>`, `window:hwnd=<handle>`, or `region:<x>,<y>,<w>,<h>`; `list_targets` returns ready-made ones. More prompts in [Workflows](#workflows).
 
 ### Or add it by hand
 
@@ -59,9 +97,23 @@ Every capture tool takes one `target`: `full`, `monitor:<index>`, `window:<title
 
 Step by step for each client: [Connect your client](https://tmhsdigital.github.io/screencast-mcp/connect.html). If something is missing, see [Troubleshooting](#troubleshooting).
 
-## Why not just...
+## Workflows
 
-The core is the **watch loop**: the agent records, samples the footage into frames it can see, and checks what actually happened on screen. Capture only ever happens on an explicit tool call, and output lands under `SCREENCAST_HOME`, never in your checkout.
+Nine recipes, each a real run with every tool call and its output on the [docs site](https://tmhsdigital.github.io/screencast-mcp/workflows/):
+
+| | Recipe | The calls |
+| --- | --- | --- |
+| <code>REC&nbsp;01</code> | [Bug-repro clip for a PR](https://tmhsdigital.github.io/screencast-mcp/workflows/bug-repro.html) | `start_recording` → `find_text` → `redact_region` → `trim` → `callout` → `export_gif` |
+| <code>REC&nbsp;02</code> | [README demo GIF](https://tmhsdigital.github.io/screencast-mcp/workflows/demo-gif.html) | `start_recording` → `contact_sheet` → `export_gif` (WebP) |
+| <code>REC&nbsp;03</code> | [Agent UI verification loop](https://tmhsdigital.github.io/screencast-mcp/workflows/verify-ui.html) | `screenshot` → `wait_for_change` → `screen_diff` → `find_text` |
+| <code>REC&nbsp;04</code> | [Social clip](https://tmhsdigital.github.io/screencast-mcp/workflows/social-clip.html) | `reframe` → `title_card` → `assemble_highlights` → `music_bed` → `export_preset` |
+| <code>REC&nbsp;05</code> | [Review a long recording cheaply](https://tmhsdigital.github.io/screencast-mcp/workflows/review-recording.html) | `contact_sheet` → `sample_frames` (scenes) → `cut_idle` |
+| <code>REC&nbsp;06</code> | [Zoom toward every click](https://tmhsdigital.github.io/screencast-mcp/workflows/zoom-clicks.html) | `start_recording` (events) → `read_events` → `zoom` → `export_gif` |
+| <code>REC&nbsp;07</code> | [The whole edit in one call](https://tmhsdigital.github.io/screencast-mcp/workflows/pipeline.html) | `find_text` → `pipeline` (redact → trim → callout → export) |
+| <code>REC&nbsp;08</code> | [Edit by the transcript](https://tmhsdigital.github.io/screencast-mcp/workflows/edit-by-transcript.html) | `transcribe` → `cut_by_transcript` → `burn_subtitles` |
+| <code>REC&nbsp;09</code> | [A scripted demo, no one at the mouse](https://tmhsdigital.github.io/screencast-mcp/workflows/scripted-demo.html) | your DevTools driver → `pipeline` (cursor → zoom → keystroke_overlay) |
+
+## Why not just...
 
 | Instead of | The difference |
 | --- | --- |
@@ -258,7 +310,7 @@ Supported ([#246](https://github.com/TMHSDigital/screencast-mcp/issues/246)): CI
 
 ## More docs
 
-- **Usage:** [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/) walk through real tool calls and outputs: a bug-repro clip, a README demo, a UI verification loop, a social clip, a long-recording review, zoom toward clicks, the whole edit in one `pipeline` call, editing by the transcript, and a scripted demo driven over the DevTools protocol. Each tool's parameters and results are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
+- **Reference:** each tool's parameters, an example call, and what it returns are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
 - **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure. See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
 
   ```yaml
