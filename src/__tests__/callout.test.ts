@@ -32,13 +32,15 @@ describe("callout (#121)", () => {
       ],
       { ...assets, textFiles: [null, "C:\\t\\a.txt", null], arrowFiles: [null, null, "C:\\t\\arrow.png"] },
     );
-    expect(args.slice(0, 7)).toEqual(["-y", "-i", "in.mp4", "-loop", "1", "-i", "C:\\t\\arrow.png"]);
+    expect(args.slice(0, 5)).toEqual(["-y", "-i", "in.mp4", "-i", "C:\\t\\arrow.png"]);
+    // One frame of the PNG, held by overlay, not decoded again every frame (#498).
+    expect(args).not.toContain("-loop");
     const fc = argAfter(args, "-filter_complex").split(";");
     expect(fc[0]).toBe("[0:v]drawbox=x=1:y=2:w=30:h=40:color=yellow:t=4:enable='between(t,1,2)'[c0]");
     expect(fc[1]).toContain("[c0]drawtext=fontfile=C\\\\:/f/Inter.ttf:textfile=C\\\\:/t/a.txt:expansion=none:");
     expect(fc[1]).toContain(":box=1:boxcolor=black@0.6");
     expect(fc[1]).toMatch(/enable='gte\(t,3\)'\[c1\]$/);
-    expect(fc[2]).toBe("[c1][1:v]overlay=x=50.0-w/2:y=0.0-h/2:shortest=1:enable='lte(t,4)'[c2]");
+    expect(fc[2]).toBe("[c1][1:v]overlay=x=50.0-w/2:y=0.0-h/2:enable='lte(t,4)'[c2]");
     expect(args.slice(args.indexOf("-map"), args.indexOf("-map") + 4)).toEqual(["-map", "[c2]", "-map", "0:a?"]);
   });
 

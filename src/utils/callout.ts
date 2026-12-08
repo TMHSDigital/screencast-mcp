@@ -145,8 +145,10 @@ export function calloutSteps(
       if (!file) throw new ScreencastError("Internal: missing image for an arrow callout.");
       const { cx, cy } = arrowGeometry(c);
       const n = firstInput + inputs++;
-      extraInputs.push("-loop", "1", "-i", file);
-      steps.push(`${cur}[${n}:v]overlay=x=${cx.toFixed(1)}-w/2:y=${cy.toFixed(1)}-h/2:shortest=1${enable(c)}${out}`);
+      // One frame, not -loop 1: overlay repeats an ended input's last frame,
+      // so the PNG is decoded once instead of once per video frame (#498).
+      extraInputs.push("-i", file);
+      steps.push(`${cur}[${n}:v]overlay=x=${cx.toFixed(1)}-w/2:y=${cy.toFixed(1)}-h/2${enable(c)}${out}`);
     }
     cur = out;
   });

@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { runFfmpeg } from "./ffmpeg.js";
+import { mapPool } from "./pool.js";
 import { buildArrowImageArgs, type Callout, type CalloutAssets } from "./callout.js";
 import { bundledFontPath, resolveTextFont } from "./fonts.js";
 
@@ -50,15 +51,12 @@ export async function prepareCalloutAssets(
     writeFileSync(f, c.text);
     return f;
   });
-  const arrowFiles: Array<string | null> = [];
-  for (const [i, c] of items.entries()) {
-    if (c.type !== "arrow") {
-      arrowFiles.push(null);
-      continue;
-    }
+  // A few at a time rather than one after another (#498).
+  const arrowFiles = await mapPool(items, async (c, i): Promise<string | null> => {
+    if (c.type !== "arrow") return null;
     const f = join(workDir, `${tag}arrow_${i}.png`);
     await runFfmpeg(buildArrowImageArgs(c, f), 30_000);
-    arrowFiles.push(f);
-  }
+    return f;
+  });
   return { fontFile: bundledFontPath("bold"), textFiles, arrowFiles, ...fonts };
 }
