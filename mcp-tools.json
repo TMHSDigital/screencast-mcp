@@ -3679,10 +3679,15 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "video": {
+        "input": {
+          "description": "Path to the video.",
           "type": "string",
-          "minLength": 1,
-          "description": "Path to the video."
+          "minLength": 1
+        },
+        "video": {
+          "description": "Same as input.",
+          "type": "string",
+          "minLength": 1
         },
         "music": {
           "type": "string",
@@ -3718,7 +3723,6 @@
         }
       },
       "required": [
-        "video",
         "music"
       ]
     }
@@ -3737,10 +3741,15 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "video": {
+        "input": {
+          "description": "Path to the video.",
           "type": "string",
-          "minLength": 1,
-          "description": "Path to the video."
+          "minLength": 1
+        },
+        "video": {
+          "description": "Same as input.",
+          "type": "string",
+          "minLength": 1
         },
         "lines": {
           "minItems": 1,
@@ -3791,7 +3800,6 @@
         }
       },
       "required": [
-        "video",
         "lines"
       ]
     }

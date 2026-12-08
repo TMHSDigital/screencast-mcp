@@ -33,7 +33,7 @@ export function register(server: McpServer): void {
       description:
         "Extract several frame-exact segments, each to its own file. For one segment, trim does the same.",
       inputSchema,
-      outputSchema: looseOutput({ outputs: z.array(z.string()), count: z.number().int() }),
+      outputSchema: looseOutput({ outputPath: z.string(), outputs: z.array(z.string()), count: z.number().int() }),
       annotations: WRITES_FILE,
     },
     async (args, extra) => {

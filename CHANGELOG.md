@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `narrate` and `music_bed` take the video as `input`, as every other edit tool does; `video` still works. `transcribe` and `clip` declare the `outputPath` they already returned. Missing files and silent inputs fail with one wording everywhere: "Subtitle file not found: …", "Background image not found: …", "Input has no audio stream: …" (#489).
 - The GitHub Action (`install-ffmpeg: true`, the default) downloads the same FFmpeg 8.1.2 build CI tests against when ffmpeg is not on PATH, and checks its SHA-256 before using it, instead of `choco install ffmpeg` with no version or checksum. It extracts with 7-Zip, or with Windows' own `tar` where 7-Zip is missing (#491).
 
 ## [0.64.0] - 2026-12-08

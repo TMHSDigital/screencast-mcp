@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const home = mkdtempSync(join(tmpdir(), "sc-edittool-"));
 process.env.SCREENCAST_HOME = home;
-const { requireInput, editOutput } = await import("../utils/editTool.js");
+const { requireInput, requireAudio, sourceVideo, editOutput } = await import("../utils/editTool.js");
 
 describe("requireInput", () => {
   let file: string;
@@ -23,6 +23,25 @@ describe("requireInput", () => {
     expect(() => requireInput(file)).not.toThrow();
     expect(() => requireInput(join(home, "nope.mp4"))).toThrow(/^Input file not found: .*nope\.mp4$/);
     expect(() => requireInput(join(home, "bg.png"), "Background image")).toThrow(/^Background image not found:/);
+  });
+});
+
+describe("requireAudio (#489)", () => {
+  it("names the input when it has no audio stream", () => {
+    expect(() => requireAudio({ audioCodec: "aac" }, "a.mp4")).not.toThrow();
+    expect(() => requireAudio({ audioCodec: null }, "a.mp4")).toThrow(/^Input has no audio stream: a\.mp4$/);
+  });
+});
+
+describe("sourceVideo (#489)", () => {
+  it("takes input, else the older video name", () => {
+    expect(sourceVideo({ input: "a.mp4" })).toBe("a.mp4");
+    expect(sourceVideo({ video: "b.mp4" })).toBe("b.mp4");
+    expect(sourceVideo({ input: "a.mp4", video: "a.mp4" })).toBe("a.mp4");
+  });
+  it("refuses neither and two different paths", () => {
+    expect(() => sourceVideo({})).toThrow(/Pass input/);
+    expect(() => sourceVideo({ input: "a.mp4", video: "b.mp4" })).toThrow(/pass one/);
   });
 });
 

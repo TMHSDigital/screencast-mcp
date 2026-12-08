@@ -1766,7 +1766,8 @@ Lay music under a video: looped or trimmed to length, faded, leveled, and mixed 
 
 Parameters:
 
-- `video` (string; required): Path to the video.
+- `input` (string): Path to the video.
+- `video` (string): Same as input.
 - `music` (string; required): Music audio file.
 - `musicVolume` (number; ≥ 0): 0..1 (default 0.25 over existing audio, 0.8 alone).
 - `fadeIn` (number; ≥ 0): Fade-in seconds (default 1).
@@ -1778,7 +1779,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"video":"recording.mp4","music":"music.mp3"}
+{"music":"music.mp3"}
 ```
 
 ## narrate
@@ -1789,7 +1790,8 @@ Offline voiceover with the built-in Windows voices: speaks each line at its time
 
 Parameters:
 
-- `video` (string; required): Path to the video.
+- `input` (string): Path to the video.
+- `video` (string): Same as input.
 - `lines` (object[]; required, at least 1 items)
 - `lines[].t` (number; ≥ 0): Seconds.
 - `lines[].marker` (string): Or a marker label.

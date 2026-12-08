@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
+import { editOutput, requireInput, requireAudio, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
@@ -38,7 +38,7 @@ export function register(server: McpServer): void {
         "whisper filter (needs a whisper.cpp model file). Returns the SRT path and the text. " +
         "Pair with burn_subtitles to caption the video.",
       inputSchema,
-      outputSchema: looseOutput({ srtPath: z.string(), cues: z.number().int(), text: z.string() }),
+      outputSchema: looseOutput({ outputPath: z.string(), srtPath: z.string(), cues: z.number().int(), text: z.string() }),
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
@@ -54,7 +54,7 @@ export function register(server: McpServer): void {
         }
         const model = resolveWhisperModel(args.model);
         const info = await probeMedia(args.input);
-        if (!info.audioCodec) throw new ScreencastError(`Input has no audio to transcribe: ${args.input}`);
+        requireAudio(info, args.input);
         const output = editOutput(args.output, "captions", ".srt", { overwrite: args.overwrite, anyContainer: true });
 
         // whisper writes (appends) to its destination; use a fresh temp file,

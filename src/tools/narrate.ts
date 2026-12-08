@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, sourceVideo, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
@@ -25,7 +25,8 @@ import {
 } from "../utils/narrate.js";
 
 const inputSchema = {
-  video: z.string().min(1).describe("Path to the video."),
+  input: z.string().min(1).optional().describe("Path to the video."),
+  video: z.string().min(1).optional().describe("Same as input."),
   lines: z
     .array(
       z.object({
@@ -58,13 +59,14 @@ export function register(server: McpServer): void {
       let work: string | null = null;
       try {
         requireFfmpeg();
-        requireInput(args.video);
-        const info = await probeMedia(args.video);
-        if (info.durationSec === null) throw new ScreencastError(`Could not read duration of ${args.video}.`);
+        const video = sourceVideo(args);
+        requireInput(video);
+        const info = await probeMedia(video);
+        if (info.durationSec === null) throw new ScreencastError(`Could not read duration of ${video}.`);
         const needsMarkers = args.lines.some((l) => l.marker !== undefined);
-        const markers = needsMarkers ? (await markersOrChapters(args.video, extra.signal)).markers : [];
+        const markers = needsMarkers ? (await markersOrChapters(video, extra.signal)).markers : [];
         const lines = resolveLines(args.lines, markers);
-        const output = editOutput(args.output, "narrated", editOutputExt(args.video), { overwrite: args.overwrite });
+        const output = editOutput(args.output, "narrated", editOutputExt(video), { overwrite: args.overwrite });
         // The .srt beside the result is an output too: never clobber one without overwrite (#256).
         const srtPath = sidecarPath(output, "srt");
         if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
@@ -78,7 +80,7 @@ export function register(server: McpServer): void {
         const placed: Placement[] = lines.map((l, i) => ({ ...l, durationSec: wavDurationSec(readFileSync(wavs[i]!)) }));
         const warnings = placementWarnings(placed, info.durationSec);
 
-        const ffArgs = buildNarrateArgs(args.video, wavs, output, placed, info.durationSec, {
+        const ffArgs = buildNarrateArgs(video, wavs, output, placed, info.durationSec, {
           hasAudio: info.audioCodec !== null,
           channels: info.channels,
           duck: args.duck,
@@ -87,7 +89,7 @@ export function register(server: McpServer): void {
 
         writeFileSync(srtPath, formatSrt(narrationCues(placed, info.durationSec)));
         // Timing is unchanged, so the input's markers still hold.
-        const inputMarkers = readMarkers(args.video);
+        const inputMarkers = readMarkers(video);
         // Under the output's own name, never a same-stem file's earlier sidecar (#394).
         if (inputMarkers.length > 0) writeMarkers(output, inputMarkers, undefined, sidecarPath(output, "markers.json"));
 

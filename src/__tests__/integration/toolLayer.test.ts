@@ -470,7 +470,7 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect(clamped.isError ?? false, text(clamped)).toBe(false);
     const silent = await client.callTool({ name: "extract_audio", arguments: { input: fx.v, format: "mp3" } }, undefined, CALL_OPTS);
     expect(silent.isError).toBe(true);
-    expect(text(silent)).toMatch(/no audio stream to extract/);
+    expect(text(silent)).toMatch(/Input has no audio stream: /);
   });
 
   it("says when an argument it was given does not apply (#489)", async () => {

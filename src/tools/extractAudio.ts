@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
+import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { probeMedia, requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -49,7 +49,7 @@ export function register(server: McpServer): void {
         // One probe (#489): every format needs an audio stream, and copy's
         // codec picks the container.
         const info = await probeMedia(args.input);
-        if (!info.audioCodec) throw new ScreencastError(`Input has no audio stream to extract: ${args.input}`);
+        requireAudio(info, args.input);
         const ext = format === "copy" ? copyAudioExtension(info.audioCodec) : EXTENSION[format];
         const output = editOutput(args.output, "audio", `.${ext}`, { overwrite: args.overwrite, anyContainer: true });
         await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: info.durationSec, extra });

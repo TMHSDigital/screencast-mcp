@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { dirname, join } from "node:path";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
@@ -43,9 +43,8 @@ export function register(server: McpServer): void {
       let work: string | null = null;
       try {
         requireFfmpeg();
-        for (const f of [args.input, args.subtitles]) {
-          if (!existsSync(f)) throw new ScreencastError(`File not found: ${f}`);
-        }
+        requireInput(args.input);
+        requireInput(args.subtitles, "Subtitle file");
         if (!hasFilter("subtitles")) {
           throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
         }

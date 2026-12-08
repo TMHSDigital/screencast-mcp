@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { existsSync } from "node:fs";
 import { extname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput, overwriteField } from "../utils/editTool.js";
@@ -45,7 +44,7 @@ export function register(server: McpServer): void {
       try {
         requireFfmpeg();
         requireInput(args.input);
-        if (args.image && !existsSync(args.image)) throw new ScreencastError(`Background image not found: ${args.image}`);
+        if (args.image) requireInput(args.image, "Background image");
         const still = STILL.test(args.input);
         if (still && args.output && !STILL.test(args.output)) {
           throw new ScreencastError("An image input writes an image: give the output a .png or .jpg extension.");

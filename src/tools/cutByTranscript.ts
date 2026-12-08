@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
@@ -39,7 +39,8 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       try {
         requireFfmpeg();
-        for (const f of [args.input, args.srt]) if (!existsSync(f)) throw new ScreencastError(`File not found: ${f}`);
+        requireInput(args.input);
+        requireInput(args.srt, "Subtitle file");
         if (!args.remove?.length && !args.fillers) throw new ScreencastError("Nothing to cut: pass remove and/or fillers: true.");
         const info = await probeMedia(args.input);
         const duration = info.durationSec;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
@@ -35,7 +35,7 @@ export function register(server: McpServer): void {
         requireFfmpeg();
         requireInput(args.input);
         const info = await probeMedia(args.input);
-        if (!info.audioCodec) throw new ScreencastError(`Input has no audio stream: ${args.input}`);
+        requireAudio(info, args.input);
         const strength = (args.strength as DenoiseStrength | undefined) ?? "medium";
         const ext = editOutputExt(args.input, { audio: true });
         const output = editOutput(args.output, "denoise", ext, { overwrite: args.overwrite });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { extname, join } from "node:path";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
@@ -92,7 +92,7 @@ export function register(server: McpServer): void {
         const tracks: SubtitleTrack[] =
           args.subtitleTracks ?? (args.subtitles ? [{ file: args.subtitles, ...(args.subtitleLanguage ? { language: args.subtitleLanguage } : {}) }] : []);
         for (const f of [args.transcript, ...tracks.map((t) => t.file)]) {
-          if (f !== undefined && !existsSync(f)) throw new ScreencastError(`File not found: ${f}`);
+          if (f !== undefined) requireInput(f, f === args.transcript ? "Transcript" : "Subtitle file");
         }
         for (const t of tracks) {
           if (!/\.(srt|vtt|ass|ssa)$/i.test(t.file)) throw new ScreencastError(`Subtitles must be .srt, .vtt, or .ass files, not ${t.file}.`);

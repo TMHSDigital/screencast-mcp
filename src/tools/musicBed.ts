@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, sourceVideo, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
@@ -9,7 +9,8 @@ import { buildMusicBedArgs } from "../utils/produce.js";
 import { editOutputExt } from "../utils/media.js";
 
 const inputSchema = {
-  video: z.string().min(1).describe("Path to the video."),
+  input: z.string().min(1).optional().describe("Path to the video."),
+  video: z.string().min(1).optional().describe("Same as input."),
   music: z.string().min(1).describe("Music audio file."),
   musicVolume: z.number().nonnegative().optional().describe("0..1 (default 0.25 over existing audio, 0.8 alone)."),
   fadeIn: z.number().nonnegative().optional().describe("Fade-in seconds (default 1)."),
@@ -34,17 +35,18 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       try {
         requireFfmpeg();
-        for (const f of [args.video, args.music]) {
+        const video = sourceVideo(args);
+        for (const f of [video, args.music]) {
           requireInput(f);
         }
-        const info = await probeMedia(args.video);
+        const info = await probeMedia(video);
         if (info.durationSec === null) {
-          throw new ScreencastError(`Could not read duration of ${args.video}.`);
+          throw new ScreencastError(`Could not read duration of ${video}.`);
         }
-        const ext = editOutputExt(args.video);
+        const ext = editOutputExt(video);
         const output = editOutput(args.output, "music", ext, { overwrite: args.overwrite });
         const ffArgs = buildMusicBedArgs(
-          args.video,
+          video,
           args.music,
           output,
           info.durationSec,

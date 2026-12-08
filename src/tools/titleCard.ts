@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { existsSync, writeFileSync, rmSync } from "node:fs";
+import { writeFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -54,7 +54,7 @@ export function register(server: McpServer): void {
         let qr: Record<string, unknown> | undefined;
         writeFileSync(textFile, args.text);
         try {
-          if (args.bgImage && !existsSync(args.bgImage)) throw new ScreencastError(`Background image not found: ${args.bgImage}`);
+          if (args.bgImage) requireInput(args.bgImage, "Background image");
           const card = buildTitleCard(textFile, font.fontFile, output, {
             duration: args.duration,
             width: args.width,

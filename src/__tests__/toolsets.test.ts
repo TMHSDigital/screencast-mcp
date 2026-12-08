@@ -51,12 +51,14 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * ignoreRegions on wait_for_change and screen_diff (#400) to about 125.75 KB,
  * the OCR language on find_text and index_recording (#379) to about 125.95 KB,
  * the enhance step's stabilizer `method` (#432) to about 126.05 KB,
- * and `qr` on title cards (#434, in title_card and the pipeline and timeline steps) to about 126.8 KB.
+ * `qr` on title cards (#434, in title_card and the pipeline and timeline steps) to about 126.8 KB,
+ * and, by the maintainer's decision, to 132 KB for the `input` alias and
+ * result names (#489) and marker editing (#466).
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
  */
-const TOOLS_LIST_BUDGET_BYTES = 126_800;
+const TOOLS_LIST_BUDGET_BYTES = 132_000;
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;

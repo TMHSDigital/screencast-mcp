@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
+import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob, jobTimeoutMs } from "../utils/jobs.js";
@@ -43,7 +43,7 @@ export function register(server: McpServer): void {
         const { ffmpeg } = requireFfmpeg();
         requireInput(args.input);
         const info = await probeMedia(args.input);
-        if (!info.audioCodec) throw new ScreencastError(`Input has no audio stream: ${args.input}`);
+        requireAudio(info, args.input);
         const t = loudnessTarget(args.target as LoudnessPreset | number | undefined);
         const ext = editOutputExt(args.input, { audio: true });
         const output = editOutput(args.output, "loudnorm", ext, { overwrite: args.overwrite });

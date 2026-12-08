@@ -23,6 +23,23 @@ export function requireInput(path: string, label = "Input file"): void {
   if (!existsSync(path)) throw new ScreencastError(`${label} not found: ${path}`);
 }
 
+/** Throw "Input has no audio stream: <path>" unless the probe found one
+ * (#489: one wording for every audio tool). */
+export function requireAudio(info: { audioCodec: string | null }, input: string): void {
+  if (!info.audioCodec) throw new ScreencastError(`Input has no audio stream: ${input}`);
+}
+
+/** The source video of a tool that also accepts the older name `video` for
+ * it (#489): `input`, as every other tool calls it, else `video`. */
+export function sourceVideo(args: { input?: string; video?: string }): string {
+  if (args.input && args.video && args.input !== args.video) {
+    throw new ScreencastError("input and video name the same thing; pass one.");
+  }
+  const path = args.input ?? args.video;
+  if (!path) throw new ScreencastError("Pass input: the path to the video.");
+  return path;
+}
+
 export interface EditOutputOptions {
   overwrite?: boolean;
   /** Folder under SCREENCAST_HOME for a default name (default "edits"). */

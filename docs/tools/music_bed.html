@@ -55,7 +55,8 @@
       <table class="params">
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="p-video"><td><a class="param-link" href="#p-video"><code>video</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Path to the video.</td></tr>
+          <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a></td><td><code class="type">string</code></td><td>Path to the video.</td></tr>
+          <tr id="p-video"><td><a class="param-link" href="#p-video"><code>video</code></a></td><td><code class="type">string</code></td><td>Same as input.</td></tr>
           <tr id="p-music"><td><a class="param-link" href="#p-music"><code>music</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Music audio file.</td></tr>
           <tr id="p-musicVolume"><td><a class="param-link" href="#p-musicVolume"><code>musicVolume</code></a></td><td><code class="type">number</code></td><td>0..1 (default 0.25 over existing audio, 0.8 alone). <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-fadeIn"><td><a class="param-link" href="#p-fadeIn"><code>fadeIn</code></a></td><td><code class="type">number</code></td><td>Fade-in seconds (default 1). <span class="bounds">≥ 0</span></td></tr>
@@ -70,7 +71,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>music_bed { &quot;video&quot;: &quot;recording.mp4&quot;, &quot;music&quot;: &quot;music.mp3&quot; }</code></pre>
+      <pre class="copyable"><code>music_bed { &quot;music&quot;: &quot;music.mp3&quot; }</code></pre>
       <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
