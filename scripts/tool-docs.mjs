@@ -18,7 +18,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { SITE, esc, page } from "./site-shell.mjs";
-import { PAGES as WORKFLOW_PAGES, WORKFLOWS } from "./build-docs-pages.mjs";
+import { PAGES as WORKFLOW_PAGES, WORKFLOWS, renderReel } from "./build-docs-pages.mjs";
 
 // Must match src/utils/player.ts: a client that advertises MCP Apps also sees
 // the app-only tools (player_frames), so the reference covers every tool.
@@ -598,10 +598,9 @@ export function replaceRegion(text, name, content, file = "file") {
 }
 
 /** The home page's recipe list, from the workflow recipes (#493). */
-export function renderHomeRecipes(workflows) {
-  return workflows
-    .map((w) => `        <li><a href="workflows/${w.slug}.html"><span class="tc">REC ${w.n}</span><span class="name">${esc(w.name)}</span></a></li>`)
-    .join("\n");
+/** The home page's workflows: the same reel as the workflows index. */
+export function renderHomeRecipes() {
+  return renderReel("");
 }
 
 /** Replaces `<!--tool-count-->N<!--/tool-count-->` everywhere. */
@@ -625,7 +624,7 @@ export function buildAll({ tools, root }) {
 
   let home = read("docs/index.html");
   for (const chapter of ["capture", "watch", "edit", "produce"]) home = replaceRegion(home, `tools:${chapter}`, renderHomeRows(tools, chapter), "docs/index.html");
-  home = replaceRegion(home, "recipes", renderHomeRecipes(WORKFLOWS), "docs/index.html");
+  home = replaceRegion(home, "recipes", renderHomeRecipes(), "docs/index.html");
   files.set("docs/index.html", replaceCount(home, tools.length));
 
   for (const [path, html] of WORKFLOW_PAGES) files.set(`docs/${path}`, html);

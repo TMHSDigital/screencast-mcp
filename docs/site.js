@@ -374,4 +374,36 @@
     if (initial) q.value = initial;
     run();
   }
+
+  // The tool tables are laid out as a two-column index (site.css), which can
+  // cost a table its semantics in some browsers; say them explicitly.
+  document.querySelectorAll("#tools table").forEach(function (t) {
+    t.setAttribute("role", "table");
+    t.querySelectorAll("thead, tbody").forEach(function (g) { g.setAttribute("role", "rowgroup"); });
+    t.querySelectorAll("tr").forEach(function (r) { r.setAttribute("role", "row"); });
+    t.querySelectorAll("th").forEach(function (c) { c.setAttribute("role", "columnheader"); });
+    t.querySelectorAll("td").forEach(function (c) { c.setAttribute("role", "cell"); });
+  });
+
+  // The reel: a frame plays its animated output from the top while it is
+  // pointed at or focused, and goes back to the still after. Nothing plays
+  // on its own, and nothing plays under reduced motion.
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  document.querySelectorAll(".reel .plays").forEach(function (frame) {
+    var img = frame.querySelector("img"), link = frame.closest("a");
+    var still = img.getAttribute("src"), motion = img.getAttribute("data-motion");
+    var play = function () {
+      if (calm.matches || frame.classList.contains("is-playing")) return;
+      img.src = motion;
+      frame.classList.add("is-playing");
+    };
+    var stop = function () {
+      img.src = still;
+      frame.classList.remove("is-playing");
+    };
+    link.addEventListener("pointerenter", play);
+    link.addEventListener("pointerleave", stop);
+    link.addEventListener("focus", play);
+    link.addEventListener("blur", stop);
+  });
 })();

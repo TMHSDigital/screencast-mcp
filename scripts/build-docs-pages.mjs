@@ -272,6 +272,33 @@ ws.close();</code></pre>
   },
 ];
 
+/** What each recipe's frame in the reel shows: its real output as a still,
+ * and the animated output to play on hover or focus. A recipe whose run made
+ * no picture (it edits by transcript, or drives an app from code) is a slate
+ * that shows the prompt instead. */
+const REEL = {
+  "bug-repro": { still: "bug-repro-still.webp", motion: "bug-repro.gif" },
+  "demo-gif": { still: "demo-still.webp", motion: "demo.webp" },
+  "verify-ui": { still: "diff.jpg" },
+  "social-clip": { still: "social.png" },
+  "review-recording": { still: "contact-sheet.png" },
+  "zoom-clicks": { still: "zoom-after-still.webp", motion: "zoom-after.gif" },
+  pipeline: { still: "pipeline-still.webp", motion: "pipeline.gif" },
+};
+
+/** The workflows as a reel: one frame per recipe, stamped with its take number
+ * the way contact_sheet stamps a tile. `base` is the path from the page to
+ * docs/ ("" on the home page, "../" under workflows/). Pure. */
+export function renderReel(base, indent = "        ") {
+  return RECIPES.map((r) => {
+    const reel = REEL[r.slug];
+    const frame = reel
+      ? `<img src="${base}media/${reel.still}"${reel.motion ? ` data-motion="${base}media/${reel.motion}"` : ""} alt="" loading="lazy" decoding="async">`
+      : `<span class="slate"><span class="slate-k">Slate</span><span class="slate-p">${esc(r.prompt)}</span></span>`;
+    return `${indent}<li><a href="${base}workflows/${r.slug}.html"><span class="frame${reel?.motion ? " plays" : ""}">${frame}<span class="stamp">REC ${r.n}</span></span><span class="name">${r.name}</span><span class="chain">${r.chain.replace(/ → /g, " &rarr; ")}</span></a></li>`;
+  }).join("\n");
+}
+
 // Under reduced motion, an animated output shows a still frame instead (#224).
 // Every animated output has a <name>-still.webp beside it in docs/media.
 const media = (o) => {
@@ -330,8 +357,8 @@ PAGES.set("workflows/index.html", page({
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:00</span><span>RECIPES</span></div>
-      <ul class="recipes">
-${RECIPES.map((r) => `        <li><a href="${r.slug}.html"><span class="tc">REC ${r.n}</span><span class="name">${r.name}</span><span class="chain">${r.chain.replace(/ → /g, " &rarr; ")}</span></a></li>`).join("\n")}
+      <ul class="reel">
+${renderReel("../")}
       </ul>
       <p>Not set up yet? <a href="../connect.html">Connect your client</a> first. The server also ships MCP prompts (<code>bug-repro-clip</code>, <code>file-bug-report</code>, <code>demo-gif</code>, <code>verify-ui-change</code>, <code>review-recording</code>, <code>document-steps</code>), which Claude Code and VS Code show as slash commands.</p>
     </section>
