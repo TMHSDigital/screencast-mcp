@@ -108,7 +108,7 @@
           <tr><td><code>retention-days</code></td><td><code>14</code></td><td>Days to keep the artifact.</td></tr>
           <tr><td><code>package</code></td><td></td><td>The npm package (and version) to run with npx. Empty means the version of this action (from its package.json), so pinning the action pins the CLI; @latest only if that version is not on npm.</td></tr>
           <tr><td><code>cli-path</code></td><td></td><td>Run a local build instead of the npm package, e.g. dist/index.js in a checkout of screencast-mcp.</td></tr>
-          <tr><td><code>install-ffmpeg</code></td><td><code>true</code></td><td>Install ffmpeg with Chocolatey when it is not on PATH.</td></tr>
+          <tr><td><code>install-ffmpeg</code></td><td><code>true</code></td><td>When ffmpeg is not on PATH, download a SHA-256-checked FFmpeg 8 build (gyan.dev).</td></tr>
           <tr><td><code>ocr-errors</code></td><td></td><td>On failure, OCR the GIF's window for error lines (Windows OCR) into evidence.json: true, false, or empty to follow comment.</td></tr>
           <tr><td><code>redact-secrets</code></td><td><code>false</code></td><td>OCR the recording and blur on-screen secrets (API keys, tokens, password: values) in evidence.gif and contact-sheet.png before upload (Windows OCR). If the scan fails they are skipped, not uploaded unblurred.</td></tr>
           <tr><td><code>secret-pattern</code></td><td></td><td>With redact-secrets, the regex to blur instead of the default.</td></tr>

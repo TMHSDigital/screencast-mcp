@@ -64,7 +64,7 @@ inputs:
     description: Run a local build instead of the npm package, e.g. dist/index.js in a checkout of screencast-mcp.
     default: ""
   install-ffmpeg:
-    description: Install ffmpeg with Chocolatey when it is not on PATH.
+    description: When ffmpeg is not on PATH, download a SHA-256-checked FFmpeg 8 build (gyan.dev).
     default: "true"
   ocr-errors:
     description: "On failure, OCR the GIF's window for error lines (Windows OCR) into evidence.json: true, false, or empty to follow comment."
@@ -194,10 +194,29 @@ runs:
         }
         if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Test-FfmpegMajor 'ffmpeg'; exit 0 }
         if ($env:SC_INSTALL_FFMPEG -ne 'true') { throw "ffmpeg is not on PATH and install-ffmpeg is false." }
-        choco install ffmpeg -y --no-progress
-        if ($LASTEXITCODE -ne 0) { throw "choco install ffmpeg failed." }
-        "C:\ProgramData\chocolatey\bin" >> $env:GITHUB_PATH
-        Test-FfmpegMajor 'C:\ProgramData\chocolatey\bin\ffmpeg.exe'
+        # The same gyan.dev build CI tests against, checked by SHA-256 (#491).
+        # Keep these two in step with FFMPEG_VERSION/FFMPEG_SHA256 in ci.yml;
+        # a unit test compares them.
+        $ffVersion = '8.1.2'
+        $ffSha256 = 'cba748035c21ce1431d0823c7a3a711f38616f89f87a265dceddf9b7f6749d2d'
+        $dir = Join-Path $env:RUNNER_TEMP 'screencast-ffmpeg'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $archive = Join-Path $dir "ffmpeg-$ffVersion-full_build-shared.7z"
+        Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 3 -OutFile $archive `
+          -Uri "https://github.com/GyanD/codexffmpeg/releases/download/$ffVersion/ffmpeg-$ffVersion-full_build-shared.7z"
+        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+        if ($actual -ne $ffSha256) { throw "ffmpeg download failed its SHA-256 check (got $actual)." }
+        # 7-Zip is on GitHub's Windows images; Windows' own tar (libarchive)
+        # reads .7z too, for self-hosted runners without it.
+        if (Get-Command 7z -ErrorAction SilentlyContinue) { 7z x -y "-o$dir" $archive | Out-Null }
+        else { tar -xf $archive -C $dir }
+        if ($LASTEXITCODE -ne 0) { throw "Extracting ffmpeg failed." }
+        Remove-Item -LiteralPath $archive
+        $root = Get-ChildItem -LiteralPath $dir -Directory -Filter 'ffmpeg-*-full_build-shared' | Select-Object -First 1
+        if (-not $root) { throw "The ffmpeg archive did not hold the expected folder." }
+        $bin = Join-Path $root.FullName 'bin'
+        $bin >> $env:GITHUB_PATH
+        Test-FfmpegMajor (Join-Path $bin 'ffmpeg.exe')
 
     - name: Run the command while recording
       id: record
