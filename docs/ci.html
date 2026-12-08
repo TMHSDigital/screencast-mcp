@@ -121,7 +121,7 @@
         </tbody>
       </table>
       </div>
-      <p><code>@v0</code> is a floating tag that each release moves to the newest 0.x version, so a broken <code>main</code> never reaches your CI; use a full version tag such as <code>@v0.47.0</code> or a commit SHA to pin exactly. Pinning the action pins the CLI too: by default it runs the npm version the action was released with. Each job and matrix leg uploads its own artifact (<code>screencast-evidence-&lt;job&gt;[-&lt;index&gt;]</code>), so matrices do not collide. The Action is being published to GitHub Marketplace.</p>
+      <p><code>@v0</code> is a floating tag that each release moves to the newest 0.x version, so a broken <code>main</code> never reaches your CI; use a full version tag (<code>@v0.<var>minor</var>.<var>patch</var></code>, see <a href="https://github.com/TMHSDigital/screencast-mcp/releases">releases</a>) or a commit SHA to pin exactly. Pinning the action pins the CLI too: by default it runs the npm version the action was released with. Each job and matrix leg uploads its own artifact (<code>screencast-evidence-&lt;job&gt;[-&lt;index&gt;]</code>), so matrices do not collide.</p>
       <p><code>comment: true</code> keeps one PR comment per job, created when the command fails and updated on later runs, with the exit code, how the recording ended, OCR&apos;d errors, and a link to the evidence artifact. It needs <code>permissions: pull-requests: write</code>; fork PRs get a read-only token, so the step only warns. GitHub cannot show images stored in artifacts, so the GIF stays in the artifact.</p>
     </section>
 

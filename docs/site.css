@@ -78,10 +78,6 @@ pre code { border: 0; padding: 0; background: none; font-size: 0.875em; }
 
 /* ---- Hero: headline inside a capture marquee ---- */
 .hero { padding: 9.5rem 0 5rem; }
-.eyebrow {
-  font-family: var(--mono); font-size: 0.8rem; letter-spacing: 0.14em;
-  color: var(--dim); margin: 0 0 1.6rem;
-}
 .marquee {
   position: relative;
   display: inline-block;
@@ -153,14 +149,12 @@ h1 .amber { color: var(--amber); }
   padding: 0.25rem 0.6rem; cursor: pointer;
 }
 .install-cmd button:hover { border-color: var(--amber); }
-.gh-link { font-family: var(--mono); font-size: 0.9rem; }
 .install-cmd { max-width: 100%; }
 .install-cmd #cmd { white-space: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: thin; }
 .install-switch { margin: 0 0 0.6rem; }
 .install-switch[hidden] { display: none; }
 .install-note { color: var(--dim); font-size: 0.92rem; margin: 0.7rem 0 0; max-width: 44rem; }
 .cta-links { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; margin: 1rem 0 0; font-family: var(--mono); font-size: 0.9rem; }
-.hero-demo { margin: 2.4rem 0 1rem; }
 .sub.small { font-size: 0.95rem; margin-top: 1.6rem; }
 
 /* ---- Chapters ---- */
@@ -332,8 +326,8 @@ figure.output figcaption .tc { color: var(--amber); }
   border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.9rem;
 }
 .tabs button[aria-selected="true"] { color: var(--desktop); background: var(--amber); border-color: var(--amber); }
-.panel h3 { font-family: var(--display); font-size: 1.3rem; margin: 2rem 0 0.4rem; }
-.js .panel h3 { display: none; }
+.panel h2 { font-family: var(--display); font-size: 1.3rem; margin: 2rem 0 0.4rem; }
+.js .panel h2 { display: none; }
 /* Before site.js runs, show only the first panel so nothing jumps; site.js marks the chosen one .active. */
 .js .tabs ~ .panel ~ .panel:not(.active) { display: none; }
 .js .panel[hidden] { display: none; }

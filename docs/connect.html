@@ -57,16 +57,16 @@
         <button type="button" role="tab" id="tab-vs-code" aria-controls="vs-code">VS Code</button>
       </div>
       <div class="panel" role="tabpanel" id="claude-code" aria-labelledby="tab-claude-code">
-        <h3>Claude Code</h3>
+        <h2>Claude Code</h2>
       <p>One command. On native Windows, <code>npx</code> needs the <code>cmd /c</code> wrapper:</p>
       <pre class="copyable"><code>claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp</code></pre>
       <p>Add <code>--scope user</code> to make it available in every project, or <code>--scope project</code> to share it through a checked-in <code>.mcp.json</code>. Check it with <code>claude mcp list</code>, or <code>/mcp</code> inside a session.</p>
       <p><strong>Or install the plugin:</strong> the same server plus skills that load when you ask for a bug-repro GIF, a README demo, or a check of a UI change on screen.</p>
-      <pre class="copyable"><code>/plugin install screencast --marketplace TMHSDigital/screencast-mcp</code></pre>
-      <p>On an older Claude Code, add the marketplace first: <code>/plugin marketplace add TMHSDigital/screencast-mcp</code>, then <code>/plugin install screencast@screencast-mcp</code>.</p>
+      <pre class="copyable"><code>/plugin marketplace add TMHSDigital/screencast-mcp
+/plugin install screencast@screencast-mcp</code></pre>
       </div>
       <div class="panel" role="tabpanel" id="claude-desktop" aria-labelledby="tab-claude-desktop">
-        <h3>Claude Desktop</h3>
+        <h2>Claude Desktop</h2>
       <p><strong>One click:</strong> download <a href="https://github.com/TMHSDigital/screencast-mcp/releases/latest/download/screencast-mcp.mcpb"><code>screencast-mcp.mcpb</code></a> (always the <a href="https://github.com/TMHSDigital/screencast-mcp/releases/latest">latest release</a>) and open it, or drag it into <strong>Settings &rsaquo; Extensions</strong>. Claude Desktop runs it with its own Node and lets you set every option without editing JSON: the output folder, <code>ffmpeg.exe</code> and <code>ffprobe.exe</code> if they are not on <code>PATH</code>, a Whisper model for <code>transcribe</code>, the default recording cap, the edit job timeout, capture retention, and the PowerShell helper timeout.</p>
       <p>Or by hand: <strong>Settings &rsaquo; Developer &rsaquo; Edit Config</strong> opens <code>%APPDATA%\Claude\claude_desktop_config.json</code>. Add:</p>
       <pre class="copyable"><code>{
@@ -83,7 +83,7 @@
       <p>Restart Claude Desktop after saving.</p>
       </div>
       <div class="panel" role="tabpanel" id="cursor" aria-labelledby="tab-cursor">
-        <h3>Cursor</h3>
+        <h2>Cursor</h2>
       <p>Add to <code>~/.cursor/mcp.json</code> for every project, or <code>.cursor/mcp.json</code> in one project:</p>
       <pre class="copyable"><code>{
   "mcpServers": {
@@ -99,7 +99,7 @@
       <p>Then check that it is enabled in Cursor's MCP settings. The inline images that <code>screenshot</code> and <code>sample_frames</code> return show up in the chat.</p>
       </div>
       <div class="panel" role="tabpanel" id="vs-code" aria-labelledby="tab-vs-code">
-        <h3>VS Code</h3>
+        <h2>VS Code</h2>
       <p><strong>One click:</strong> <a href="https://insiders.vscode.dev/redirect/mcp/install?name=screencast&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40tmhs%2Fscreencast-mcp%22%5D%7D">Install in VS Code</a> (it asks before adding the server).</p>
       <p>Or from a terminal. The JSON needs different quoting in each Windows shell; <code>--%</code> makes PowerShell pass the rest of the line through unchanged.</p>
       <p class="shell">PowerShell (Windows PowerShell 5.1 and PowerShell 7):</p>

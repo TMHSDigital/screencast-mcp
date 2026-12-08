@@ -88,12 +88,21 @@
     update();
   }
 
+  var flash = function (button, label) {
+    button.textContent = label;
+    setTimeout(function () { button.textContent = "copy"; }, 1800);
+  };
+  // No clipboard API (an insecure context) or a refused write: select the
+  // text so Ctrl+C copies it, and say so on the button.
+  var selectFor = function (button) {
+    var target = button.closest("pre, .install-cmd");
+    var code = target && target.querySelector("code, #cmd");
+    if (code) getSelection().selectAllChildren(code);
+    flash(button, "press Ctrl+C");
+  };
   var copyText = function (button, text) {
-    if (!navigator.clipboard) return;
-    navigator.clipboard.writeText(text).then(function () {
-      button.textContent = "copied";
-      setTimeout(function () { button.textContent = "copy"; }, 1500);
-    });
+    if (!navigator.clipboard) { selectFor(button); return; }
+    navigator.clipboard.writeText(text).then(function () { flash(button, "copied"); }, function () { selectFor(button); });
   };
 
   // Hero install command.
@@ -121,7 +130,6 @@
 
   // Any <pre class="copyable"> gets a copy button.
   document.querySelectorAll("pre.copyable").forEach(function (pre) {
-    if (!navigator.clipboard) return;
     var b = document.createElement("button");
     b.type = "button";
     b.textContent = "copy";

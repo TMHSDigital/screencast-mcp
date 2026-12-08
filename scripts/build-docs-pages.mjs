@@ -354,8 +354,7 @@ const CLIENTS = [
 ${pre("claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp")}
       <p>Add <code>--scope user</code> to make it available in every project, or <code>--scope project</code> to share it through a checked-in <code>.mcp.json</code>. Check it with <code>claude mcp list</code>, or <code>/mcp</code> inside a session.</p>
       <p><strong>Or install the plugin:</strong> the same server plus skills that load when you ask for a bug-repro GIF, a README demo, or a check of a UI change on screen.</p>
-${pre("/plugin install screencast --marketplace TMHSDigital/screencast-mcp")}
-      <p>On an older Claude Code, add the marketplace first: <code>/plugin marketplace add TMHSDigital/screencast-mcp</code>, then <code>/plugin install screencast@screencast-mcp</code>.</p>` },
+${pre("/plugin marketplace add TMHSDigital/screencast-mcp\n/plugin install screencast@screencast-mcp")}` },
   { id: "claude-desktop", name: "Claude Desktop", body: `      <p><strong>One click:</strong> download <a href="${BUNDLE}"><code>screencast-mcp.mcpb</code></a> (always the <a href="https://github.com/TMHSDigital/screencast-mcp/releases/latest">latest release</a>) and open it, or drag it into <strong>Settings &rsaquo; Extensions</strong>. Claude Desktop runs it with its own Node and lets you set every option without editing JSON: the output folder, <code>ffmpeg.exe</code> and <code>ffprobe.exe</code> if they are not on <code>PATH</code>, a Whisper model for <code>transcribe</code>, the default recording cap, the edit job timeout, capture retention, and the PowerShell helper timeout.</p>
       <p>Or by hand: <strong>Settings &rsaquo; Developer &rsaquo; Edit Config</strong> opens <code>%APPDATA%\\Claude\\claude_desktop_config.json</code>. Add:</p>
 ${pre(json({ mcpServers: { screencast: NPX } }))}
@@ -388,7 +387,7 @@ PAGES.set("connect.html", page({
 ${CLIENTS.map((c) => `        <button type="button" role="tab" id="tab-${c.id}" aria-controls="${c.id}">${c.name}</button>`).join("\n")}
       </div>
 ${CLIENTS.map((c) => `      <div class="panel" role="tabpanel" id="${c.id}" aria-labelledby="tab-${c.id}">
-        <h3>${c.name}</h3>
+        <h2>${c.name}</h2>
 ${c.body}
       </div>`).join("\n")}
     </section>
@@ -451,7 +450,7 @@ ${pre("npx -y @tmhs/screencast-mcp record --target full -- npm run test:e2e")}
 ${pre(WORKFLOW_YAML)}
       <p>Outputs: <code>exit-code</code>, <code>end-reason</code>, <code>gif</code>, <code>contact-sheet</code>, <code>recording</code>, <code>evidence-dir</code>, <code>artifact-name</code>, and <code>artifact-url</code>. The inputs, from <a href="https://github.com/TMHSDigital/screencast-mcp/blob/main/action.yml"><code>action.yml</code></a>:</p>
 ${actionInputsTable()}
-      <p><code>@v0</code> is a floating tag that each release moves to the newest 0.x version, so a broken <code>main</code> never reaches your CI; use a full version tag such as <code>@v0.47.0</code> or a commit SHA to pin exactly. Pinning the action pins the CLI too: by default it runs the npm version the action was released with. Each job and matrix leg uploads its own artifact (<code>screencast-evidence-&lt;job&gt;[-&lt;index&gt;]</code>), so matrices do not collide. The Action is being published to GitHub Marketplace.</p>
+      <p><code>@v0</code> is a floating tag that each release moves to the newest 0.x version, so a broken <code>main</code> never reaches your CI; use a full version tag (<code>@v0.<var>minor</var>.<var>patch</var></code>, see <a href="https://github.com/TMHSDigital/screencast-mcp/releases">releases</a>) or a commit SHA to pin exactly. Pinning the action pins the CLI too: by default it runs the npm version the action was released with. Each job and matrix leg uploads its own artifact (<code>screencast-evidence-&lt;job&gt;[-&lt;index&gt;]</code>), so matrices do not collide.</p>
       <p><code>comment: true</code> keeps one PR comment per job, created when the command fails and updated on later runs, with the exit code, how the recording ended, OCR&apos;d errors, and a link to the evidence artifact. It needs <code>permissions: pull-requests: write</code>; fork PRs get a read-only token, so the step only warns. GitHub cannot show images stored in artifacts, so the GIF stays in the artifact.</p>
     </section>
 
