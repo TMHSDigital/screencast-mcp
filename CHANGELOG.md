@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.63.0] - 2026-12-08
+
 ### Added
 
 - `transcribe`, captions, `cut_by_transcript` and `index_recording { transcript: "whisper" }` find a Whisper model on their own: when no `model` argument or `SCREENCAST_WHISPER_MODEL` names one, they use the first `ggml-*.bin` in `SCREENCAST_HOME/models`. `screencast-mcp setup --whisper-model <tiny.en|tiny|base.en|base|small.en|small>` downloads one into that folder from the whisper.cpp repository on Hugging Face and checks it against a pinned SHA-256 and size (deleting it on a mismatch); `--dry-run` shows the URL and size. It runs in `setup` only; the server never downloads anything. `doctor` reports a `whisper` block (filter, model, where it came from, the models folder) and, with no model, a note with the command, not a problem (#463).
