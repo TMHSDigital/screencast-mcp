@@ -15,6 +15,8 @@ import {
   runSetup,
   shellLine,
   WINGET_FFMPEG,
+  WHISPER_MODELS,
+  whisperModelUrl,
   type DoctorReport,
   type ExecResult,
   type SetupDeps,
@@ -46,6 +48,8 @@ function fakeDeps(opts: {
   report?: DoctorReport;
   exec?: (cmd: string, args: readonly string[]) => ExecResult;
   confirm?: boolean;
+  /** What a download writes: its bytes and SHA-256, or an error. */
+  download?: { bytes: number; sha256: string } | Error;
 }) {
   const files = new Map(Object.entries(opts.files ?? {}));
   const dirs = new Set(opts.dirs ?? []);
@@ -53,6 +57,8 @@ function fakeDeps(opts: {
   const out: string[] = [];
   const opened: string[] = [];
   let clips = 0;
+  const downloads: string[] = [];
+  const sizes = new Map<string, number>();
   const deps: SetupDeps = {
     out: (s) => void out.push(s),
     err: (s) => void out.push(s),
@@ -82,11 +88,79 @@ function fakeDeps(opts: {
     },
     open: async (p) => void opened.push(p),
     now: () => new Date(2026, 9, 31, 14, 22, 33),
+    modelsDir: MODELS,
+    download: async (url, dest) => {
+      downloads.push(url);
+      if (opts.download instanceof Error) throw opts.download;
+      const got = opts.download ?? { bytes: 0, sha256: "" };
+      sizes.set(dest, got.bytes);
+      return got;
+    },
+    rename: (from, to) => {
+      sizes.set(to, sizes.get(from) ?? 0);
+      sizes.delete(from);
+    },
+    remove: (p) => void sizes.delete(p),
+    fileSize: (p) => sizes.get(p) ?? null,
   };
-  return { deps, files, dirs, execs, text: () => out.join(""), opened, clips: () => clips };
+  return { deps, files, dirs, execs, text: () => out.join(""), opened, clips: () => clips, downloads, sizes };
 }
 
 const opts = (argv: string[] = []): SetupOptions => parseSetupArgs(argv);
+const MODELS = join(HOME, ".screencast-mcp", "models");
+
+describe("setup --whisper-model (#463)", () => {
+  const base = WHISPER_MODELS["base.en"];
+  const dest = join(MODELS, base.file);
+
+  it("parses the model name and refuses an unknown one", () => {
+    expect(opts(["--whisper-model", "base.en"]).whisperModel).toBe("base.en");
+    expect(opts(["--whisper-model=tiny"]).whisperModel).toBe("tiny");
+    expect(() => opts(["--whisper-model", "large-v9"])).toThrow(/unknown model "large-v9"/);
+    expect(() => opts(["--whisper-model"])).toThrow(/needs a model name/);
+  });
+
+  it("downloads into the models folder and keeps it when the hash and size match", async () => {
+    const f = fakeDeps({ download: { bytes: base.bytes, sha256: base.sha256 } });
+    expect(await runSetup(opts(["--whisper-model", "base.en", "--yes", "--clients", "none"]), f.deps)).toBe(0);
+    expect(f.downloads).toEqual([whisperModelUrl(base.file)]);
+    expect(f.sizes.get(dest)).toBe(base.bytes);
+    expect(f.sizes.has(`${dest}.part`)).toBe(false);
+    expect(f.text()).toContain("no config change");
+  });
+
+  it("deletes a download that does not match its pinned hash, and fails", async () => {
+    const f = fakeDeps({ download: { bytes: base.bytes, sha256: "0".repeat(64) } });
+    expect(await runSetup(opts(["--whisper-model", "base.en", "--yes", "--clients", "none"]), f.deps)).toBe(1);
+    expect(f.sizes.size).toBe(0);
+    expect(f.text()).toContain("did not match");
+  });
+
+  it("fails cleanly when the download errors, leaving no partial file", async () => {
+    const f = fakeDeps({ download: new Error("ECONNRESET") });
+    expect(await runSetup(opts(["--whisper-model", "tiny.en", "--yes", "--clients", "none"]), f.deps)).toBe(1);
+    expect(f.sizes.size).toBe(0);
+    expect(f.text()).toContain("the download failed: ECONNRESET");
+  });
+
+  it("only prints the plan in a dry run, asks before downloading, and skips a model already there", async () => {
+    const dry = fakeDeps({});
+    await runSetup(opts(["--whisper-model", "base.en", "--dry-run", "--clients", "none"]), dry.deps);
+    expect(dry.downloads).toEqual([]);
+    expect(dry.text()).toContain(`would download ${whisperModelUrl(base.file)} (148 MB)`);
+
+    const declined = fakeDeps({ confirm: false });
+    await runSetup(opts(["--whisper-model", "base.en", "--clients", "none"]), declined.deps);
+    expect(declined.downloads).toEqual([]);
+    expect(declined.text()).toContain("skipped");
+
+    const have = fakeDeps({});
+    have.sizes.set(dest, base.bytes);
+    await runSetup(opts(["--whisper-model", "base.en", "--yes", "--clients", "none"]), have.deps);
+    expect(have.downloads).toEqual([]);
+    expect(have.text()).toContain("already in");
+  });
+});
 
 describe("shellLine (#489)", () => {
   it("joins the fixed words setup runs, and refuses one that would need quoting", () => {

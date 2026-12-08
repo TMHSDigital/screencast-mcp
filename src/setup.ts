@@ -13,11 +13,15 @@
  * tests run it against a fake filesystem, environment, and process runner.
  */
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { errorMessage } from "./utils/errors.js";
+import { whisperModelDir } from "./utils/captions.js";
 
 export const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
@@ -35,7 +39,24 @@ export interface SetupOptions {
   force: boolean;
   /** Record a 3 s test clip and export a GIF. */
   test: boolean;
+  /** Download this whisper.cpp model into the models folder (#463). */
+  whisperModel?: WhisperModelName;
 }
+
+/** whisper.cpp models setup can download (#463), pinned by SHA-256 and size
+ * from the ggerganov/whisper.cpp listing on Hugging Face (tiny.en matches
+ * the hash CI has pinned since #120). */
+export const WHISPER_MODELS = {
+  "tiny.en": { file: "ggml-tiny.en.bin", sha256: "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f", bytes: 77704715 },
+  tiny: { file: "ggml-tiny.bin", sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21", bytes: 77691713 },
+  "base.en": { file: "ggml-base.en.bin", sha256: "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002", bytes: 147964211 },
+  base: { file: "ggml-base.bin", sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", bytes: 147951465 },
+  "small.en": { file: "ggml-small.en.bin", sha256: "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d", bytes: 487614201 },
+  small: { file: "ggml-small.bin", sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", bytes: 487601967 },
+} as const;
+export type WhisperModelName = keyof typeof WHISPER_MODELS;
+const WHISPER_NAMES = Object.keys(WHISPER_MODELS) as WhisperModelName[];
+export const whisperModelUrl = (file: string) => `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${file}`;
 
 export const SETUP_USAGE = `setup options:
   --yes, -y               answer yes: install FFmpeg and write client configs without asking
@@ -45,6 +66,9 @@ export const SETUP_USAGE = `setup options:
   --no-install            never offer to install FFmpeg
   --force                 replace an existing, different "screencast" server entry
   --test                  record a 3 s test clip and export a GIF
+  --whisper-model <name>  download a whisper.cpp model for transcribe and captions into
+                          SCREENCAST_HOME/models, checked against a pinned SHA-256:
+                          ${WHISPER_NAMES.join(", ")} (base.en is a good start)
 
 setup exits 0 when the doctor checks pass, 1 when something still needs fixing.
 `;
@@ -78,6 +102,15 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions {
       case "--test":
         options.test = true;
         break;
+      case "--whisper-model": {
+        const value = eq !== -1 ? raw.slice(eq + 1) : argv[++i];
+        if (!value) throw new Error("--whisper-model needs a model name.");
+        if (!(WHISPER_NAMES as string[]).includes(value)) {
+          throw new Error(`--whisper-model: unknown model "${value}"; use ${WHISPER_NAMES.join(", ")}.`);
+        }
+        options.whisperModel = value as WhisperModelName;
+        break;
+      }
       case "--clients": {
         let value: string | undefined;
         if (eq !== -1) value = raw.slice(eq + 1);
@@ -113,6 +146,7 @@ export interface DoctorReport {
   wgc?: { available?: boolean };
   ocr?: { available?: boolean; language?: string | null };
   tts?: { available?: boolean };
+  whisper?: { model?: string | null; source?: string | null; modelsFolder?: string };
   env?: Record<string, string | null>;
 }
 
@@ -148,6 +182,14 @@ export interface SetupDeps {
   /** Opens a file in its default app. */
   open: (path: string) => Promise<void>;
   now: () => Date;
+  /** The whisper models folder (SCREENCAST_HOME/models). */
+  modelsDir: string;
+  /** Downloads `url` to `dest`, resolving with the bytes written and their SHA-256. */
+  download: (url: string, dest: string) => Promise<{ bytes: number; sha256: string }>;
+  /** Moves a finished download into place, and removes a failed one. */
+  rename: (from: string, to: string) => void;
+  remove: (path: string) => void;
+  fileSize: (path: string) => number | null;
 }
 
 /** A JSON-config client: where its config lives, the key servers go under,
@@ -314,11 +356,11 @@ export function checklist(report: DoctorReport, env: NodeJS.ProcessEnv, platform
   } else {
     lines.push({ state: "warn", text: "Not Windows: capture and OCR are unavailable; the edit and watch tools work" });
   }
-  const model = report.env?.SCREENCAST_WHISPER_MODEL ?? env.SCREENCAST_WHISPER_MODEL;
+  const model = report.whisper?.model ?? report.env?.SCREENCAST_WHISPER_MODEL ?? env.SCREENCAST_WHISPER_MODEL;
   lines.push(
     model
-      ? { state: "ok", text: `Whisper model: ${model}` }
-      : { state: "info", text: "transcribe needs a Whisper model: download a ggml model and set SCREENCAST_WHISPER_MODEL to its path" },
+      ? { state: "ok", text: `Whisper model: ${model}${report.whisper?.source ? ` (${report.whisper.source})` : ""}` }
+      : { state: "info", text: "No Whisper model for transcribe and captions: run setup --whisper-model base.en to download one" },
   );
   return lines;
 }
@@ -450,6 +492,10 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
     }
   }
 
+  // 2b. A whisper model (#463).
+  let modelFailed = false;
+  if (opts.whisperModel) modelFailed = !(await installWhisperModel(opts, deps));
+
   // 3. MCP clients.
   if (opts.clients !== "none") {
     const ids = opts.clients === "detected" ? await detectedClients(deps) : opts.clients;
@@ -482,9 +528,51 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
     }
   }
 
-  const ok = report.ok ?? problems.length === 0;
+  const ok = (report.ok ?? problems.length === 0) && !modelFailed;
   say(ok ? "\nAll checks passed.\n" : "\nSome checks need attention (above). Run setup again after fixing them.\n");
   return ok ? 0 : 1;
+}
+
+/** Download the chosen whisper model into the models folder, checked
+ * against its pinned SHA-256 and size; a mismatch is deleted, never kept.
+ * False when it failed. */
+async function installWhisperModel(opts: SetupOptions, deps: SetupDeps): Promise<boolean> {
+  const say = deps.out;
+  const m = WHISPER_MODELS[opts.whisperModel!];
+  const dest = join(deps.modelsDir, m.file);
+  const url = whisperModelUrl(m.file);
+  const mb = `${Math.round(m.bytes / 1_000_000)} MB`;
+  say(`\nWhisper model ${opts.whisperModel}:\n`);
+  if (deps.fileSize(dest) === m.bytes) {
+    say(`  already in ${dest}\n`);
+    return true;
+  }
+  if (opts.dryRun) {
+    say(`  would download ${url} (${mb}) to ${dest} and check its SHA-256\n`);
+    return true;
+  }
+  if (!opts.yes && !(await deps.confirm(`Download ${m.file} (${mb}) into ${deps.modelsDir}?`))) {
+    say(`  skipped. Download it yourself from ${url} into ${deps.modelsDir}\n`);
+    return true;
+  }
+  const part = `${dest}.part`;
+  try {
+    deps.fs.mkdir(deps.modelsDir);
+    say(`  downloading ${url} (${mb})\n`);
+    const got = await deps.download(url, part);
+    if (got.bytes !== m.bytes || got.sha256 !== m.sha256) {
+      deps.remove(part);
+      say(`  the download did not match (${got.bytes} bytes, sha256 ${got.sha256.slice(0, 12)}...; expected ${m.bytes} bytes, ${m.sha256.slice(0, 12)}...); deleted it. Try again.\n`);
+      return false;
+    }
+    deps.rename(part, dest);
+    say(`  saved ${dest}; transcribe and captions now use it with no config change\n`);
+    return true;
+  } catch (err) {
+    deps.remove(part);
+    say(`  the download failed: ${errorMessage(err)}\n`);
+    return false;
+  }
 }
 
 // ---- The real machine ----
@@ -581,5 +669,33 @@ export function defaultSetupDeps(base: {
       spawn("explorer.exe", [path], { detached: true, stdio: "ignore" }).unref();
     },
     now: () => new Date(),
+    modelsDir: whisperModelDir(),
+    download: downloadReal,
+    rename: (from, to) => renameSync(from, to),
+    remove: (path) => rmSync(path, { force: true }),
+    fileSize: (path) => {
+      try {
+        return statSync(path).size;
+      } catch {
+        return null;
+      }
+    },
   };
+}
+
+/** Stream `url` to `dest`, hashing as it writes (#463). */
+async function downloadReal(url: string, dest: string): Promise<{ bytes: number; sha256: string }> {
+  const res = await fetch(url, { redirect: "follow" });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} from ${url}`);
+  const hash = createHash("sha256");
+  let bytes = 0;
+  const counter = new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      hash.update(chunk);
+      bytes += chunk.length;
+      done(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), counter, createWriteStream(dest));
+  return { bytes, sha256: hash.digest("hex") };
 }

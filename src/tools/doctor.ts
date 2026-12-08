@@ -25,6 +25,7 @@ import { formatBytes, freeBytes, LOW_FREE_BYTES, storageUsage } from "../utils/s
 import { ttsStatus } from "../utils/narrate.js";
 import { probeHwEncoders } from "../utils/gpu.js";
 import { exportEncoderList } from "../utils/export.js";
+import { findWhisperModel, whisperModelDir } from "../utils/captions.js";
 
 const serverVersion = packageVersion();
 
@@ -140,6 +141,18 @@ export function register(server: McpServer): void {
         const env = envSettings();
         const model = env.SCREENCAST_WHISPER_MODEL;
         if (model && !existsSync(model)) problems.push(`SCREENCAST_WHISPER_MODEL points at a missing file: ${model}`);
+        // Which model transcribe and captions would use (#463). No model is
+        // not a problem (most work needs none), but it gets a note with the fix.
+        const whisperChoice = findWhisperModel(undefined);
+        const whisper = {
+          filter: filters.whisper === true,
+          model: whisperChoice?.path ?? null,
+          source: whisperChoice?.source ?? null,
+          modelsFolder: whisperModelDir(),
+          ...(whisperChoice
+            ? {}
+            : { note: "No Whisper model: transcribe, captions and cut_by_transcript need one. Run `npx -y @tmhs/screencast-mcp setup --whisper-model base.en`, or put a ggml-*.bin model in the models folder." }),
+        };
         const home = homeRoot();
         for (const dir of envAllowedDirs()) {
           if (!existsSync(dir)) problems.push(`SCREENCAST_ALLOWED_DIRS names a missing folder: ${dir}`);
@@ -173,6 +186,7 @@ export function register(server: McpServer): void {
           // Encoders per codec for edits' encode option (#428); built in, not trial-run.
           ...(tools ? { exportEncoders: exportEncoderList() } : {}),
           ocr,
+          whisper,
           // Installed Windows voices for narrate (#175).
           tts,
           storage: {

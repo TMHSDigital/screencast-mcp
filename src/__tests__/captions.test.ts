@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   resolveWhisperModel,
+  findWhisperModel,
   buildTranscribeArgs,
   parseSrt,
   normalizeCues,
@@ -57,10 +58,36 @@ describe("captions (#120)", () => {
     try {
       const model = join(dir, "ggml-tiny.en.bin");
       writeFileSync(model, "x");
-      expect(resolveWhisperModel(model, {})).toBe(model);
-      expect(resolveWhisperModel(undefined, { [WHISPER_MODEL_ENV]: model })).toBe(model);
-      expect(() => resolveWhisperModel(undefined, {})).toThrow(/No whisper model/);
-      expect(() => resolveWhisperModel(join(dir, "nope.bin"), {})).toThrow(/not found/);
+      const empty = join(dir, "empty-models");
+      expect(resolveWhisperModel(model, {}, empty)).toBe(model);
+      expect(resolveWhisperModel(undefined, { [WHISPER_MODEL_ENV]: model }, empty)).toBe(model);
+      expect(() => resolveWhisperModel(undefined, {}, empty)).toThrow(/No whisper model/);
+      expect(() => resolveWhisperModel(join(dir, "nope.bin"), {}, empty)).toThrow(/not found/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to the first ggml-*.bin in the models folder, after the argument and env var (#463)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sc-models-"));
+    try {
+      writeFileSync(join(dir, "readme.txt"), "x");
+      expect(findWhisperModel(undefined, {}, dir)).toBeNull();
+      expect(() => resolveWhisperModel(undefined, {}, dir)).toThrow(/No whisper model found/);
+      writeFileSync(join(dir, "ggml-tiny.en.bin"), "x");
+      writeFileSync(join(dir, "ggml-base.en.bin"), "x");
+      expect(findWhisperModel(undefined, {}, dir)).toEqual({ path: join(dir, "ggml-base.en.bin"), source: "models folder" });
+      expect(resolveWhisperModel(undefined, {}, dir)).toBe(join(dir, "ggml-base.en.bin"));
+      // The env var and the argument still win.
+      expect(findWhisperModel(undefined, { [WHISPER_MODEL_ENV]: "C:/m/env.bin" }, dir)?.source).toBe("env");
+      expect(findWhisperModel("C:/m/arg.bin", { [WHISPER_MODEL_ENV]: "C:/m/env.bin" }, dir)?.source).toBe("argument");
+      // The hint names the folder and the setup command.
+      try {
+        resolveWhisperModel(undefined, {}, join(dir, "none"));
+      } catch (err) {
+        expect((err as { hint?: string }).hint).toContain("setup --whisper-model");
+        expect((err as { hint?: string }).hint).toContain(join(dir, "none"));
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

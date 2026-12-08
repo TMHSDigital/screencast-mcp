@@ -7,8 +7,10 @@
  * render as two stacked lines. normalizeSrt fixes both. Builders and the SRT
  * handling are pure.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
+import { homeRoot } from "./paths.js";
 import { WORD_STYLES } from "./wordCaptions.js";
 import { escapeFilterPath } from "./fonts.js";
 import { type Quality } from "./targets.js";
@@ -17,18 +19,49 @@ import { encodeTail } from "./encode.js";
 /** Env var naming the default whisper.cpp model file. */
 export const WHISPER_MODEL_ENV = "SCREENCAST_WHISPER_MODEL";
 
-const MODEL_HINT =
-  `Download a whisper.cpp model (ggml-base.en.bin is a good start; ggml-tiny.en.bin is fastest) from ` +
-  `https://huggingface.co/ggerganov/whisper.cpp and pass its path as model, or set ${WHISPER_MODEL_ENV}.`;
+/** Where a whisper model is looked for when no argument or env var names
+ * one (#463): any ggml-*.bin dropped here, or downloaded by
+ * `screencast-mcp setup --whisper-model`, works with no config change. */
+export function whisperModelDir(home = homeRoot()): string {
+  return join(home, "models");
+}
 
-/** The model to use: the argument, else the env var. It must exist. */
-export function resolveWhisperModel(arg: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
-  const model = arg ?? env[WHISPER_MODEL_ENV];
-  if (!model || model.trim().length === 0) {
-    throw new ScreencastError("No whisper model given.", MODEL_HINT);
+const modelHint = (dir: string) =>
+  `Run \`npx -y @tmhs/screencast-mcp setup --whisper-model base.en\` to download one into ${dir}, ` +
+  `or put any whisper.cpp ggml-*.bin model there (from https://huggingface.co/ggerganov/whisper.cpp), ` +
+  `pass its path as model, or set ${WHISPER_MODEL_ENV}.`;
+
+export interface WhisperModelChoice {
+  path: string;
+  /** Where the choice came from. */
+  source: "argument" | "env" | "models folder";
+}
+
+/** The ggml-*.bin files in the models folder, by name; [] when there is none. */
+export function folderModels(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter((f) => /^ggml-.+\.bin$/i.test(f)).sort().map((f) => join(dir, f));
+  } catch {
+    return [];
   }
-  if (!existsSync(model)) throw new ScreencastError(`Whisper model not found: ${model}`, MODEL_HINT);
-  return model;
+}
+
+/** Which model a transcription would use, without requiring it: the
+ * argument, else the env var, else the first model in the models folder. */
+export function findWhisperModel(arg: string | undefined, env: NodeJS.ProcessEnv = process.env, dir = whisperModelDir()): WhisperModelChoice | null {
+  if (arg && arg.trim()) return { path: arg, source: "argument" };
+  const fromEnv = env[WHISPER_MODEL_ENV];
+  if (fromEnv && fromEnv.trim()) return { path: fromEnv, source: "env" };
+  const found = folderModels(dir)[0];
+  return found ? { path: found, source: "models folder" } : null;
+}
+
+/** The model to use (findWhisperModel). It must exist. */
+export function resolveWhisperModel(arg: string | undefined, env: NodeJS.ProcessEnv = process.env, dir = whisperModelDir()): string {
+  const choice = findWhisperModel(arg, env, dir);
+  if (!choice) throw new ScreencastError("No whisper model found.", modelHint(dir));
+  if (!existsSync(choice.path)) throw new ScreencastError(`Whisper model not found: ${choice.path}`, modelHint(dir));
+  return choice.path;
 }
 
 /** The share of a tool's progress a whisper pass reports when the tool does

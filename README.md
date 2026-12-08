@@ -78,7 +78,7 @@ Or let one `pipeline` call do the whole edit: redact, trim, callout and export, 
 npx -y @tmhs/screencast-mcp setup
 ```
 
-`--dry-run` shows the changes first, `--yes` writes them without asking, `--clients cursor,vscode` picks the clients, and `--test` records a 3-second GIF to prove it works.
+`--dry-run` shows the changes first, `--yes` writes them without asking, `--clients cursor,vscode` picks the clients, `--whisper-model base.en` downloads a model for transcription and captions, and `--test` records a 3-second GIF to prove it works.
 
 **2. Ask your agent:**
 
@@ -272,7 +272,7 @@ A window target records through Windows Graphics Capture by default, so other wi
 | `SCREENCAST_ALLOWED_DIRS` | none | `;`-separated (`:` on macOS/Linux) extra folders tools may read and write. When set (or when the client sends roots), other paths are refused; see the [threat model](https://tmhsdigital.github.io/screencast-mcp/#threat-model) |
 | `SCREENCAST_MAX_RECORDING_SEC` | `3600` | Default recording cap (`0` disables it) |
 | `SCREENCAST_JOB_TIMEOUT_MS` | scales with length | Override the edit job timeout |
-| `SCREENCAST_WHISPER_MODEL` | none | whisper.cpp model for `transcribe` |
+| `SCREENCAST_WHISPER_MODEL` | the first `ggml-*.bin` in `SCREENCAST_HOME/models` | whisper.cpp model for `transcribe` and captions; `setup --whisper-model base.en` downloads one into that folder |
 | `SCREENCAST_RETENTION_DAYS` | off | Delete screenshots, frames, leftover raw event logs, and `index_recording` indexes older than this many days, at startup and daily (never recordings or edits; an index is rebuilt by running `index_recording` again) |
 | `SCREENCAST_EDITS_RETENTION_DAYS` | off | Delete files in `edits/` older than this many days, at startup and daily, keeping any whose `.edit.json` or markers were touched since (never recordings) |
 | `SCREENCAST_PS_TIMEOUT_MS` | 20000 (OCR 60000) | Limit for the PowerShell helpers that list monitors and windows and run OCR |
