@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.61.1] - 2026-12-07
+
+### Fixed
+
+- 0.61.0 was tagged but never published to npm: the publish job runs the tests without ffmpeg, and the transcribe progress tests needed it. 0.61.1 ships the 0.61.0 changes below; the tests no longer need ffmpeg.
+
 ## [0.61.0] - 2026-12-07
 
 ### Added
