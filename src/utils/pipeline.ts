@@ -222,7 +222,9 @@ export function sidecarCues(cues: readonly Cue[], timeOps: readonly TimeOp[], op
   return later.length > 0 ? retimeCues(cues, later) : [...cues];
 }
 
-/** Plan the fused command. `assets[i]` holds the files callout step i needs. */
+/** A preview's frame rate cap (#430). */
+export const PREVIEW_FPS = 15;
+
 /** True when a step that comes before a trim lets that trim become an input
  * seek (#476): it changes only the picture's space, the same way on every
  * frame, and leaves the clock, the audio and any measurement alone. A step
@@ -244,6 +246,7 @@ export function seekSafeBeforeTrim(s: PipelineStep): boolean {
   }
 }
 
+/** Plan the fused command. `assets[i]` holds the files callout step i needs. */
 export function planPipeline(
   input: string,
   output: string,
@@ -320,6 +323,14 @@ export function planPipeline(
       throw err;
     }
   };
+
+  if (opts.preview && fps > PREVIEW_FPS) {
+    // A preview keeps at most PREVIEW_FPS frames, so drop the rest before any
+    // step filters them (#477); every step then plans at that rate.
+    graph.push(`[0:v]fps=${PREVIEW_FPS}[pin]`);
+    cur = "[pin]";
+    fps = PREVIEW_FPS;
+  }
 
   steps.forEach((s, i) => {
     const at = i + 1;
@@ -847,6 +858,22 @@ export function planPipeline(
     }
   });
 
+  const range = opts.preview?.range;
+  if (range && !(range.end > range.start)) throw new ScreencastError("previewRange end must be after start.");
+  // A preview range becomes an input seek when no step reads the clock or
+  // earlier frames (only space-changing steps, after at most a leading
+  // trim), so ffmpeg decodes just the range (#477). Otherwise it stays an
+  // output option below, decoding from 0 so every edit's timing holds.
+  let rangeSeek = false;
+  if (range && steps.every((s, i) => seekSafeBeforeTrim(s) || (i === 0 && s.op === "trim"))) {
+    const base = inputArgs.length > 0 ? Number(inputArgs[1]) : 0;
+    const avail = inputArgs.length > 0 ? Number(inputArgs[3]) : Infinity;
+    if (range.start < avail) {
+      inputArgs.splice(0, inputArgs.length, "-ss", String(r3(base + range.start)), "-t", String(r3(Math.min(avail, range.end) - range.start)));
+      rangeSeek = true;
+    }
+  }
+
   const args = ["-y", ...inputArgs, "-i", input, ...extraInputs];
   // Chapters come from their own input, after every other one (#174).
   const chaptersInput = opts.chaptersFile ? args.filter((a) => a === "-i").length : -1;
@@ -871,7 +898,7 @@ export function planPipeline(
   } else if (audioGraph) graph.push(`${audioIn}${audio.join(",")}[aout]`);
   if (opts.preview) {
     // Small and quick (#430): at most 480 px tall and 15 fps.
-    const pfps = Math.min(fps, 15);
+    const pfps = Math.min(fps, PREVIEW_FPS);
     graph.push(`${cur}scale=-2:'min(480,ih)',fps=${r3(pfps)}[pview]`);
     cur = "[pview]";
     if (H > 480) {
@@ -898,9 +925,7 @@ export function planPipeline(
     const audio = !hasAudioOut ? "omit" : audioReencode ? "aac" : "copy";
     args.push(...encodeTail({ quality: opts.preview ? "draft" : gif || redacts ? "high" : quality, audio: opts.preview && hasAudioOut ? "aac" : audio, faststart: true }));
   }
-  const range = opts.preview?.range;
-  if (range) {
-    if (!(range.end > range.start)) throw new ScreencastError("previewRange end must be after start.");
+  if (range && !rangeSeek) {
     // Output-side: decode from the start (so every edit's timing holds) but write only the range.
     args.push("-ss", String(range.start), "-to", String(range.end));
   }
