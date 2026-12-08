@@ -456,8 +456,9 @@ function markRestores(store: SessionStore, id: string, child: ChildProcess): voi
   });
 }
 
-/** Performance track (#335): from now until the session ends. */
-function trackPerf(store: SessionStore, id: string, o: { output: string; startMs: number; window?: WindowBounds }): void {
+/** Performance track (#335): from now until the session ends. Exported for
+ * tests (#484). */
+export function trackPerf(store: SessionStore, id: string, o: { output: string; startMs: number; window?: WindowBounds }): void {
   const sampler = new PerfSampler(o.window?.pid);
   sampler.start();
   const path = perfPath(o.output);
@@ -478,8 +479,9 @@ function trackPerf(store: SessionStore, id: string, o: { output: string; startMs
   );
 }
 
-/** App logs (#334): follow from the marks until the session ends. */
-function trackLogs(store: SessionStore, id: string, o: { tailer: LogTailer; logs: Array<{ path: string; label?: string }>; output: string; startMs: number }): void {
+/** App logs (#334): follow from the marks until the session ends. Exported
+ * for tests (#484). */
+export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<LogTailer, "follow" | "stop">; logs: Array<{ path: string; label?: string }>; output: string; startMs: number }): void {
   o.tailer.follow();
   const path = logsPath(o.output);
   const sources = o.logs.map((l) => l.label ?? basename(l.path));

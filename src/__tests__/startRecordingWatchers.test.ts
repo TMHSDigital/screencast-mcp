@@ -4,7 +4,7 @@
  * the replay save, and the stop are faked; nothing is captured.
  */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReadFrame } from "../utils/ocrScan.js";
@@ -28,6 +28,17 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
   probeDuration: async () => 1,
 }));
 vi.mock("../utils/replay.js", async (orig) => ({ ...(await orig<typeof import("../utils/replay.js")>()), saveReplay: saveReplayMock }));
+/** What the fake perf sampler hands back at the stop. */
+const perfSamples = vi.hoisted(() => ({ list: [] as Array<Record<string, number>> }));
+vi.mock("../utils/perf.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/perf.js")>()),
+  PerfSampler: class {
+    start() {}
+    stop() {
+      return perfSamples.list;
+    }
+  },
+}));
 vi.mock("../utils/lifecycle.js", async (orig) => ({ ...(await orig<typeof import("../utils/lifecycle.js")>()), stopSession: stopSessionMock }));
 
 const home = mkdtempSync(join(tmpdir(), "sc-watchers-"));
@@ -35,7 +46,8 @@ process.env.SCREENCAST_HOME = home;
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 const { getStore } = await import("../context.js");
-const { hotkeyHandler, watchSaveWhen } = await import("../tools/startRecording.js");
+const { hotkeyHandler, trackLogs, trackPerf, watchSaveWhen } = await import("../tools/startRecording.js");
+const { whenFinalized } = await import("../utils/finalizers.js");
 const { endSession } = await import("../utils/pause.js");
 const store = getStore();
 
@@ -171,5 +183,71 @@ describe("recording hotkeys (#484)", () => {
     press("stop");
     expect(store.get(stopped)!.markers).toBeUndefined();
     expect(stopSessionMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("perf and logs sidecars (#484)", () => {
+  it("perf writes its samples and summary once the session ends", async () => {
+    const id = session();
+    const startMs = store.get(id)!.videoStartMs!;
+    const output = store.get(id)!.outputPath;
+    perfSamples.list = [
+      { epochMs: startMs + 1000, sysCpu: 40, sysMem: 50, cpu: 95, rssMB: 100 },
+      { epochMs: startMs + 2000, sysCpu: 60, sysMem: 51, cpu: 96, rssMB: 120 },
+      { epochMs: startMs + 3000, sysCpu: 30, sysMem: 52, cpu: 97, rssMB: 130 },
+    ];
+    trackPerf(store, id, { output, startMs, window: { pid: 4242, exe: "app.exe" } as never });
+    const path = store.get(id)!.perf!.path;
+    expect(store.get(id)!.perf).toEqual({ path });
+    endSession(id);
+    await whenFinalized(id);
+    const lines = readFileSync(path, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l) as { t: number; cpu: number });
+    expect(lines.map((l) => l.t)).toEqual([1, 2, 3]);
+    expect(store.get(id)!.perf!.summary).toMatchObject({ samples: 3, peakSysCpu: 60, peakCpu: 97, peakRssMB: 130, rssGrowthMB: 30, process: { pid: 4242, exe: "app.exe" } });
+  });
+
+  it("logs writes the followed lines with counts once the session ends", async () => {
+    const id = session();
+    const startMs = store.get(id)!.videoStartMs!;
+    let followed = false;
+    const tailer = {
+      follow: () => {
+        followed = true;
+      },
+      stop: async () => [
+        { epochMs: startMs + 500, source: "app", line: "ready" },
+        { epochMs: startMs + 1500, source: "app", line: "ERROR: lost connection" },
+      ],
+    };
+    trackLogs(store, id, { tailer, logs: [{ path: "C:/logs/app.log", label: "app" }, { path: "C:/logs/worker.log" }], output: store.get(id)!.outputPath, startMs });
+    expect(followed).toBe(true);
+    expect(store.get(id)!.logs).toMatchObject({ sources: ["app", "worker.log"] });
+    endSession(id);
+    await whenFinalized(id);
+    const rec = store.get(id)!.logs!;
+    expect(rec).toMatchObject({ count: 2, errors: 1 });
+    const lines = readFileSync(rec.path, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l) as { t: number; line: string });
+    expect(lines.map((l) => [l.t, l.line])).toEqual([[0.5, "ready"], [1.5, "ERROR: lost connection"]]);
+  });
+
+  it("logs records the error when the tailer fails, and writes no file", async () => {
+    const id = session();
+    const tailer = { follow: () => {}, stop: async () => Promise.reject(new Error("log rotated away")) };
+    trackLogs(store, id, { tailer, logs: [{ path: "C:/logs/app.log" }], output: store.get(id)!.outputPath, startMs: Date.now() });
+    endSession(id);
+    await whenFinalized(id);
+    expect(store.get(id)!.logs).toMatchObject({ error: "log rotated away" });
+    expect(store.get(id)!.logs!.count).toBeUndefined();
+  });
+
+  it("does nothing until the session ends", async () => {
+    const id = session();
+    perfSamples.list = [];
+    trackPerf(store, id, { output: store.get(id)!.outputPath, startMs: Date.now() });
+    await settle();
+    expect(store.get(id)!.perf!.summary).toBeUndefined();
+    endSession(id);
+    await whenFinalized(id);
+    expect(store.get(id)!.perf!.summary).toMatchObject({ samples: 0 });
   });
 });
