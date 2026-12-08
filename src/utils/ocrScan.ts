@@ -7,7 +7,7 @@
  * readFrames and scanVideoFrames run ffmpeg and PowerShell; scanMatches is pure.
  */
 import { join } from "node:path";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { probeMedia, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
@@ -24,13 +24,16 @@ export interface ReadFrame {
 
 /** One ffmpeg run that writes every OCR pass of a frame: the frame is split
  * and upscaled once per scale. The PNGs are scratch read straight back by
- * OCR, so they are written uncompressed (#291). Pure. */
+ * OCR. They are written with the lightest compression: on a 1080p screen
+ * frame that is 7 MB for both passes instead of 119 MB uncompressed (#291
+ * chose level 0), in the same encode time, and OCR reads them as fast with
+ * the same text (#471). Pure. */
 export function buildOcrPassArgs(source: string, scales: number[], outputs: string[]): string[] {
   if (scales.length === 0 || scales.length !== outputs.length) {
     throw new ScreencastError("Each OCR pass needs one output.");
   }
   const scale = (s: number) => `scale=iw*${s}:ih*${s}:flags=lanczos`;
-  const png = ["-compression_level", "0"];
+  const png = ["-compression_level", "1"];
   if (scales.length === 1) return ["-y", "-v", "error", "-i", source, "-vf", scale(scales[0]!), ...png, outputs[0]!];
   const labels = scales.map((_s, i) => `[s${i}]`);
   const graph = [`[0:v]split=${scales.length}${labels.join("")}`, ...scales.map((s, i) => `${labels[i]}${scale(s)}[o${i}]`)].join(";");
@@ -56,23 +59,42 @@ export async function readFrames(
   };
   const shared = opts.sameSize && sources[0] ? await sizeOf(sources[0]) : null;
   const sized = await mapPool(sources, async (source) => ({ source, ...(shared ?? (await sizeOf(source))) }));
-  // One ffmpeg per frame for all its scales, a few frames at a time.
-  const perFrame = await mapPool(sized, async ({ source, width, height }, f) => {
-    const scales = passScales(width, height);
-    const outs = scales.map((_s, i) => join(work, `pass${f}-${i}.png`));
-    await runFfmpeg(buildOcrPassArgs(source, scales, outs), 60_000, { signal });
-    return scales.map((scale, i) => ({ out: outs[i]!, scale, f }));
-  });
-  const flat = perFrame.flat();
-  const passes = flat.map((p) => p.out);
-  const passScaleList = flat.map((p) => p.scale);
-  const owner = flat.map((p) => p.f);
-  const results = await recognize(passes, passScaleList, opts.language);
-  return sized.map(({ width, height }, f) => ({
-    lines: mergePasses(results.filter((_r, i) => owner[i] === f)),
-    width,
-    height,
-  }));
+  // A batch of frames at a time: upscale them, OCR them in one PowerShell run,
+  // and delete their pass files before the next batch, so the scratch on
+  // disk stays bounded however many frames a scan samples (#471).
+  const out: ReadFrame[] = [];
+  for (const batch of ocrBatches(sized.length)) {
+    const frames = sized.slice(batch.start, batch.end);
+    const perFrame = await mapPool(frames, async ({ source, width, height }, i) => {
+      const f = batch.start + i;
+      const scales = passScales(width, height);
+      const outs = scales.map((_s, k) => join(work, `pass${f}-${k}.png`));
+      await runFfmpeg(buildOcrPassArgs(source, scales, outs), 60_000, { signal });
+      return scales.map((scale, k) => ({ out: outs[k]!, scale, f }));
+    });
+    const flat = perFrame.flat();
+    try {
+      const results = await recognize(flat.map((p) => p.out), flat.map((p) => p.scale), opts.language);
+      for (const [i, { width, height }] of frames.entries()) {
+        const f = batch.start + i;
+        out.push({ lines: mergePasses(results.filter((_r, k) => flat[k]!.f === f)), width, height });
+      }
+    } finally {
+      for (const p of flat) rmSync(p.out, { force: true });
+    }
+  }
+  return out;
+}
+
+/** Frames OCR'd per PowerShell run (#471): enough to amortize its start,
+ * few enough that a batch's pass files stay well under 1 GB even at 4K. */
+export const OCR_BATCH_FRAMES = 8;
+
+/** Split `count` frames into OCR batches of at most `size`. Pure. */
+export function ocrBatches(count: number, size = OCR_BATCH_FRAMES): Array<{ start: number; end: number }> {
+  const out: Array<{ start: number; end: number }> = [];
+  for (let start = 0; start < count; start += size) out.push({ start, end: Math.min(count, start + size) });
+  return out;
 }
 
 export interface ScannedFrame extends ReadFrame {

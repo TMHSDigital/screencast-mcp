@@ -11,9 +11,9 @@ const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
 describe("buildOcrPassArgs (#291)", () => {
-  it("scales a single pass with -vf, uncompressed", () => {
+  it("scales a single pass with -vf, lightly compressed (#471)", () => {
     expect(buildOcrPassArgs("f.png", [2], ["p0.png"])).toEqual([
-      "-y", "-v", "error", "-i", "f.png", "-vf", "scale=iw*2:ih*2:flags=lanczos", "-compression_level", "0", "p0.png",
+      "-y", "-v", "error", "-i", "f.png", "-vf", "scale=iw*2:ih*2:flags=lanczos", "-compression_level", "1", "p0.png",
     ]);
   });
 
@@ -22,8 +22,8 @@ describe("buildOcrPassArgs (#291)", () => {
     const graph = a[a.indexOf("-filter_complex") + 1];
     expect(graph).toBe("[0:v]split=2[s0][s1];[s0]scale=iw*2:ih*2:flags=lanczos[o0];[s1]scale=iw*4:ih*4:flags=lanczos[o1]");
     expect(a.slice(a.indexOf("-filter_complex") + 2)).toEqual([
-      "-map", "[o0]", "-compression_level", "0", "p0.png",
-      "-map", "[o1]", "-compression_level", "0", "p1.png",
+      "-map", "[o0]", "-compression_level", "1", "p0.png",
+      "-map", "[o1]", "-compression_level", "1", "p1.png",
     ]);
   });
 
