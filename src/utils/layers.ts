@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { sumExpr } from "./expr.js";
-import { CIRCLE_MASK } from "./media.js";
+import { CIRCLE_MASK, circleMask } from "./media.js";
 import { filterColor } from "./effects.js";
 
 export const LAYER_ANIMS = ["fade", "slide_left", "slide_right", "slide_up", "slide_down", "pop"] as const;
@@ -295,7 +295,7 @@ export function layerSteps(
       const dec = decorParts(l, w, h, lt);
       if (dec.fragment) chain.push(dec.fragment);
       outset = dec.outset;
-    } else if (l.shape === "circle") chain.push(CIRCLE_MASK);
+    } else if (l.shape === "circle") chain.push(dynamicWidth ? CIRCLE_MASK : circleMask(`${lt}m`));
     chain.push("format=rgba");
     const opTrack = track(l, "opacity", start, 1);
     if (opTrack) chain.push(`geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(${keyframeExpr(opTrack, "T")},0,1)'`);

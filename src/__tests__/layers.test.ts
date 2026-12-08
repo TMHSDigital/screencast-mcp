@@ -29,6 +29,14 @@ describe("layerSize", () => {
 });
 
 describe("layerSteps", () => {
+  it("draws a fixed-size circle once, and per frame only when its size moves (#498)", () => {
+    const fixed = plan([{ file: "c.mp4", width: 320, shape: "circle" }], [VID]).steps[0]!;
+    expect(fixed).toContain("split[p0l0mc][p0l0mm];[p0l0mm]trim=end_frame=1");
+    expect(fixed).not.toContain("p(X,Y)");
+    const popping = plan([{ file: "c.mp4", width: 320, shape: "circle", enter: "pop" }], [VID]).steps[0]!;
+    expect(popping).toContain("geq=lum='p(X,Y)'");
+    expect(popping).not.toContain("alphamerge");
+  });
   it("places a still at a fixed spot with opacity and fades", () => {
     const p = plan([{ file: "logo.png", x: 40, y: 30, width: 200, opacity: 0.5, start: 1, end: 5, enter: "fade", exit: "fade" }], [IMG]);
     expect(p.inputs).toEqual(["-loop", "1", "-framerate", "30", "-t", "4", "-i", "logo.png"]);

@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `cut_by_transcript` plans filler cuts and re-times the transcript without scanning every word for every cue and every cut for every word: on a word-level transcript of a 2-hour recording (14,474 cues, 2,371 filler cuts) that went from 1.75 s to 71 ms, with the same result (#498).
 - Arrow callouts read their PNG once and let the overlay hold it, instead of looping the image so ffmpeg decoded it again for every frame of the video, and the arrow images are drawn a few at a time instead of one after another. Five arrows over 60 s of 1080p60 went from 16.3 s to 11.6 s, with the same bytes (#498).
 - `encode: { encoder: "auto" }` (and a named hardware encoder) tries its trial encodes without blocking the server, and tries NVENC, Quick Sync and AMF at once, keeping that order of preference. Each trial ran synchronously with a 20 s timeout, so a machine whose driver hangs froze every other tool call for up to a minute; here the longest stall went from 403 ms to 37 ms (#498).
+- A circle overlay or layer (`overlay { shape: "circle" }`, a webcam bubble, a `compose`/`timeline` layer with `shape: "circle"`) draws its mask once and holds it, instead of computing it for every pixel of every frame. A 720 px bubble over 60 s of 1080p60 went from 23.8 s to 13.2 s, with the same bytes. A layer whose size animates (width keyframes, pop) still masks each frame (#498).
 
 ## [0.63.0] - 2026-12-08
 

@@ -194,6 +194,10 @@ describe("webcam capture (#200)", () => {
     const args = buildOverlayArgs("a.mp4", "w.mp4", "o.mp4", { x: 0, y: 0, scale: { height: 200 }, shape: "circle" });
     const graph = args[args.indexOf("-filter_complex") + 1]!;
     expect(graph).toMatch(/scale=-1:200,crop='min\(iw,ih\)'.*hypot\(X-W\/2,Y-H\/2\)/);
+    // The circle is drawn once and held by alphamerge, not run per frame (#498).
+    expect(graph).toContain("split[cmc][cmm];[cmm]trim=end_frame=1,format=gray,geq=lum=");
+    expect(graph).toContain("[cmc][cma]alphamerge[ovl]");
+    expect(graph).not.toContain("p(X,Y)");
   });
 });
 
