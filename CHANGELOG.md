@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- Motion-tracked redaction (`redact_region` and a pipeline `redact` step with `track: "motion"`) matches each analysis frame as ffmpeg streams it instead of keeping all of them until the decode ends, and regions whose time windows overlap share one decode. Two tracked regions over an 11-minute 720p recording peaked at 75 MB instead of 844 MB (it grew with the recording) and produced the same paths (#474).
+
 ## [0.63.0] - 2026-12-08
 
 ### Added

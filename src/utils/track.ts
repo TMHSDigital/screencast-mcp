@@ -74,31 +74,48 @@ function ncc(frame: Uint8Array, fw: number, tpl: { t: Float32Array; norm: number
 }
 
 /**
- * Track `box` (analysis pixels, in the first frame) through `frames`:
- * a coarse search every 2 px within `maxShift` of the last place, refined
- * around the best. Returns one point per frame (top-left, analysis px).
+ * Follows one box (analysis pixels, in the first frame) through frames fed
+ * one at a time (#474): it keeps only the template and the running position,
+ * so a caller streaming frames from ffmpeg holds one frame at a time. Each
+ * frame gets a coarse search every 2 px within `maxShift` of the last place,
+ * refined around the best.
  */
-export function trackRegion(
-  frames: ReadonlyArray<{ t: number; data: Uint8Array }>,
-  fw: number,
-  fh: number,
-  box: Box,
-  opts: { maxShift?: number; minScore?: number } = {},
-): PathPoint[] {
-  if (frames.length === 0) return [];
-  const w = Math.max(4, Math.min(box.w, fw));
-  const h = Math.max(4, Math.min(box.h, fh));
-  const maxShift = opts.maxShift ?? Math.round(fw / 8);
-  const minScore = opts.minScore ?? MIN_SCORE;
-  const first = frames[0]!;
-  let x = Math.min(Math.max(0, Math.round(box.x)), fw - w);
-  let y = Math.min(Math.max(0, Math.round(box.y)), fh - h);
-  const tpl = template(first.data, fw, { x, y, w, h });
-  const out: PathPoint[] = [{ t: first.t, x, y }];
-  let lostFor = 0;
-  for (let k = 1; k < frames.length; k++) {
-    const f = frames[k]!.data;
-    let best = { s: -2, x, y };
+export class RegionTracker {
+  private readonly w: number;
+  private readonly h: number;
+  private readonly maxShift: number;
+  private readonly minScore: number;
+  private tpl: { t: Float32Array; norm: number } | null = null;
+  private x: number;
+  private y: number;
+  private lostFor = 0;
+  /** One point per frame fed (top-left, analysis px). */
+  readonly points: PathPoint[] = [];
+
+  constructor(
+    private readonly fw: number,
+    private readonly fh: number,
+    box: Box,
+    opts: { maxShift?: number; minScore?: number } = {},
+  ) {
+    this.w = Math.max(4, Math.min(box.w, fw));
+    this.h = Math.max(4, Math.min(box.h, fh));
+    this.maxShift = opts.maxShift ?? Math.round(fw / 8);
+    this.minScore = opts.minScore ?? MIN_SCORE;
+    this.x = Math.min(Math.max(0, Math.round(box.x)), fw - this.w);
+    this.y = Math.min(Math.max(0, Math.round(box.y)), fh - this.h);
+  }
+
+  /** Match one frame; the first becomes the template. */
+  push(t: number, f: Uint8Array): void {
+    const { fw, fh, w, h } = this;
+    if (!this.tpl) {
+      this.tpl = template(f, fw, { x: this.x, y: this.y, w, h });
+      this.points.push({ t, x: this.x, y: this.y });
+      return;
+    }
+    const tpl = this.tpl;
+    let best = { s: -2, x: this.x, y: this.y };
     const search = (cx: number, cy: number, r: number, step: number) => {
       for (let dy = -r; dy <= r; dy += step) {
         const yy = cy + dy;
@@ -112,23 +129,36 @@ export function trackRegion(
       }
     };
     // The template's own place first: a still region costs one match.
-    search(x, y, 0, 1);
+    search(this.x, this.y, 0, 1);
     if (best.s < 0.98) {
-      search(x, y, maxShift, 2);
+      search(this.x, this.y, this.maxShift, 2);
       search(best.x, best.y, 2, 1);
     }
-    if (best.s >= minScore) {
-      x = best.x;
-      y = best.y;
-      lostFor = 0;
-      out.push({ t: frames[k]!.t, x, y });
+    if (best.s >= this.minScore) {
+      this.x = best.x;
+      this.y = best.y;
+      this.lostFor = 0;
+      this.points.push({ t, x: this.x, y: this.y });
     } else {
       // Lost: hold here and grow a little more each frame it stays lost.
-      lostFor++;
-      out.push({ t: frames[k]!.t, x, y, grow: Math.min(maxShift, 4 * lostFor) });
+      this.lostFor++;
+      this.points.push({ t, x: this.x, y: this.y, grow: Math.min(this.maxShift, 4 * this.lostFor) });
     }
   }
-  return out;
+}
+
+/** Track `box` through `frames` (see RegionTracker). Returns one point per
+ * frame (top-left, analysis px). */
+export function trackRegion(
+  frames: ReadonlyArray<{ t: number; data: Uint8Array }>,
+  fw: number,
+  fh: number,
+  box: Box,
+  opts: { maxShift?: number; minScore?: number } = {},
+): PathPoint[] {
+  const tracker = new RegionTracker(fw, fh, box, opts);
+  for (const f of frames) tracker.push(f.t, f.data);
+  return tracker.points;
 }
 
 /** Drop points a straight line between their neighbours already places
@@ -185,42 +215,76 @@ export function pathExpr(points: readonly PathPoint[], axis: "x" | "y", lo: numb
 /** The most a path's box grows anywhere (lost stretches), for its size. */
 export const maxGrow = (points: readonly PathPoint[]) => points.reduce((m, p) => Math.max(m, p.grow ?? 0), 0);
 
+type TrackInput = { x: number; y: number; width: number; height: number; start?: number; end?: number; track?: "motion" };
+
+/** A tracked region's window: [start, end) in seconds, at most MAX_TRACK_SEC. Pure. */
+export function trackWindow(r: TrackInput, durationSec: number | null): { start: number; end: number } {
+  const start = r.start ?? 0;
+  const end = Math.min(r.end ?? durationSec ?? start + MAX_TRACK_SEC, start + MAX_TRACK_SEC);
+  // At least one frame, as an empty window would leave the region untracked.
+  return { start, end: Math.max(end, start + 1 / TRACK_FPS) };
+}
+
+/** Group the tracked regions (by index) whose windows overlap, so each group
+ * is decoded once (#474). Pure. */
+export function decodeGroups(windows: ReadonlyArray<{ index: number; start: number; end: number }>): Array<{ start: number; end: number; members: number[] }> {
+  const sorted = [...windows].sort((a, b) => a.start - b.start || a.index - b.index);
+  const groups: Array<{ start: number; end: number; members: number[] }> = [];
+  for (const w of sorted) {
+    const last = groups.at(-1);
+    if (last && w.start <= last.end) {
+      last.end = Math.max(last.end, w.end);
+      last.members.push(w.index);
+    } else groups.push({ start: w.start, end: w.end, members: [w.index] });
+  }
+  return groups;
+}
+
 /**
  * Track each region from its start to its end (or the video's end) on
  * TRACK_FPS frames TRACK_WIDTH wide, returning paths in source pixels and
- * seconds. Regions without `track` get no path.
+ * seconds. Regions without `track` get no path. Frames are matched as ffmpeg
+ * streams them, so one is alive at a time, and regions whose windows overlap
+ * share one decode (#474).
  */
 export async function trackRegions(
   input: string,
-  regions: ReadonlyArray<{ x: number; y: number; width: number; height: number; start?: number; end?: number; track?: "motion" }>,
+  regions: ReadonlyArray<TrackInput>,
   src: { width: number; height: number; durationSec: number | null },
   signal?: AbortSignal,
 ): Promise<Array<PathPoint[] | null>> {
   const aw = Math.min(TRACK_WIDTH, src.width) & ~1;
   const ah = Math.max(2, Math.round((src.height * aw) / src.width / 2) * 2);
   const s = aw / src.width;
-  const out: Array<PathPoint[] | null> = [];
-  for (const r of regions) {
-    if (r.track !== "motion") {
-      out.push(null);
-      continue;
-    }
-    const start = r.start ?? 0;
-    const end = Math.min(r.end ?? src.durationSec ?? start + MAX_TRACK_SEC, start + MAX_TRACK_SEC);
-    const frames: Array<{ t: number; data: Uint8Array }> = [];
+  const out: Array<PathPoint[] | null> = regions.map(() => null);
+  const windows = regions.flatMap((r, index) => (r.track === "motion" ? [{ index, ...trackWindow(r, src.durationSec) }] : []));
+  // Half a frame of slack, so a region starting on the group's frame grid
+  // gets the same frames it would from its own decode.
+  const eps = 0.5 / TRACK_FPS;
+  for (const g of decodeGroups(windows)) {
+    const trackers = g.members.map((index) => {
+      const r = regions[index]!;
+      const w = windows.find((x) => x.index === index)!;
+      return { index, w, tracker: new RegionTracker(aw, ah, { x: r.x * s, y: r.y * s, w: Math.round(r.width * s), h: Math.round(r.height * s) }) };
+    });
     let k = 0;
     await runFfmpegFrames(
-      ["-v", "error", "-ss", String(start), "-t", String(Math.max(0.1, end - start)), "-i", input, "-vf", `fps=${TRACK_FPS},scale=${aw}:${ah},format=gray`, "-f", "rawvideo", "-"],
+      ["-v", "error", "-ss", String(g.start), "-t", String(g.end - g.start), "-i", input, "-vf", `fps=${TRACK_FPS},scale=${aw}:${ah},format=gray`, "-f", "rawvideo", "-"],
       aw * ah,
-      (f) => frames.push({ t: start + k++ / TRACK_FPS, data: f }),
-      jobTimeoutMs(end - start),
+      (f) => {
+        const t = g.start + k++ / TRACK_FPS;
+        for (const { w, tracker } of trackers) if (t >= w.start - eps && t < w.end - 1e-6) tracker.push(t, f);
+      },
+      jobTimeoutMs(g.end - g.start),
       { signal },
     );
-    const path = trackRegion(frames, aw, ah, { x: r.x * s, y: r.y * s, w: Math.round(r.width * s), h: Math.round(r.height * s) });
-    // Back to source pixels; the first point is the region as given.
-    const scaled = simplifyPath(path).map((p) => ({ t: Math.round(p.t * 1000) / 1000, x: Math.round(p.x / s), y: Math.round(p.y / s), ...(p.grow && { grow: Math.round(p.grow / s) }) }));
-    if (scaled[0]) scaled[0] = { ...scaled[0], x: r.x, y: r.y };
-    out.push(scaled);
+    for (const { index, tracker } of trackers) {
+      const r = regions[index]!;
+      // Back to source pixels; the first point is the region as given.
+      const scaled = simplifyPath(tracker.points).map((p) => ({ t: Math.round(p.t * 1000) / 1000, x: Math.round(p.x / s), y: Math.round(p.y / s), ...(p.grow && { grow: Math.round(p.grow / s) }) }));
+      if (scaled[0]) scaled[0] = { ...scaled[0], x: r.x, y: r.y };
+      out[index] = scaled;
+    }
   }
   return out;
 }
