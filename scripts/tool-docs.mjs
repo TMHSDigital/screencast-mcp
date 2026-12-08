@@ -355,13 +355,17 @@ export function renderReadmeTools(tools) {
   return lines.join("\n");
 }
 
-/** The README toolsets table (Configuration section). */
+/** The README toolsets table (Configuration section): each toolset's size and
+ * a link to its tools above, which are already grouped by toolset, so the
+ * names are not listed a second time. */
 export function renderReadmeToolsets(tools) {
   const groups = groupByToolset(tools);
   const selectable = groups.filter((g) => g.set !== "core");
   const core = groups.find((g) => g.set === "core");
-  const row = (label, g) => `| ${label} | ${g.tools.map((t) => `\`${t.name}\``).join(", ")} |`;
-  return ["| Toolset | Tools |", "| --- | --- |", ...selectable.map((g) => row(`\`${g.set}\``, g)), ...(core ? [row("`core` (always)", core)] : [])].join("\n");
+  const anchor = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  // "Capture (14)", not "14 tools": docs.test.ts reads every "N tools" in the README as the total count.
+  const row = (label, g) => `| ${label} | [${g.title} (${g.tools.length})](#${anchor(g.title)}) |`;
+  return ["| `SCREENCAST_TOOLSETS` value | Tools |", "| --- | --- |", ...selectable.map((g) => row(`\`${g.set}\``, g)), ...(core ? [row("`core` (always on)", core)] : [])].join("\n");
 }
 
 /** The home page's chapters: where each toolset's rows go. */

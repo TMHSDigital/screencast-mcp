@@ -181,7 +181,8 @@ describe("renderers", () => {
     // Tables fold behind a summary naming the tools; only core starts open.
     expect(md).toContain("<details open><summary><code>doctor</code> (1)</summary>");
     expect(md).toContain("<details><summary><code>trim</code> (1)</summary>");
-    expect(g.renderReadmeToolsets(tools).split("\n").slice(2)).toEqual(["| `watch` | `player_frames` |", "| `edit` | `trim` |", "| `core` (always) | `doctor` |"]);
+    // The toolsets table links to those sections instead of naming the tools again.
+    expect(g.renderReadmeToolsets(tools).split("\n").slice(2)).toEqual(["| `watch` | [Watch (1)](#watch) |", "| `edit` | [Edit (1)](#edit) |", "| `core` (always on) | [Core (1)](#core) |"]);
   });
   it("writes the manifest without the JSON Schema dialect line and flags app-only tools", () => {
     const manifest = JSON.parse(g.renderManifest(tools)) as Array<Record<string, unknown>>;

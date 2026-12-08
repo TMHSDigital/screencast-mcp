@@ -6,7 +6,7 @@
 
 Capture the desktop, a monitor, a window, or a region; sample a recording into frames the agent can actually look at; then edit like a video editor: trim and cut, zoom toward clicks, redact secrets (even as they scroll), color-grade, fade and freeze, animate overlays and text, add word-by-word captions, mix audio, cut several clips into one timeline, and export to any codec or platform. No cloud service, no telemetry: ffmpeg and ffprobe behind <!--tool-count-->63<!--/tool-count--> typed tools.
 
-**For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Capture, OCR, and `narrate` are Windows-only; the edit tools work on any OS with ffmpeg. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
+**For developers who want their coding agent to see and prove UI changes on Windows**: bug repros, UI verification, and demo clips the agent records, checks, and edits itself. Free for non-commercial use ([CC BY-NC-ND 4.0](#license)); [why not OBS, Playwright, or a screenshot MCP?](#why-not-just)
 
 <br />
 
@@ -31,35 +31,33 @@ Capture the desktop, a monitor, a window, or a region; sample a recording into f
 
 ## Quick start
 
-**You need** Windows 10 or 11, [Node.js](https://nodejs.org) 22+, and **FFmpeg 8 or newer** on `PATH`. Capture is Windows-only. The edit and produce tools, frame sampling, and diffing work anywhere ffmpeg runs; OCR (`find_text`, `index_recording` screen text, `wait_for_change` text mode, `bug_report` and `step_guide` redaction and captions) and `narrate` need Windows.
+**You need** Windows 10 or 11, [Node.js](https://nodejs.org) 22+, and FFmpeg on `PATH`: the full build, version 8 (`winget install Gyan.FFmpeg`). Capture, OCR, and `narrate` are Windows-only; the edit and produce tools, frame sampling, and diffing work anywhere ffmpeg runs.
 
-**1. Run setup.** It checks FFmpeg 8, OCR, and speech, offers `winget install Gyan.FFmpeg` when FFmpeg is missing, and adds the server to Claude Desktop, Claude Code, Cursor, and VS Code, backing up each config:
+**1. Run setup.** It checks FFmpeg, OCR, and speech, offers to install FFmpeg when it is missing, and asks before adding the server to each client it finds (Claude Desktop, Claude Code, Cursor, VS Code), backing up each config:
 
 ```sh
 npx -y @tmhs/screencast-mcp setup
 ```
 
-`--dry-run` shows the changes first; `--test` records a 3-second GIF to prove it works.
+`--dry-run` shows the changes first, `--yes` writes them without asking, `--clients cursor,vscode` picks the clients, and `--test` records a 3-second GIF to prove it works.
 
 **2. Ask your agent:**
 
 > Record my VS Code window for five seconds while I reproduce the bug, then show me the frames where something changed.
 
-More in the [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/): a bug-repro GIF for a PR, a README demo, a UI verification loop, a social clip, a cheap review of a long recording, zoom toward clicks, the whole edit in one call, editing by the transcript, and a scripted demo with no one at the mouse.
+Every capture tool takes one `target`: `full`, `monitor:<index>`, `window:<title>`, `window:exe=<app.exe>`, `window:hwnd=<handle>`, or `region:<x>,<y>,<w>,<h>`; `list_targets` returns ready-made ones. More in the [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/).
 
 ### Or add it by hand
 
 | Client | How |
 | --- | --- |
-| Claude Code | `claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp`, or the plugin (the server plus bug-repro, README-demo, and UI-verify skills): `/plugin install screencast --marketplace TMHSDigital/screencast-mcp` (older Claude Code: `/plugin marketplace add TMHSDigital/screencast-mcp`, then `/plugin install screencast@screencast-mcp`) |
-| Claude Desktop | Download [`screencast-mcp.mcpb`](https://github.com/TMHSDigital/screencast-mcp/releases/latest/download/screencast-mcp.mcpb) from the latest release and open it (one click) |
-| Cursor, VS Code, others | The JSON config below, or step-by-step on [Connect your client](https://tmhsdigital.github.io/screencast-mcp/connect.html) |
+| Claude Code | `claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp` |
+| Claude Code plugin | The server plus bug-repro, README-demo, and UI-verify skills: `/plugin marketplace add TMHSDigital/screencast-mcp`, then `/plugin install screencast@screencast-mcp` |
+| Claude Desktop | Download [`screencast-mcp.mcpb`](https://github.com/TMHSDigital/screencast-mcp/releases/latest/download/screencast-mcp.mcpb) from the latest release and open it |
+| Cursor, Windsurf, others | `{ "mcpServers": { "screencast": { "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }` |
+| VS Code (`mcp.json`) | `{ "servers": { "screencast": { "type": "stdio", "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }` |
 
-```json
-{ "mcpServers": { "screencast": { "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }
-```
-
-For FFmpeg use the full build (`winget install Gyan.FFmpeg`). If something is missing, see [Troubleshooting](#troubleshooting).
+Step by step for each client: [Connect your client](https://tmhsdigital.github.io/screencast-mcp/connect.html). If something is missing, see [Troubleshooting](#troubleshooting).
 
 ## Why not just...
 
@@ -209,16 +207,16 @@ Extract, clean up, level, transcribe, and score the soundtrack.
 > [!IMPORTANT]
 > `redact_region` covers only the rectangles **you** declare; it is not automatic secret detection (use `find_text` with `redact: true` to locate them). Prefer the default `box` style for real secrets: it is a solid, irreversible fill, while `blur` and `pixelate` can be partially recovered.
 
-Every capture tool takes one `target` string: `full`, `monitor:<index>`, `window:<title>`, `window:exe=<app.exe>`, `window:hwnd=<handle>`, or `region:<x>,<y>,<w>,<h>`; `list_targets` returns ready-made ones. See [`start_recording`](https://tmhsdigital.github.io/screencast-mcp/tools/start_recording.html) and the [Windows notes](https://tmhsdigital.github.io/screencast-mcp/#windows-notes) for how windows, monitors, and `backend: "wgc"` are captured. With no `backend`, a window target records through WGC, so other windows can cover it. Without WGC, the window is kept on top until the capture ends (`alwaysOnTop` overrides this). A minimized target is restored without taking focus, only after the capture is approved, and minimized again when the capture ends.
+A window target records through Windows Graphics Capture by default, so other windows can cover it; a minimized one is restored without focus once the capture is approved, and minimized again after. Details in the [Windows notes](https://tmhsdigital.github.io/screencast-mcp/#windows-notes).
 
 ## Configuration
 
-`ffmpeg` and `ffprobe` must be on `PATH`, or set `FFMPEG_PATH` / `FFPROBE_PATH`. All settings are optional environment variables; `doctor` reports the ones in effect.
+`ffmpeg` and `ffprobe` must be on `PATH`, or set `FFMPEG_PATH` / `FFPROBE_PATH`. All settings are optional environment variables, set in the server's `env` in your client config, for example `"env": { "SCREENCAST_HOME": "D:\\captures" }`; `doctor` reports the ones in effect.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SCREENCAST_HOME` | `<homedir>/.screencast-mcp` | Where recordings, frames, screenshots, and edits are written |
-| `SCREENCAST_ALLOWED_DIRS` | none | `;`-separated (`:` on macOS/Linux) folders tools may also read from and write to; when set, or when the client sends roots, files outside `SCREENCAST_HOME`, the roots, and these folders are refused. Without either, replacing an existing file outside `SCREENCAST_HOME` is refused. Network (UNC) paths are always refused |
+| `SCREENCAST_ALLOWED_DIRS` | none | `;`-separated (`:` on macOS/Linux) extra folders tools may read and write. When set (or when the client sends roots), other paths are refused; see the [threat model](https://tmhsdigital.github.io/screencast-mcp/#threat-model) |
 | `SCREENCAST_MAX_RECORDING_SEC` | `3600` | Default recording cap (`0` disables it) |
 | `SCREENCAST_JOB_TIMEOUT_MS` | scales with length | Override the edit job timeout |
 | `SCREENCAST_WHISPER_MODEL` | none | whisper.cpp model for `transcribe` |
@@ -232,36 +230,36 @@ Every capture tool takes one `target` string: `full`, `monitor:<index>`, `window
 | `SCREENCAST_DEBUG_JOBS` | off | `1` traces each edit job on stderr: start, a heartbeat every 30 s (bytes written, seconds since ffmpeg's last output), and the end |
 
 <!-- toolsets:start -->
-| Toolset | Tools |
+| `SCREENCAST_TOOLSETS` value | Tools |
 | --- | --- |
-| `capture` | `start_recording`, `stop_recording`, `delete_recording`, `pause_recording`, `resume_recording`, `save_replay`, `list_sessions`, `get_session`, `read_events`, `add_marker`, `screenshot`, `list_audio_devices`, `list_video_devices`, `list_targets` |
-| `watch` | `review_recording`, `player_frames`, `sample_frames`, `contact_sheet`, `screen_diff`, `wait_for_change`, `find_text`, `index_recording`, `search_recording` |
-| `edit` | `trim`, `concat`, `convert`, `export_gif`, `crop`, `scale`, `speed`, `compress`, `clip`, `cut_idle`, `cut_by_transcript`, `redact_region`, `pipeline`, `timeline` |
-| `produce` | `overlay`, `compose`, `perf_overlay`, `translate_subtitles`, `callout`, `keystroke_overlay`, `cursor`, `backdrop`, `burn_subtitles`, `chapters`, `xfade_transition`, `assemble_highlights`, `title_card`, `reframe`, `zoom`, `export_preset`, `bug_report`, `step_guide` |
-| `audio` | `extract_audio`, `normalize_audio`, `denoise`, `transcribe`, `music_bed`, `narrate` |
-| `core` (always) | `get_media_info`, `doctor` |
+| `capture` | [Capture (14)](#capture) |
+| `watch` | [Watch (9)](#watch) |
+| `edit` | [Edit (14)](#edit) |
+| `produce` | [Produce (18)](#produce) |
+| `audio` | [Audio (6)](#audio) |
+| `core` (always on) | [Core (2)](#core) |
 <!-- toolsets:end -->
 
 ## Troubleshooting
 
 Start by asking your agent to run **`doctor`**: it reports the ffmpeg version and architecture, the filters and capture devices it found, OCR, the settings in effect, and under `problems` what is missing and how to fix it.
 
-- **A tool says a filter is missing.** Older FFmpeg builds run most tools, but `transcribe` (the `whisper` filter) and `backend: "wgc"` (`gfxcapture`) need FFmpeg 8, and "essentials" or distro builds can lack them (Ubuntu LTS `apt install ffmpeg` gives 6.x). Install the full build: `winget install Gyan.FFmpeg`.
-- **An edit seems stuck.** Set `SCREENCAST_DEBUG_JOBS=1` in the server's `env`: each edit job then logs its progress to stderr (your client's MCP log), so you can see whether ffmpeg is still working.
+- **A tool says a filter is missing.** Older FFmpeg builds run most tools, but `transcribe` (the `whisper` filter) and `backend: "wgc"` (`gfxcapture`) need FFmpeg 8, and "essentials" or distro builds can lack them (on Linux, Ubuntu LTS `apt install ffmpeg` gives 6.x). Install the full build: `winget install Gyan.FFmpeg`.
+- **An edit seems stuck.** Add `"SCREENCAST_DEBUG_JOBS": "1"` to the server's `env`: each edit job then logs its progress to stderr (your client's MCP log), so you can see whether ffmpeg is still working.
 - **ffmpeg is installed but not found.** Put it on `PATH`, or set `FFMPEG_PATH` / `FFPROBE_PATH` in the server's `env` (see [Configuration](#configuration)).
 - **Captures are refused or never start.** By default each capture asks you to confirm it through your client; see `SCREENCAST_CONFIRM_CAPTURE` under [Configuration](#configuration).
 
 <details>
 <summary><b>Windows on ARM64</b></summary>
 
-Supported (#246): CI builds and runs the full test suite on `windows-11-arm`. gyan.dev ships no arm64 FFmpeg, so use BtbN's `winarm64-gpl` FFmpeg 8 build; it has `gdigrab`, `gfxcapture` and `drawtext` but no `whisper` or libvpx, so `transcribe` and `.webm` output need another build. `doctor` reports `arch` and what is missing.
+Supported ([#246](https://github.com/TMHSDigital/screencast-mcp/issues/246)): CI builds and runs the full test suite on `windows-11-arm`. gyan.dev ships no arm64 FFmpeg, so use BtbN's `winarm64-gpl` FFmpeg 8 build; it has `gdigrab`, `gfxcapture` and `drawtext` but no `whisper` or libvpx, so `transcribe` and `.webm` output need another build. `doctor` reports `arch` and what is missing.
 
 </details>
 
 ## More docs
 
 - **Usage:** [workflows](https://tmhsdigital.github.io/screencast-mcp/workflows/) walk through real tool calls and outputs: a bug-repro clip, a README demo, a UI verification loop, a social clip, a long-recording review, zoom toward clicks, the whole edit in one `pipeline` call, editing by the transcript, and a scripted demo driven over the DevTools protocol. Each tool's parameters and results are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
-- **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure (being published to GitHub Marketplace). See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
+- **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure. See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
 
   ```yaml
   - uses: TMHSDigital/screencast-mcp@v0
