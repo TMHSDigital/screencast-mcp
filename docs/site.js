@@ -97,7 +97,7 @@
   var selectFor = function (button) {
     var target = button.closest("pre, .install-cmd");
     var code = target && target.querySelector("code, #cmd");
-    if (code) getSelection().selectAllChildren(code);
+    if (code) document.getSelection().selectAllChildren(code);
     flash(button, "press Ctrl+C");
   };
   var copyText = function (button, text) {
