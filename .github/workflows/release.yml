@@ -20,6 +20,7 @@ jobs:
     name: Tag and release
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # This job holds a token that can push tags and dispatch publish.yml, so
     # it installs no dependencies and runs no project code (#390); the
     # bundle is built in a read-only job below.
@@ -149,6 +150,7 @@ jobs:
     # Also re-runs for a release whose bundle never got attached (#461).
     if: needs.tag-and-release.outputs.bundle == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -182,6 +184,7 @@ jobs:
     name: Attach the .mcpb bundle
     needs: [tag-and-release, bundle]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

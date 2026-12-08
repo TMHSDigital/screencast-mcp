@@ -1,0 +1,63 @@
+name: Package
+
+# Build, test and pack the npm package the way publish.yml ships it:
+# ubuntu, Node 22, and no ffmpeg on PATH. publish.yml calls this before it
+# publishes, and ci.yml calls it on every push, so a test that only passes
+# with ffmpeg installed (0.61.0 was tagged and then never published because
+# of one) fails CI before release.yml pushes a tag.
+on:
+  workflow_call:
+    inputs:
+      audit-blocking:
+        description: Fail on a high or critical advisory in production dependencies.
+        type: boolean
+        default: true
+      upload:
+        description: Upload the packed tarball as the npm-package artifact.
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: No ffmpeg on PATH, as in the publish job
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "::error::ffmpeg is on PATH ($(command -v ffmpeg)); this job must match the publish environment, which has none."
+            exit 1
+          fi
+      - run: npm ci
+      # Blocking for a release (#460): a published package must not ship a
+      # known high or critical advisory in its runtime deps. Pull requests get
+      # it as a warning, so a new upstream advisory does not fail unrelated work.
+      - name: npm audit (production deps)
+        continue-on-error: ${{ !inputs.audit-blocking }}
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: npm test
+      - name: Pack
+        run: |
+          set -euo pipefail
+          mkdir -p pkg
+          npm pack --pack-destination pkg
+          ls -l pkg
+      - if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: pkg/*.tgz
+          if-no-files-found: error
+          retention-days: 7

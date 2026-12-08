@@ -21,6 +21,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -114,12 +115,10 @@ jobs:
           "$dir/ffmpeg/bin/ffmpeg.exe" -hide_banner -version | head -1
 
       - run: npm ci
-      # Report advisories in shipped (non-dev) dependencies without blocking
-      # the build; a new upstream advisory should not fail an unrelated PR.
-      - name: npm audit (production deps)
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high
+      # Lint and typecheck do not depend on the OS or Node version: one leg
+      # runs them. The production-deps audit runs in the package job below.
       - run: npm run lint
+        if: runner.os == 'Linux' && matrix.node-version == 22
       - run: npm run build
       # The release attaches a Claude Desktop bundle; build it here too so a
       # packaging break shows up on the PR, not at release time.
@@ -127,6 +126,7 @@ jobs:
         if: runner.os == 'Linux' && matrix.node-version == 22
         run: node scripts/build-mcpb.mjs mcpb-out
       - run: npm run typecheck
+        if: runner.os == 'Linux' && matrix.node-version == 22
       - run: npm test
         if: ${{ !(runner.os == 'Windows' && matrix.node-version == 22) }}
         env:
@@ -177,6 +177,7 @@ jobs:
   # Lint and typecheck are arch-independent and run above.
   windows-arm64:
     runs-on: windows-11-arm
+    timeout-minutes: 25
     env:
       FFMPEG_ARM64_RELEASE: autobuild-2026-11-30-12-45
       FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1
@@ -237,3 +238,36 @@ jobs:
       - name: Platform probe (arm64)
         continue-on-error: true
         run: node scripts/platform-probe.mjs --capture
+
+  # The publish job's build and tests, as publish.yml runs them (no ffmpeg on
+  # PATH, Node 22, a blocking audit), so release.yml, which waits for a green
+  # CI run, never tags a version the publish job would then refuse.
+  package:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/package.yml
+    with:
+      audit-blocking: ${{ github.event_name != 'pull_request' }}
+
+  # GitHub rejects an invalid workflow file without running anything, which
+  # shows only as a failed run with no jobs (publish.yml was broken that way
+  # for half a day). actionlint catches it here. Shellcheck is off: the
+  # expressions and schema are what break a file.
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: "1.7.12"
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes=

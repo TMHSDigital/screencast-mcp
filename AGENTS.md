@@ -62,7 +62,8 @@ and `RUN_LOCAL_CAPTURE_TESTS=1` run real capture on Windows (see CONTRIBUTING.md
 ## CI/CD workflows
 
 See [`.github/workflows/README.md`](.github/workflows/README.md). In short: `ci.yml`
-lints, builds, typechecks, and tests on Ubuntu and Windows with Node 22, 24 and 26;
+lints, builds, typechecks, and tests on Ubuntu and Windows with Node 22, 24 and 26,
+and runs `package.yml`, the publish job's build and tests without ffmpeg;
 `release.yml` runs after a green CI on `main`; `publish.yml` publishes to npm and
 the MCP Registry; `pages.yml` deploys `docs/`.
 

@@ -9,7 +9,17 @@ name: Screencast action
 # collide on the artifact name, and the quoting leg runs a command with quotes
 # and & that must reach node intact (#257). The smoke leg keeps the sticky PR
 # comment (#268) exercised; it only appears if a run fails.
+# Pushes to main too: the project commits there directly, so a pull_request
+# trigger alone left action.yml untested for weeks.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "action.yml"
+      - "src/cli.ts"
+      - "src/setup.ts"
+      - "src/index.ts"
+      - ".github/workflows/screencast-action.yml"
   pull_request:
     branches: [main]
     paths:
@@ -22,12 +32,17 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: screencast-action-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   record-smoke-test:
     permissions:
       contents: read
       pull-requests: write
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

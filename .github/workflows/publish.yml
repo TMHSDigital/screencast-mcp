@@ -17,42 +17,20 @@ concurrency:
 jobs:
   # Install, build, test, and pack without the OIDC permission, so dependency
   # install scripts and test-time code never hold a token that can publish
-  # (#363). The publish job below gets only the packed tarball.
+  # (#363). The publish job below gets only the packed tarball. The same
+  # workflow runs in CI on every push, so what fails here fails there first.
   build-test:
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Blocking here, unlike CI's advisory step: a published package must
-      # not ship a known high or critical advisory in its runtime deps (#460).
-      - name: npm audit (production deps)
-        run: npm audit --omit=dev --audit-level=high
-      - run: npm run build
-      - run: npm test
-      - name: Pack
-        run: |
-          set -euo pipefail
-          mkdir -p pkg
-          npm pack --pack-destination pkg
-          ls -l pkg
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm-package
-          path: pkg/*.tgz
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/package.yml
+    with:
+      audit-blocking: true
+      upload: true
 
   publish:
     needs: build-test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
