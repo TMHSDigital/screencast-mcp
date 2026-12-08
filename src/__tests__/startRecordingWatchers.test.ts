@@ -4,7 +4,7 @@
  * the replay save, and the stop are faked; nothing is captured.
  */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReadFrame } from "../utils/ocrScan.js";
@@ -17,7 +17,11 @@ const saveReplayMock = vi.hoisted(() => vi.fn());
 const stopSessionMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../utils/ocrScan.js", async (orig) => ({ ...(await orig<typeof import("../utils/ocrScan.js")>()), readFrames: readFramesMock }));
-vi.mock("../utils/still.js", async (orig) => ({ ...(await orig<typeof import("../utils/still.js")>()), captureStill: async () => {} }));
+vi.mock("../utils/still.js", async (orig) => ({ ...(await orig<typeof import("../utils/still.js")>()), captureStill: async (_r: unknown, out: string) => {
+  // A new capture every poll, so the #470 gate always OCRs and screens decides.
+  writeFileSync(out, String(++captures));
+} }));
+let captures = 0;
 vi.mock("../utils/monitors.js", async (orig) => ({
   ...(await orig<typeof import("../utils/monitors.js")>()),
   getMonitors: async () => [{ index: 0, x: 0, y: 0, width: 1920, height: 1080, primary: true }],

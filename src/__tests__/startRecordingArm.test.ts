@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -29,6 +29,7 @@ const DESKTOP: WindowQuery = {
 
 /** OCR'd text on the target, for stopWhen. */
 let screenText = "";
+let ocrRuns = 0;
 
 vi.mock("node:child_process", async (orig) => ({
   ...(await orig<typeof import("node:child_process")>()),
@@ -70,15 +71,18 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 const stillBackends: string[] = [];
 vi.mock("../utils/still.js", async (orig) => ({
   ...(await orig<typeof import("../utils/still.js")>()),
-  captureStill: async (_r: unknown, _o: string, backend = "gdigrab") => {
+  captureStill: async (_r: unknown, out: string, backend = "gdigrab") => {
     stillBackends.push(backend);
+    // The pixels stand in as the text on screen, so a changed screen is a
+    // changed capture (#470).
+    writeFileSync(out, screenText);
   },
 }));
 vi.mock("../utils/ocrScan.js", async (orig) => ({
   ...(await orig<typeof import("../utils/ocrScan.js")>()),
-  readFrames: async (): Promise<ReadFrame[]> => [
+  readFrames: async (): Promise<ReadFrame[]> => (ocrRuns++, [
     { lines: screenText ? [{ text: screenText, x: 0, y: 0, width: 100, height: 20, words: [{ text: screenText, x: 0, y: 0, width: 100, height: 20 }] }] : [], width: 1920, height: 1080 },
-  ],
+  ]),
 }));
 
 const home = mkdtempSync(join(tmpdir(), "sc-arm-"));
@@ -259,5 +263,20 @@ describe("start_recording stopWhen (#349)", () => {
     expect(await textOnTarget("window:Build", undefined, "tests passed", "gdigrab")).toBe(true);
     expect(await textOnTarget("full", undefined, "nope")).toBe(false);
     expect(stillBackends).toEqual(["wgc", "gdigrab", "gdigrab"]);
+  });
+
+  it("a watcher OCRs only when the capture changed (#470)", async () => {
+    const { textWatcher } = await import("../tools/startRecording.js");
+    const seen = textWatcher("full", undefined, "tests passed");
+    screenText = "Running";
+    ocrRuns = 0;
+    expect(await seen()).toBe(false);
+    expect(await seen()).toBe(false);
+    expect(await seen()).toBe(false);
+    expect(ocrRuns).toBe(1);
+    screenText = "All tests passed";
+    expect(await seen()).toBe(true);
+    expect(await seen()).toBe(true);
+    expect(ocrRuns).toBe(2);
   });
 });

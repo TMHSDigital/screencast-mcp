@@ -31,7 +31,7 @@ import { confirmCapture, describeTarget } from "../utils/consent.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { beginStart, getStore } from "../context.js";
 import { killPid, serverIdentity, type SessionRecord, type SessionStore } from "../utils/sessions.js";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { captureStill } from "../utils/still.js";
@@ -39,6 +39,7 @@ import { readFrames } from "../utils/ocrScan.js";
 import { findMatches } from "../utils/ocr.js";
 import {
   armStart,
+  contentGate,
   describeConditions,
   repeatOnSeen,
   waitForConditions,
@@ -243,18 +244,34 @@ const inputSchema = {
 /** True when `text` is on the target now (one OCR read). A watcher on a WGC
  * recording reads through WGC too (#388), so it sees what the video shows even
  * when the window is covered or on another desktop, not what covers it. */
-export async function textOnTarget(target: string, exactTitle: boolean | undefined, text: string, backend?: CaptureBackend): Promise<boolean> {
+export async function textOnTarget(
+  target: string,
+  exactTitle: boolean | undefined,
+  text: string,
+  backend?: CaptureBackend,
+  gate?: ReturnType<typeof contentGate<boolean>>,
+): Promise<boolean> {
   const wgc = backend === "wgc";
   const resolved = await resolveCaptureTarget(target, { exactTitle, ...(wgc && { backend: "wgc" as const }) });
   const work = mkdtempSync(join(tmpdir(), "screencast-trigger-"));
   try {
     const shot = join(work, "t.png");
     await captureStill(resolved, shot, wgc ? "wgc" : "gdigrab");
-    const [frame] = await readFrames([shot], work);
-    return !!frame && findMatches(frame.lines, text).length > 0;
+    const ocr = async () => {
+      const [frame] = await readFrames([shot], work);
+      return !!frame && findMatches(frame.lines, text).length > 0;
+    };
+    return gate ? await gate(readFileSync(shot), ocr) : await ocr();
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** A polling check for text on a target that OCRs only when the capture
+ * changed since the last poll (#470): a static screen costs one still. */
+export function textWatcher(target: string, exactTitle: boolean | undefined, text: string, backend?: CaptureBackend): () => Promise<boolean> {
+  const gate = contentGate<boolean>();
+  return () => textOnTarget(target, exactTitle, text, backend, gate);
 }
 
 /** True when the window: target exists now. A minimized window exists too:
@@ -529,7 +546,7 @@ function watchStopWhen(store: SessionStore, id: string, o: { target: string; exa
   const done = new AbortController();
   void sessionEnded(id).then(() => done.abort());
   void waitForConditions({
-    checks: [() => textOnTarget(o.target, o.exactTitle, o.text, o.backend)],
+    checks: [textWatcher(o.target, o.exactTitle, o.text, o.backend)],
     timeoutMs: Number.POSITIVE_INFINITY,
     intervalMs: ARM_POLL_MS,
     signal: done.signal,
@@ -565,7 +582,7 @@ export function watchSaveWhen(store: SessionStore, id: string, o: { target: stri
     return true;
   };
   void repeatOnSeen({
-    seen: () => textOnTarget(o.target, o.exactTitle, o.when.text),
+    seen: textWatcher(o.target, o.exactTitle, o.when.text),
     act: save,
     max: o.when.maxSaves ?? DEFAULT_AUTO_SAVES,
     postRollMs: (o.when.postRollSec ?? DEFAULT_POST_ROLL_SEC) * 1000,
@@ -618,7 +635,7 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
       timeoutSec,
       checks: [
         ...(when.window ? [() => windowExists(when.window!)] : []),
-        ...(when.text ? [() => textOnTarget(args.target, args.exactTitle, when.text!, backend)] : []),
+        ...(when.text ? [textWatcher(args.target, args.exactTitle, when.text, backend)] : []),
       ],
       fire: async () => {
         const handler = tool.handler as (a: unknown, e: unknown) => Promise<CallToolResult>;

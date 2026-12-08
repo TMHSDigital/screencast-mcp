@@ -9,6 +9,7 @@
  * The loop is pure apart from the injected checks, clock and sleep, so every
  * outcome is unit-tested without a desktop.
  */
+import { createHash } from "node:crypto";
 import { rand, stamp } from "./paths.js";
 import { errorMessage } from "./errors.js";
 
@@ -125,6 +126,25 @@ export async function waitForConditions(o: WaitForOptions): Promise<"met" | "tim
     if (now() - started >= o.timeoutMs) return "timeout";
     await sleep(o.intervalMs);
   }
+}
+
+/**
+ * Skip work on a capture that has not changed (#470). A text watcher captures
+ * its target every poll; the OCR after it is what costs (a PowerShell run and
+ * upscaled temp PNGs). The gate hashes each capture's bytes and, when they
+ * equal the last ones evaluated, returns that result without evaluating
+ * again. Exact equality, not a threshold: a few changed pixels can be the
+ * text being waited for. A failed evaluation is not remembered.
+ */
+export function contentGate<T>(): (bytes: Uint8Array, evaluate: () => Promise<T>) => Promise<T> {
+  let last: { hash: string; value: T } | undefined;
+  return async (bytes, evaluate) => {
+    const hash = createHash("sha1").update(bytes).digest("hex");
+    if (last && last.hash === hash) return last.value;
+    const value = await evaluate();
+    last = { hash, value };
+    return value;
+  };
 }
 
 /** saveWhen's loop (#356): each time `seen` turns true, wait `postRollMs`,
