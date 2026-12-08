@@ -84,7 +84,7 @@
     "jsdom": "^31.0.0",
     "jsqr": "^1.4.0",
     "tsx": "^4.19.4",
-    "typescript": "~6.0.3",
+    "typescript": "~7.0.2",
     "typescript-eslint": "^8.72.1",
     "vitest": "^5.1.2"
   }
