@@ -223,6 +223,27 @@ export function sidecarCues(cues: readonly Cue[], timeOps: readonly TimeOp[], op
 }
 
 /** Plan the fused command. `assets[i]` holds the files callout step i needs. */
+/** True when a step that comes before a trim lets that trim become an input
+ * seek (#476): it changes only the picture's space, the same way on every
+ * frame, and leaves the clock, the audio and any measurement alone. A step
+ * with times (a timed redact, a callout), one that measures or retimes, or a
+ * colour grade that adapts over frames keeps the trim a filter. Pure. */
+export function seekSafeBeforeTrim(s: PipelineStep): boolean {
+  switch (s.op) {
+    case "crop":
+    case "scale":
+    case "reframe":
+    case "transform":
+      return true;
+    case "color":
+      return !s.auto;
+    case "redact":
+      return s.regions.every((r) => r.start === undefined && r.end === undefined && r.track === undefined);
+    default:
+      return false;
+  }
+}
+
 export function planPipeline(
   input: string,
   output: string,
@@ -317,13 +338,19 @@ export function planPipeline(
     switch (s.op) {
       case "trim": {
         const { start, end } = trimRange(s, at);
-        if (i === 0) {
+        // An input seek decodes only the kept range. It is also right for a
+        // later trim when every step before it only changes the picture's
+        // space, the same on every frame (#476); otherwise the trim filter
+        // keeps the earlier steps' timing, at the cost of decoding from 0.
+        const before = steps.slice(0, i);
+        if (before.every(seekSafeBeforeTrim)) {
           inputArgs.push("-ss", String(start), "-t", String(r3(end - start)));
           summary.push(`trim ${start}-${r3(end)}s: input seek`);
         } else {
           chain(`trim=start=${start}:end=${r3(end)},setpts=PTS-STARTPTS`);
           audio.push(`atrim=start=${start}:end=${r3(end)},asetpts=PTS-STARTPTS`);
-          summary.push(`trim ${start}-${r3(end)}s: trim filter`);
+          const why = before.find((b) => !seekSafeBeforeTrim(b))!.op;
+          summary.push(`trim ${start}-${r3(end)}s: trim filter (after ${why}, so the video is decoded from 0; trim first to seek)`);
         }
         audioReencode = true;
         dur = end - start;

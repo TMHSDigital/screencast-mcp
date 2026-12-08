@@ -29,6 +29,32 @@ describe("planPipeline", () => {
     expect(p.durationSec).toBe(3);
   });
 
+  it("seeks for a later trim when every step before it only changes the picture's space (#476)", () => {
+    const p = plan([
+      { op: "crop", x: 0, y: 0, width: 640, height: 360 },
+      { op: "transform", rotate: 180 },
+      { op: "redact", regions: [{ x: 10, y: 10, width: 50, height: 20 }] },
+      { op: "trim", start: 12, end: 14 },
+    ]);
+    expect(p.args.slice(0, 7)).toEqual(["-y", "-ss", "12", "-t", "2", "-i", "in.mp4"]);
+    expect(graphOf(p.args)).not.toContain("trim=");
+    expect(p.summary.at(-1)).toBe("trim 12-14s: input seek");
+    expect(p.durationSec).toBe(2);
+  });
+
+  it("keeps a trim filter after a step with times or one that measures, and says why (#476)", () => {
+    for (const [before, op] of [
+      [{ op: "redact", regions: [{ x: 10, y: 10, width: 50, height: 20, start: 1, end: 3 }] }, "redact"],
+      [{ op: "color", auto: "levels" }, "color"],
+      [{ op: "fade", in: 1 }, "fade"],
+    ] as Array<[PipelineStep, string]>) {
+      const p = plan([before, { op: "trim", start: 12, end: 14 }]);
+      expect(p.args.slice(0, 3), op).toEqual(["-y", "-i", "in.mp4"]);
+      expect(graphOf(p.args)).toContain("trim=start=12:end=14");
+      expect(p.summary.at(-1)).toBe(`trim 12-14s: trim filter (after ${op}, so the video is decoded from 0; trim first to seek)`);
+    }
+  });
+
   it("validates each step against the frame it receives", () => {
     expect(() => plan([{ op: "scale", width: 640 }, { op: "crop", x: 400, y: 0, width: 400, height: 300 }])).toThrow(/outside the 640x360 frame/);
     expect(() =>
