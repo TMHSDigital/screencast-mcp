@@ -8,7 +8,7 @@ import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js
 import { PLATFORMS, ASPECTS, REFRAME_FITS } from "./produce.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
-import { idleOptionFields, speedRangeSchema, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
+import { idleOptionFields, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
 import { DENOISE_STRENGTHS, loudnessTargetSchema } from "./audio.js";
 import { BURN_STYLE_NAMES } from "./captions.js";
 import { wordCaptionFields } from "./wordCaptions.js";
@@ -21,7 +21,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, exportGifFields, musicFields, scaleFields, trimFields } from "./stepFields.js";
+import { cropFields, exportGifFields, musicFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
@@ -30,12 +30,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
   z.object({ op: z.literal("crop"), ...cropFields }),
   z.object({ op: z.literal("scale"), ...scaleFields }),
-  z.object({
-    op: z.literal("speed"),
-    factor: z.number().positive().optional(),
-    segments: z.array(speedRangeSchema).min(1).optional(),
-    interpolate: z.enum(["blend", "motion"]).optional(),
-  }),
+  z.object({ op: z.literal("speed"), ...speedFields }),
   z.object({ op: z.literal("fps"), fps: z.number().positive().max(240), method: z.enum(FPS_METHODS).optional() }),
   z.object({
     op: z.literal("redact"),

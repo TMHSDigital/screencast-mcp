@@ -6,6 +6,7 @@
  * with idle.ts's `idleOptionFields`.
  */
 import { z } from "zod";
+import { speedRangeSchema } from "./idle.js";
 
 /** trim. The step always starts somewhere; the tool may start at a marker,
  * so it takes `start` as optional. */
@@ -44,4 +45,11 @@ export const exportGifFields = {
   maxBytes: z.number().int().min(10_000).optional(),
   fps: z.number().positive().max(30).optional(),
   width: z.number().int().min(64).max(1920).optional(),
+};
+
+/** speed: the whole clip by `factor`, or only `segments`. */
+export const speedFields = {
+  factor: z.number().positive().optional(),
+  segments: z.array(speedRangeSchema).min(1).optional(),
+  interpolate: z.enum(["blend", "motion"]).optional(),
 };

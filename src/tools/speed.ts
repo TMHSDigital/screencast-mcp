@@ -6,18 +6,15 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildSpeedArgs, editOutputExt } from "../utils/media.js";
-import { buildSpeedRangesArgs, checkSpeedRanges, rangesSavedSec, speedRangeSchema } from "../utils/idle.js";
+import { buildSpeedRangesArgs, checkSpeedRanges, rangesSavedSec } from "../utils/idle.js";
+import { speedFields } from "../utils/stepFields.js";
 import { fpsFilter } from "../utils/effects.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  factor: z.number().positive().optional().describe("Whole clip: >1 faster, <1 slower."),
-  segments: z
-    .array(speedRangeSchema)
-    .min(1)
-    .optional()
-    .describe("Or fast-forward just these ranges (audio shortened, not pitched); ease ramps in/out over that many seconds."),
-  interpolate: z.enum(["blend", "motion"]).optional().describe("Slow motion (factor < 1): blend or motion-synthesize frames."),
+  factor: speedFields.factor.describe("Whole clip: >1 faster, <1 slower."),
+  segments: speedFields.segments.describe("Or fast-forward just these ranges (audio shortened, not pitched); ease ramps in/out over that many seconds."),
+  interpolate: speedFields.interpolate.describe("Slow motion (factor < 1): blend or motion-synthesize frames."),
   output: editOutputField,
   overwrite: overwriteField,
 };
