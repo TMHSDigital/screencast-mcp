@@ -1,0 +1,16 @@
+/**
+ * Option fields a standalone tool and its pipeline step share (#499): one
+ * definition, so a bound changed here changes in both. The fields carry no
+ * descriptions, because a step leaves them out to keep tools/list small
+ * (#214); the tool adds its own with `.describe()`, the way cut_idle does
+ * with idle.ts's `idleOptionFields`.
+ */
+import { z } from "zod";
+
+/** trim. The step always starts somewhere; the tool may start at a marker,
+ * so it takes `start` as optional. */
+export const trimFields = {
+  start: z.number().nonnegative(),
+  end: z.number().positive().optional(),
+  duration: z.number().positive().optional(),
+};

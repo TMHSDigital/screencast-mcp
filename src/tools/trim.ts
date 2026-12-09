@@ -9,12 +9,13 @@ import { runEditJob, probeDuration } from "../utils/jobs.js";
 import { buildTrimArgs, editOutputExt, trimSpan } from "../utils/media.js";
 import { markerSpan } from "../utils/chapters.js";
 import { ScreencastError } from "../utils/errors.js";
+import { trimFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  start: z.number().nonnegative().optional().describe("Start time in seconds."),
-  end: z.number().positive().optional().describe("End time in seconds. Use end OR duration."),
-  duration: z.number().positive().optional().describe("Clip length in seconds. Use end OR duration."),
+  start: trimFields.start.optional().describe("Start time in seconds."),
+  end: trimFields.end.describe("End time in seconds. Use end OR duration."),
+  duration: trimFields.duration.describe("Clip length in seconds. Use end OR duration."),
   startMarker: z.string().min(1).optional().describe("Or a marker label."),
   endMarker: z.string().min(1).optional().describe("Or a marker label."),
   exact: z
