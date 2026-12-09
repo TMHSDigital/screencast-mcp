@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { z } from "zod";
-import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, CAPTURE_BACKENDS, type CaptureBackend } from "../utils/startPlan.js";
@@ -304,8 +304,19 @@ export function armBackend(args: Pick<StartArgs, "target" | "backend" | "alwaysO
   }).backend;
 }
 
-/** Calls an armed recording's start already approved, at arm time (#336). */
-const approvedAtArm = new WeakSet<object>();
+/** Whether a start asks for consent: "granted" when it was asked already,
+ * for this target, at arm time (#336) or by the first attempt before a WGC
+ * fallback (#436). Passed explicitly (#480): it was a WeakSet keyed on the
+ * arguments object, which any copy of the arguments silently dropped. */
+type Consent = "ask" | "granted";
+
+/** The arguments with what other options imply made explicit: a cursor
+ * redrawn from events, focus, elements and hotkeys all need the event log
+ * (#170). A copy; the caller's object is not changed (#480). */
+function withImpliedEvents(args: StartArgs): StartArgs {
+  const implied = args.cursor === "events" || !!args.focus || !!args.elements || !!args.hotkeys;
+  return implied && !args.events ? { ...args, events: true } : args;
+}
 
 /** The capture's frame size, for the encoder's limits (#253); undefined when
  * it is not known up front. */
@@ -595,7 +606,7 @@ export function watchSaveWhen(store: SessionStore, id: string, o: { target: stri
 /** Triggered recording (#336): arm now, and start later with the same args
  * through the tool's own handler. Consent is asked here, describing the
  * trigger, and not again when it fires. */
-async function armRecording(server: McpServer, tool: RegisteredTool, args: StartArgs, extra: Extra): Promise<CallToolResult> {
+async function armRecording(server: McpServer, args: StartArgs, extra: Extra): Promise<CallToolResult> {
   try {
     const when = args.startWhen!;
     if (!when.window && !when.text) throw new ScreencastError("startWhen needs window and/or text.");
@@ -629,7 +640,6 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
       extra.signal,
     );
     const startArgs = { ...args, startWhen: undefined };
-    approvedAtArm.add(startArgs);
     const arm = armStart({
       conditions,
       target: args.target,
@@ -638,15 +648,9 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
         ...(when.window ? [() => windowExists(when.window!)] : []),
         ...(when.text ? [textWatcher(args.target, args.exactTitle, when.text, backend)] : []),
       ],
-      fire: async () => {
-        const handler = tool.handler as (a: unknown, e: unknown) => Promise<CallToolResult>;
-        const res = await handler(startArgs, { ...extra, signal: new AbortController().signal });
-        const sc = res.structuredContent as { sessionId?: string } | undefined;
-        if (res.isError || !sc?.sessionId) {
-          throw new Error((res.content as Array<{ text?: string }>).map((c) => c.text ?? "").join(" ") || "start failed");
-        }
-        return sc.sessionId;
-      },
+      // Consent was asked above; the start it fires is not asked again. The
+      // arm outlives this request, so the start gets a signal of its own.
+      fire: async () => (await startSession(server, startArgs, { ...extra, signal: new AbortController().signal }, "granted")).sessionId,
     });
     return okResponse({
       sessionId: arm.id,
@@ -664,11 +668,10 @@ async function armRecording(server: McpServer, tool: RegisteredTool, args: Start
 
 /** Everything decided before the first resource is taken: the target, the
  * option checks, devices, consent, and the encoder. Throws on a problem. */
-async function prepareStart(server: McpServer, args: StartArgs, extra: Extra) {
+async function prepareStart(server: McpServer, args: StartArgs, extra: Extra, consent: Consent) {
   const { ffmpeg } = requireFfmpeg();
   // A cursor left out of the video is redrawn from the event log (#170).
   const hideCursor = args.cursor === "events";
-  if (hideCursor || args.focus || args.elements || args.hotkeys) args.events = true;
   // Instant replay (#197): a segment ring instead of one mp4.
   const replay = args.replayBufferSec !== undefined ? planReplayBuffer(args.replayBufferSec) : null;
   const fps = args.fps ?? DEFAULT_FPS;
@@ -682,7 +685,7 @@ async function prepareStart(server: McpServer, args: StartArgs, extra: Extra) {
   // is spawned, with a clear install hint.
   const audio = args.audio?.source === "system" ? { device: await resolveLoopbackDevice(args.audio.device) } : undefined;
   const webcamDevice = args.webcam ? await resolveVideoDevice(args.webcam.device) : undefined;
-  const needsConsent = !approvedAtArm.has(args);
+  const needsConsent = consent === "ask";
   const prompt = (window?: { matchedTitle: string }) =>
     consentPrompt({
       target: describeTarget(args.target, window),
@@ -834,8 +837,16 @@ function throwIfCancelled(signal: AbortSignal): void {
 
 /** One attempt at starting: prepare, take resources into `res`, spawn, and
  * register the session. Throws on failure; the caller releases `res`. */
-async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: StartResources, fallbackNote?: string): Promise<CallToolResult> {
-  const prep = await prepareStart(server, args, extra);
+async function startOnce(
+  server: McpServer,
+  given: StartArgs,
+  extra: Extra,
+  res: StartResources,
+  opts: { consent: Consent; fallbackNote?: string },
+): Promise<{ result: CallToolResult; sessionId: string }> {
+  const args = withImpliedEvents(given);
+  const fallbackNote = opts.fallbackNote;
+  const prep = await prepareStart(server, args, extra, opts.consent);
   const { ffmpeg, hideCursor, target, monitors, window, backend, replay, fps, quality, maxDurationSec, output, audio, webcamDevice, dda, firstPick, ddaUsable } = prep;
   // From here on every resource taken is released by one path on failure.
   res.output = output;
@@ -921,7 +932,7 @@ async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: 
   if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text, backend });
   if (args.saveWhen) watchSaveWhen(store, id, { target: args.target, exactTitle: args.exactTitle, when: args.saveWhen });
 
-  return okResponse({
+  const result = okResponse({
     ...startResult({
       record,
       audioDevice: audio?.device,
@@ -940,10 +951,48 @@ async function startOnce(server: McpServer, args: StartArgs, extra: Extra, res: 
     ...captureReport(prep.capture),
     ...(fallbackNote ? { backendNote: fallbackNote } : {}),
   });
+  return { result, sessionId: id };
+}
+
+/**
+ * Start a recording now: the tool's path, and what an armed start fires
+ * (#480: one function, so the arm no longer re-enters the tool and parses its
+ * result). Returns the session id; throws on failure, with every resource
+ * taken released.
+ */
+export async function startSession(
+  server: McpServer,
+  args: StartArgs,
+  extra: Extra,
+  consent: Consent,
+): Promise<{ result: CallToolResult; sessionId: string }> {
+  // Shutdown waits for this call so it can stop what it spawns (#285).
+  let release = (): void => {};
+  let res = new StartResources();
+  try {
+    release = beginStart();
+    try {
+      return await startOnce(server, args, extra, res, { consent });
+    } catch (error) {
+      // An idle window can give WGC no first frame (#436). When the caller
+      // did not ask for WGC, record it the other way instead of failing.
+      if (!wgcFallbackWanted(args.backend, error)) throw error;
+      throwIfCancelled(extra.signal);
+      await res.release();
+      res = new StartResources();
+      // The first attempt got past consent for this target; do not ask again.
+      return await startOnce(server, { ...args, backend: "gdigrab", alwaysOnTop: true }, extra, res, { consent: "granted", fallbackNote: WGC_FALLBACK_NOTE });
+    }
+  } catch (error) {
+    await res.release();
+    throw error;
+  } finally {
+    release();
+  }
 }
 
 export function register(server: McpServer): void {
-  const tool: RegisteredTool = server.registerTool(
+  server.registerTool(
     "start_recording",
     {
       title: "Start Recording",
@@ -960,31 +1009,11 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra): Promise<CallToolResult> => {
-      if (args.startWhen) return armRecording(server, tool, args, extra);
-      // Shutdown waits for this call so it can stop what it spawns (#285).
-      let release = (): void => {};
-      let res = new StartResources();
+      if (args.startWhen) return armRecording(server, args, extra);
       try {
-        release = beginStart();
-        try {
-          return await startOnce(server, args, extra, res);
-        } catch (error) {
-          // An idle window can give WGC no first frame (#436). When the caller
-          // did not ask for WGC, record it the other way instead of failing.
-          if (!wgcFallbackWanted(args.backend, error)) throw error;
-          throwIfCancelled(extra.signal);
-          await res.release();
-          res = new StartResources();
-          const retry: StartArgs = { ...args, backend: "gdigrab", alwaysOnTop: true };
-          // The first attempt got past consent for this target; do not ask again.
-          approvedAtArm.add(retry);
-          return await startOnce(server, retry, extra, res, WGC_FALLBACK_NOTE);
-        }
+        return (await startSession(server, args, extra, "ask")).result;
       } catch (error) {
-        await res.release();
         return errorResponse(error);
-      } finally {
-        release();
       }
     },
   );

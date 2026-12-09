@@ -30,12 +30,23 @@ const DESKTOP: WindowQuery = {
 /** OCR'd text on the target, for stopWhen. */
 let screenText = "";
 let ocrRuns = 0;
+/** The next WGC recorder spawned gets no first frame and exits (#436). */
+let wgcNoFrame = false;
 
 vi.mock("node:child_process", async (orig) => ({
   ...(await orig<typeof import("node:child_process")>()),
   // A capture that runs until it is sent 'q', then exits cleanly.
-  spawn: () => {
-    const child = Object.assign(new EventEmitter(), { pid: undefined, exitCode: null as number | null, stderr: new PassThrough(), kill: () => true });
+  spawn: (_cmd: string, argv: readonly string[] = []) => {
+    const child = Object.assign(new EventEmitter(), { pid: undefined, exitCode: null as number | null, stderr: new PassThrough(), kill: () => true, unref: () => {} });
+    if (wgcNoFrame && argv.some((a) => /wgcRecorder/.test(String(a)))) {
+      wgcNoFrame = false;
+      setTimeout(() => {
+        child.stderr.write("wgc: no frame was captured\n");
+        child.exitCode = 1;
+        child.emit("exit", 1, null);
+        child.emit("close", 1, null);
+      }, 5);
+    }
     const stdin = new PassThrough();
     stdin.on("data", (d: Buffer) => {
       if (d.toString().startsWith("q") && child.exitCode === null) {
@@ -48,6 +59,12 @@ vi.mock("node:child_process", async (orig) => ({
     });
     return Object.assign(child, { stdin });
   },
+}));
+// Pinning a window on top runs a PowerShell helper, which the spawn mock
+// above cannot answer; no test here needs the pin itself.
+vi.mock("../utils/resolveTarget.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/resolveTarget.js")>()),
+  holdPin: async () => null,
 }));
 vi.mock("../utils/monitors.js", async (orig) => ({
   ...(await orig<typeof import("../utils/monitors.js")>()),
@@ -128,6 +145,18 @@ const until = async (f: () => boolean, ms = 5000) => {
   const end = Date.now() + ms;
   while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
 };
+
+describe("start_recording consent (#480)", () => {
+  it("a WGC start that falls back to gdigrab asks for consent once", async () => {
+    wgcNoFrame = true;
+    const r = await call("start_recording", { target: "window:Build" });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data?.backend).toBe("gdigrab");
+    expect(String(r.data?.backendNote ?? "")).not.toBe("");
+    expect(asked).toHaveLength(1);
+    await call("stop_recording", { sessionId: r.data!.sessionId as string });
+  });
+});
 
 describe("start_recording startWhen (#349)", () => {
   it("needs a window or text", async () => {
