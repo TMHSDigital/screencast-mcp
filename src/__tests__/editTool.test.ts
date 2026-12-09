@@ -2,14 +2,15 @@
  * The shared edit-tool scaffold (#308): requireInput and editOutput, plus a
  * guard that tools use them instead of re-pasting the checks.
  */
-import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const home = mkdtempSync(join(tmpdir(), "sc-edittool-"));
 process.env.SCREENCAST_HOME = home;
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 const { requireInput, requireAudio, sourceVideo, editOutput } = await import("../utils/editTool.js");
 
 describe("requireInput", () => {

@@ -34,7 +34,7 @@ describe.skipIf(!AVAILABLE)("stop_recording preview (#414)", { timeout: 120_000 
     await createServer().connect(a);
     client = new Client({ name: "stop-preview-test", version: "0" });
     await client.connect(b);
-  });
+  }, 60_000); // an ffmpeg run plus the first import of every tool module, slow under a loaded full run
   afterAll(async () => {
     await client?.close();
     rmSync(home, { recursive: true, force: true });

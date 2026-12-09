@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { wgcStopFile, WGC_CAPTURE_FAILED_EXIT, WGC_WINDOW_CLOSED_EXIT } from "../../utils/wgc.js";
 import { classifyUnrequestedExit } from "../../utils/sessions.js";
+import { bundleProblem } from "../testUtils.js";
 
 const RECORDER = fileURLToPath(new URL("../../../dist/wgcRecorder.js", import.meta.url));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -142,6 +143,14 @@ function run(scenario: string, over: { maxDurationSec?: number; firstFrameTimeou
   };
   return { child, output, started, result };
 }
+
+// The suite below runs the built file, so a missing or stale build must not
+// pass for it (#503).
+describe("dist/wgcRecorder.js", () => {
+  it("is built from the current source", () => {
+    expect(bundleProblem(RECORDER)).toBeNull();
+  });
+});
 
 describe.skipIf(!existsSync(RECORDER))("wgc recorder process (#296)", { timeout: 60_000 }, () => {
   it("'q' on stdin finalizes: exit 0, a start banner, about fps x seconds frames", async () => {

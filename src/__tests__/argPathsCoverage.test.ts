@@ -4,14 +4,16 @@
  * tool that names a path field something new would otherwise skip the
  * network-path refusal and input confinement.
  */
-import { describe, it, expect } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { describe, it, expect, afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-process.env.SCREENCAST_HOME = mkdtempSync(join(tmpdir(), "sc-argcov-"));
+const home = mkdtempSync(join(tmpdir(), "sc-argcov-"));
+process.env.SCREENCAST_HOME = home;
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 const { createServer } = await import("../server.js");
 const { INPUT_KEYS, LOCAL_ONLY_KEYS } = await import("../utils/argPaths.js");
 

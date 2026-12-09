@@ -3,14 +3,16 @@
  * tool (#309). Descriptions are ignored: steps leave them out to keep
  * tools/list small (#214). Only options both sides have are compared.
  */
-import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-process.env.SCREENCAST_HOME = mkdtempSync(join(tmpdir(), "sc-parity-"));
+const home = mkdtempSync(join(tmpdir(), "sc-parity-"));
+process.env.SCREENCAST_HOME = home;
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 const { createServer } = await import("../server.js");
 
 type Json = Record<string, unknown>;

@@ -32,5 +32,5 @@ describe("createServer with an unusable SCREENCAST_HOME (#489)", () => {
     } finally {
       spy.mockRestore();
     }
-  });
+  }, 30_000); // the first connect imports every tool module, slow under a loaded full run
 });

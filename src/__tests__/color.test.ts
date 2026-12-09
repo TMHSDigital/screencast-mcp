@@ -1,6 +1,6 @@
 /** #418: color correction as a pipeline step. */
-import { describe, it, expect } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { describe, it, expect, afterAll } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkLut, colorParts } from "../utils/color.js";
@@ -42,6 +42,7 @@ describe("colorParts", () => {
 
 describe("checkLut", () => {
   const dir = mkdtempSync(join(tmpdir(), "sc-lut-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
   it("accepts a .cube with LUT_3D_SIZE and refuses others", () => {
     const good = join(dir, "ok.cube");
     writeFileSync(good, "TITLE \"x\"\nLUT_3D_SIZE 2\n0 0 0\n");

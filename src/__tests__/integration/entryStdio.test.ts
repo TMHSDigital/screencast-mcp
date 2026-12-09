@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { binaryWorks } from "../../utils/ffmpeg.js";
+import { bundleProblem } from "../testUtils.js";
 
 const ENTRY = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
 // App-only tools (the review player's) are hidden from a plain client.
@@ -59,6 +60,14 @@ function startServer(home: string) {
   };
   return { srv, send, response, init, disconnect, stderr: () => err };
 }
+
+// The suite below runs the built file, so a missing or stale build must not
+// pass for it (#503).
+describe("dist/index.js", () => {
+  it("is built from the current source", () => {
+    expect(bundleProblem(ENTRY)).toBeNull();
+  });
+});
 
 describe.skipIf(!existsSync(ENTRY))("stdio entry point (#295)", { timeout: 90_000 }, () => {
   let home: string;

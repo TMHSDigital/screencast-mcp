@@ -19,6 +19,9 @@ vi.mock("node:fs", async (orig) => {
 });
 
 const home = mkdtempSync(join(tmpdir(), "sc-delete-"));
+// After every describe: a later one builds a server on the same home, which
+// recreates its folders, so removing it in the first describe was too early.
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 process.env.SCREENCAST_HOME = home;
 const { createServer } = await import("../server.js");
 const { getStore } = await import("../context.js");
@@ -61,7 +64,6 @@ describe("delete_recording (#321)", () => {
   });
   afterAll(async () => {
     await client.close();
-    rmSync(home, { recursive: true, force: true });
   });
 
   it("deletes the recording, its sidecars and its registry entry", async () => {
