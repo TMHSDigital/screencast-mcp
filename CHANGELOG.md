@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.65.2] - 2026-12-08
+
 ### Fixed
 
 - A `timeline` render removes each clip's temporary edit spec (`timeline-part-….mp4.edit.json`) with the clip. It looked for the spec under another name, so the file stayed in edits/ until age-based pruning removed it. Sidecar names now come from one place (#482).
