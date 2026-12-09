@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.65.1] - 2026-12-08
+
 ### Changed
 
 - Which pipeline steps change the clock or move the picture now comes from one table, where five hand-kept lists used to disagree (#479). Visible effects:
