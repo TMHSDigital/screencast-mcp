@@ -82,3 +82,13 @@ export const cutIdleFields = {
   action: z.enum(["cut", "speed"]).optional(),
   factor: z.number().gt(1).max(MAX_RANGE_FACTOR).optional(),
 };
+
+/** title_card: the card's text and plain look. Its animation, logo and QR
+ * options are textScene.ts's `titleCardExtras`, shared the same way. */
+export const titleCardFields = {
+  text: z.string().min(1),
+  duration: z.number().positive().optional(),
+  bg: z.string().optional(),
+  fontColor: z.string().optional(),
+  fontSize: z.number().int().positive().optional(),
+};

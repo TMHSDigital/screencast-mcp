@@ -20,7 +20,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, cutIdleFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields, zoomFields } from "./stepFields.js";
+import { cropFields, cutIdleFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, titleCardFields, trimFields, zoomFields } from "./stepFields.js";
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
@@ -75,12 +75,12 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("cursor"), ...cursorOptionsSchema }),
   z.object({
     op: z.literal("title_card"),
-    text: z.string().min(1),
+    text: titleCardFields.text,
     at: z.enum(["intro", "outro"]).optional(),
-    duration: z.number().positive().optional(),
-    bg: z.string().optional(),
-    fontColor: z.string().optional(),
-    fontSize: z.number().int().positive().optional(),
+    duration: titleCardFields.duration,
+    bg: titleCardFields.bg,
+    fontColor: titleCardFields.fontColor,
+    fontSize: titleCardFields.fontSize,
     fontFile: fontFileSchema,
     ...titleCardExtras,
   }),

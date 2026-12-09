@@ -12,16 +12,17 @@ import { titleCardExtras } from "../utils/textScene.js";
 import { bundledFontPath, resolveTextFont } from "../utils/fonts.js";
 import { tempPath } from "../utils/paths.js";
 import { fontFileSchema } from "../utils/callout.js";
+import { titleCardFields } from "../utils/stepFields.js";
 
 const inputSchema = {
-  text: z.string().min(1).describe("Title text. Multiple lines are allowed (use \\n)."),
-  duration: z.number().positive().optional().describe("Card length in seconds (default 3)."),
+  text: titleCardFields.text.describe("Title text. Multiple lines are allowed (use \\n)."),
+  duration: titleCardFields.duration.describe("Card length in seconds (default 3)."),
   width: z.number().int().positive().optional().describe("Card width (default 1920)."),
   height: z.number().int().positive().optional().describe("Card height (default 1080)."),
   fps: z.number().int().positive().optional().describe("Card fps (default 30)."),
-  bg: z.string().optional().describe("Background color (default black)."),
-  fontColor: z.string().optional().describe("Text color (default white)."),
-  fontSize: z.number().int().positive().optional().describe("Text size in px (default 96)."),
+  bg: titleCardFields.bg.describe("Background color (default black)."),
+  fontColor: titleCardFields.fontColor.describe("Text color (default white)."),
+  fontSize: titleCardFields.fontSize.describe("Text size in px (default 96)."),
   bold: z.boolean().optional().describe("Use the bold weight (default true)."),
   ...titleCardExtras,
   fontFile: fontFileSchema,
