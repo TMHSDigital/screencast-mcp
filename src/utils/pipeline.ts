@@ -382,519 +382,9 @@ export function planPipeline(
       }
       state.pending.push({ step: i, kind, seek: [...state.inputArgs], audio: [...state.audio], ops: [...state.timeOps] });
     };
-    switch (s.op) {
-      case "trim": {
-        const { start, end } = trimRange(s, at);
-        // An input seek decodes only the kept range. It is also right for a
-        // later trim when every step before it only changes the picture's
-        // space, the same on every frame (#476); otherwise the trim filter
-        // keeps the earlier steps' timing, at the cost of decoding from 0.
-        const before = steps.slice(0, i);
-        if (before.every(seekSafeBeforeTrim)) {
-          state.inputArgs.push("-ss", String(start), "-t", String(r3(end - start)));
-          state.summary.push(`trim ${start}-${r3(end)}s: input seek`);
-        } else {
-          chain(`trim=start=${start}:end=${r3(end)},setpts=PTS-STARTPTS`);
-          state.audio.push(`atrim=start=${start}:end=${r3(end)},asetpts=PTS-STARTPTS`);
-          const why = before.find((b) => !seekSafeBeforeTrim(b))!.op;
-          state.summary.push(`trim ${start}-${r3(end)}s: trim filter (after ${why}, so the video is decoded from 0; trim first to seek)`);
-        }
-        state.audioReencode = true;
-        state.dur = end - start;
-        state.timeOps.push({ op: "trim", start, end });
-        break;
-      }
-      case "crop":
-        chain(cropFilter(s, { width: state.W, height: state.H }));
-        if (state.geo) state.geo = { ...state.geo, ox: state.geo.ox - s.x, oy: state.geo.oy - s.y };
-        state.W = s.width;
-        state.H = s.height;
-        state.summary.push(`crop to ${state.W}x${state.H}`);
-        break;
-      case "scale": {
-        const f = scaleFilter(s);
-        const [w0, h0] = [state.W, state.H];
-        ({ width: state.W, height: state.H } = scaledSize(state.W, state.H, s));
-        if (state.geo) state.geo = { sx: (state.geo.sx * state.W) / w0, sy: (state.geo.sy * state.H) / h0, ox: (state.geo.ox * state.W) / w0, oy: (state.geo.oy * state.H) / h0 };
-        chain(f);
-        state.summary.push(`scale to ${state.W}x${state.H}`);
-        break;
-      }
-      case "speed": {
-        if ((s.factor === undefined) === (s.segments === undefined)) throw new ScreencastError(`step ${at}: speed takes factor or segments.`);
-        if (s.segments) {
-          // Ranged fast-forward (#320), on this step's clock.
-          const ranges = checkSpeedRanges(s.segments, state.dur);
-          const f = speedRangeFilters(ranges, state.fps);
-          chain(f.video);
-          state.audio.push(f.audio);
-          state.audioReencode = true;
-          const saved = rangesSavedSec(ranges);
-          if (state.dur !== null) state.dur -= saved;
-          state.timeOps.push({ op: "cut", spans: ranges });
-          state.summary.push(`speed up ${ranges.length} range(s), ${r3(saved)}s saved`);
-          break;
-        }
-        const factor = s.factor!;
-        if (!Number.isFinite(factor) || factor <= 0) throw new ScreencastError(`step ${at}: speed factor must be positive.`);
-        if (s.interpolate && factor >= 1) throw new ScreencastError(`step ${at}: interpolate is for slow motion (factor below 1).`);
-        if (state.dur !== null) state.dur /= factor;
-        // Slow motion fills the stretched gaps with blended or synthesized frames (#421).
-        chain(`setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, state.dur)}` : ""}`);
-        state.audio.push(atempoChain(factor));
-        state.audioReencode = true;
-        state.timeOps.push({ op: "speed", factor });
-        state.summary.push(`speed x${factor}${s.interpolate ? `, ${s.interpolate} interpolated` : ""}`);
-        break;
-      }
-      case "fps": {
-        const method = s.method ?? "drop";
-        chain(fpsFilter(s.fps, method, state.dur));
-        state.fps = s.fps;
-        state.summary.push(`fps ${s.fps} (${method})`);
-        break;
-      }
-      case "redact": {
-        const { steps: st, out: o } = redactSteps(s.regions, s, { width: state.W, height: state.H }, state.cur, tag);
-        state.graph.push(...st);
-        state.cur = o;
-        state.summary.push(`redact ${s.regions.length} region(s), ${s.style ?? "box"}`);
-        break;
-      }
-      case "callout": {
-        const a = assets[i];
-        if (!a) throw new ScreencastError(`Internal: missing callout assets for step ${at}.`);
-        for (const it of s.items) mark(it.from ?? 0, `step ${at} callout`);
-        const { steps: st, out: o, extraInputs: ex, inputs: added } = calloutSteps(s.items, a, state.cur, state.nextInput, tag);
-        state.graph.push(...st);
-        state.extraInputs.push(...ex);
-        state.nextInput += added;
-        state.cur = o;
-        state.summary.push(`callout ${s.items.length} item(s)`);
-        break;
-      }
-      case "reframe": {
-        const dim = ASPECT_DIMS[s.aspect];
-        if (!dim) throw new ScreencastError(`step ${at}: unknown aspect "${s.aspect}".`);
-        chain(`${reframeFilter(dim.w, dim.h, s.fit ?? "pad")},format=yuv420p`);
-        state.geo = null;
-        state.W = dim.w;
-        state.H = dim.h;
-        state.summary.push(`reframe to ${s.aspect} (${s.fit ?? "pad"})`);
-        break;
-      }
-      case "zoom": {
-        const transition = s.transitionSec ?? DEFAULT_TRANSITION_SEC;
-        let kfs = s.keyframes;
-        let from = "";
-        if (s.follow === "clicks") {
-          if (kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
-          if (!state.geo) {
-            throw new ScreencastError(
-              `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform, stabilize or another zoom; the logged click positions no longer match the frame.`,
-            );
-          }
-          const g = state.geo;
-          const logged = opts.clicks?.[i];
-          if (!logged) throw new ScreencastError(`Internal: missing clicks for step ${at}.`);
-          // Clicks are on the source's clock and pixels; move them onto this step's.
-          const clicks = logged.flatMap((c) => {
-            const t = mapTime(c.t, state.timeOps);
-            const x = c.x * g.sx + g.ox;
-            const y = c.y * g.sy + g.oy;
-            return t !== null && x >= 0 && x < state.W && y >= 0 && y < state.H ? [{ t, x, y }] : [];
-          });
-          kfs = planClickZoom(clicks, state.W, state.H, { holdSec: s.holdSec, maxZoom: s.maxZoom, transition });
-          from = ` from ${clicks.length} click(s)`;
-        } else if (!kfs || kfs.length === 0) {
-          throw new ScreencastError(`step ${at}: zoom needs keyframes, or follow: "clicks".`);
-        }
-        if (kfs.length === 0) {
-          state.summary.push("zoom: no clicks in this part of the video; skipped");
-          break;
-        }
-        for (const k of kfs) mark(k.t, `step ${at} zoom`);
-        chain(zoomFilter(keyframesToViews(kfs, state.W, state.H), { width: state.W, height: state.H, fps: state.fps }, transition));
-        state.geo = null;
-        state.summary.push(`zoom ${kfs.length} keyframe(s)${from}`);
-        break;
-      }
-      case "cut": {
-        for (const r of s.ranges) {
-          if (r.end <= r.start) throw new ScreencastError(`step ${at}: a cut range ends (${r.end}) before it starts (${r.start}).`);
-        }
-        const cuts = mergeIntervals(s.ranges, state.dur);
-        if (cuts.length === 0) throw new ScreencastError(`step ${at}: every cut range is past the end of the video (${state.dur}s).`);
-        const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
-        if (state.dur !== null && removed >= state.dur - 0.05) throw new ScreencastError(`step ${at}: the cuts remove the whole video.`);
-        const f = cutFilters(cuts);
-        for (const c of cuts) mark(c.end, `step ${at} cut join`);
-        chain(f.video);
-        state.audio.push(f.audio);
-        state.audioReencode = true;
-        if (state.dur !== null) state.dur -= removed;
-        state.timeOps.push({ op: "cut", spans: cuts });
-        state.summary.push(`cut ${cuts.length} range(s), ${r3(removed)}s removed`);
-        break;
-      }
-      case "cut_idle": {
-        if (!opts.idle) throw new ScreencastError(`Internal: missing idle scan for step ${at}.`);
-        const cuts = cutsFor(mapSpans(opts.idle, state.timeOps), s.minIdleSec ?? DEFAULT_MIN_IDLE_SEC, s.keepSec ?? DEFAULT_KEEP_SEC);
-        if (cuts.length === 0) {
-          state.summary.push("cut_idle: no idle stretches here; nothing cut");
-          break;
-        }
-        if (s.action === "speed") {
-          // Fast-forward the idle stretches instead of cutting them (#320).
-          const factor = s.factor ?? DEFAULT_IDLE_FACTOR;
-          const ranges = cuts.map((c) => ({ ...c, factor }));
-          const f = speedRangeFilters(ranges, state.fps);
-          chain(f.video);
-          state.audio.push(f.audio);
-          state.audioReencode = true;
-          const saved = rangesSavedSec(ranges);
-          if (state.dur !== null) state.dur -= saved;
-          state.timeOps.push({ op: "cut", spans: ranges });
-          state.summary.push(`cut_idle ${cuts.length} stretch(es) sped up x${factor}, ${r3(saved)}s saved`);
-          break;
-        }
-        const f = cutFilters(cuts);
-        for (const c of cuts) mark(c.end, `step ${at} cut join`);
-        chain(f.video);
-        state.audio.push(f.audio);
-        state.audioReencode = true;
-        const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
-        if (state.dur !== null) state.dur -= removed;
-        state.timeOps.push({ op: "cut", spans: cuts });
-        state.summary.push(`cut_idle ${cuts.length} stretch(es), ${r3(removed)}s removed`);
-        break;
-      }
-      case "audio": {
-        const { op: _op, normalize: _n, denoise: _d, add: _a, replace: _r, ...mo } = s;
-        const mixing = s.add !== undefined || s.replace !== undefined;
-        if (s.normalize === undefined && s.denoise === undefined && !mixing && Object.values(mo).every((v) => v === undefined)) {
-          throw new ScreencastError(`step ${at}: audio needs at least one option (normalize, denoise, enhance, volume, mute, add, ...).`);
-        }
-        const did: string[] = [];
-        let overSilence = false;
-        if (!state.hasAudio) {
-          // Nothing to shape, but files can still be laid in: over silence of
-          // the video's length, as a title card gets (#456).
-          if (!mixing || state.dur === null) {
-            state.summary.push("audio: the input has no audio; skipped");
-            break;
-          }
-          state.graph.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${r3(state.dur)}[${tag}q]`);
-          state.audioIn = `[${tag}q]`;
-          // Earlier steps' audio filters had nothing to act on.
-          state.audio.length = 0;
-          state.hasAudio = true;
-          overSilence = true;
-        }
-        // The options below shape or measure the source's own audio.
-        if (!src.hasAudio) {
-          const skipped = Object.entries({ normalize: s.normalize, denoise: s.denoise, ...mo }).flatMap(([k, v]) => (v === undefined ? [] : [k]));
-          if (skipped.length > 0) did.push(`${skipped.join(", ")} skipped (no audio in the input)`);
-          s = { op: "audio", add: s.add, replace: s.replace };
-        }
-        const m = opts.audio?.[i];
-        // Channels and sync first, so everything after hears the fixed audio.
-        const fixes = mixFilters({ channels: s.channels, offset: s.offset }, state.dur);
-        state.audio.push(...fixes.filters);
-        did.push(...fixes.did);
-        if (s.denoise !== undefined) {
-          if (m?.floorDb === undefined) pend("noisefloor");
-          state.audio.push(denoiseFilter(s.denoise, m?.floorDb ?? null));
-          did.push(`denoise ${s.denoise}`);
-        }
-        const shaped = mixFilters({ enhance: s.enhance, mute: s.mute, volume: s.volume }, state.dur);
-        state.audio.push(...shaped.filters);
-        did.push(...shaped.did);
-        if (s.normalize !== undefined && m?.silent) did.push("silent, not normalized");
-        else if (s.normalize !== undefined) {
-          const t = loudnessTarget(s.normalize);
-          if (!m?.loudness) pend("loudness");
-          // loudnorm works at 192 kHz internally; set the rate back.
-          state.audio.push(loudnormFilter(t, m?.loudness), "aresample=48000");
-          did.push(`normalize to ${t.i} LUFS${m?.loudness ? ` (measured ${m.loudness.input_i})` : ""}`);
-        }
-        // Files mixed in go last: the probes above cannot open extra inputs.
-        const mixIn = mixInParts(s, state.nextInput, state.dur, tag);
-        if (mixIn) {
-          state.audio.push(mixIn.fragment);
-          state.extraInputs.push(...mixIn.inputs);
-          state.nextInput += mixIn.inputs.length / 2;
-          did.push(...mixIn.did);
-          state.mixedInAt = at;
-        }
-        if (overSilence) did.push("over silence (the input has no audio)");
-        state.audioReencode = true;
-        state.summary.push(`audio: ${did.join(", ")}`);
-        break;
-      }
-      case "burn_subtitles": {
-        if (!s.subtitles === !s.transcribe) throw new ScreencastError(`step ${at}: burn_subtitles takes subtitles (a path) or transcribe: true.`);
-        if (s.transcribe && !src.hasAudio) throw new ScreencastError(`step ${at}: transcribe needs audio, and the input has none.`);
-        const file = opts.subtitles?.[i];
-        if (file === "") {
-          state.summary.push("burn_subtitles: no cues in this part of the video; skipped");
-          break;
-        }
-        if (file === undefined) pend(s.transcribe ? "transcribe" : "subtitles");
-        const ass = !!s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles);
-        const style = s.style ?? (ass ? null : "clean");
-        const from = s.transcribe ? "from a transcript" : "from a file";
-        if (isWordStyle(style)) {
-          // The .ass is written from the cues at this step's frame size (#424).
-          const w = opts.words?.[i];
-          if (w) state.files.push({ path: w.assPath, content: buildWordAss(w.cues, state.W, state.H, style, s).ass });
-          chain(subtitlesFilter(w?.assPath ?? "<words.ass>", opts.fontsDir ?? "<fonts>", null));
-          state.summary.push(`burn_subtitles ${from}, ${style} word-by-word`);
-          break;
-        }
-        chain(subtitlesFilter(file ?? "<subtitles.srt>", opts.fontsDir ?? "<fonts>", style));
-        state.summary.push(`burn_subtitles ${from}, ${style ?? "file"} style`);
-        break;
-      }
-      case "backdrop": {
-        const { op: _op, ...bo } = s;
-        const { steps: st, out: o, extraInputs: ex, inputs: added, layout } = backdropSteps(bo, { width: state.W, height: state.H }, state.cur, state.nextInput, tag);
-        state.geo = null;
-        state.graph.push(...st);
-        state.extraInputs.push(...ex);
-        state.nextInput += added;
-        state.cur = o;
-        state.W = layout.canvasW;
-        state.H = layout.canvasH;
-        state.summary.push(`backdrop to ${state.W}x${state.H}`);
-        break;
-      }
-      case "keystroke_overlay": {
-        const k = opts.keystrokes?.[i];
-        if (!k) throw new ScreencastError(`Internal: missing keystroke badges for step ${at}.`);
-        // Badges are on the source's clock; move them past earlier trims and speed changes.
-        const badges = retimeBadges(k.badges, state.timeOps);
-        if (badges.length === 0) {
-          state.summary.push("keystroke_overlay: no badges in this part of the video");
-          break;
-        }
-        const { steps: st, out: o } = keystrokeSteps(groupBadges(badges), k, s, { height: state.H }, state.cur, tag);
-        state.graph.push(...st);
-        state.cur = o;
-        state.summary.push(`keystroke_overlay ${badges.length} badge(s)`);
-        break;
-      }
-      case "cursor": {
-        // Like zoom follow:"clicks": logged positions only match the frame
-        // until a zoom, reframe or backdrop moves the content. Before a zoom,
-        // the zoom then moves the drawn cursor with everything else.
-        if (!state.geo) {
-          throw new ScreencastError(
-            `step ${at}: cursor must come before zoom, reframe, backdrop, transform or stabilize; the logged positions no longer match the frame after them.`,
-          );
-        }
-        const c = opts.cursor?.[i];
-        if (!c) throw new ScreencastError(`Internal: missing cursor plan for step ${at}.`);
-        const moved = transformCursor(c.plan, state.timeOps, state.geo);
-        if (moved.path.length === 0 || moved.visible.length === 0) {
-          state.summary.push("cursor: no cursor movement in this part of the video");
-          break;
-        }
-        const { steps: st, out: o, extraInputs: ex, inputs: added, commands } = cursorSteps(moved, s, { width: state.W, height: state.H }, state.cur, state.nextInput, tag, c.sprite, c.commandsFile);
-        state.graph.push(...st);
-        state.extraInputs.push(...ex);
-        state.nextInput += added;
-        state.cur = o;
-        state.files.push({ path: c.commandsFile, content: commands });
-        state.summary.push(`cursor ${moved.path.length} segment(s), ${moved.clicks.length} click(s)${s.spotlight ? ", spotlight" : ""}`);
-        break;
-      }
-      case "color": {
-        const { op: _op, ...co } = s;
-        const c = colorParts(co, tag);
-        chain(c.video);
-        state.summary.push(c.summary);
-        break;
-      }
-      case "overlay": {
-        const media = opts.layers?.[i];
-        if (!media) throw new ScreencastError(`Internal: missing layer sizes for step ${at}.`);
-        const lp = layerSteps(s.layers, media, { width: state.W, height: state.H, fps: state.fps }, state.dur, state.cur, state.nextInput, tag);
-        for (const l of s.layers) {
-          mark((l.start ?? 0) + Math.min(0.5, l.transition ?? 0.4), `step ${at} overlay`);
-          for (const k of l.keyframes ?? []) mark(k.t, `step ${at} overlay keyframe`);
-        }
-        state.graph.push(...lp.steps);
-        state.extraInputs.push(...lp.inputs);
-        state.nextInput += s.layers.length;
-        state.cur = lp.out;
-        state.summary.push(lp.summary);
-        break;
-      }
-      case "text": {
-        // Drawn by libass from an .ass written at this frame's size (#423).
-        const path = opts.texts?.[i] ?? "<text.ass>";
-        const font = opts.textFonts?.[i];
-        state.files.push({ path, content: buildTextAss(s.items, state.W, state.H, state.dur, font?.family) });
-        for (const it of s.items) mark((it.from ?? 0) + 0.5, `step ${at} text`);
-        chain(subtitlesFilter(path, font?.dir ?? opts.fontsDir ?? "<fonts>", null));
-        state.summary.push(`text ${s.items.length} item(s)`);
-        break;
-      }
-      case "transform": {
-        const { op: _op, ...to } = s;
-        const t = transformParts(to, state.W, state.H);
-        chain(t.video);
-        // Logged positions and fixed boxes no longer line up with a turned or mirrored frame.
-        state.geo = null;
-        state.W = t.width;
-        state.H = t.height;
-        state.summary.push(t.summary);
-        break;
-      }
-      case "enhance": {
-        const { op: _op, ...eo } = s;
-        const given = opts.trf?.[i];
-        const trf = given ? trfOption(given) : trfPlaceholder(i);
-        const e = enhanceParts(eo, { trf, fps: state.fps });
-        if (e.detect) {
-          // The detect pass decodes the same input through the same graph so
-          // far, so it measures the frames the transform will get (#432).
-          const detectGraph = [...state.graph, `${state.cur}${e.detect}[${tag}d]`].join(";");
-          state.stabilize.push({
-            step: i,
-            method: "vidstab",
-            trf,
-            args: ["-y", ...state.inputArgs, "-i", input, ...state.extraInputs, "-filter_complex", detectGraph, "-map", `[${tag}d]`, "-an", "-f", "null", "-"],
-          });
-        } else if (e.stabilize) state.stabilize.push({ step: i, method: e.stabilize });
-        // Stabilizing shifts (and zooms) each frame by its own amount, so
-        // logged positions stop matching the frame, as after a zoom (#479).
-        if (movesContent(s)) state.geo = null;
-        chain(e.video);
-        state.summary.push(e.summary);
-        break;
-      }
-      case "fade": {
-        const f = fadeParts(s, { width: state.W, height: state.H, fps: state.fps }, state.dur, tag);
-        if (s.at !== undefined) mark(s.at, `step ${at} fade dip`);
-        if (s.in) mark(Math.min(s.in, 0.1), `step ${at} fade in`);
-        chain(f.video);
-        if (state.hasAudio && f.audio.length > 0) {
-          state.audio.push(...f.audio);
-          state.audioReencode = true;
-        }
-        state.summary.push(f.summary);
-        break;
-      }
-      case "freeze": {
-        const f = freezeParts(s.at, s.duration, state.dur, tag);
-        chain(f.video);
-        state.audio.push(f.audio);
-        state.audioReencode = true;
-        if (state.dur !== null) state.dur += s.duration;
-        state.timeOps.push({ op: "shift", sec: s.duration, at: s.at });
-        // After its own shift: the held frame starts where the freeze is.
-        mark(s.at, `step ${at} freeze`);
-        state.summary.push(`freeze ${s.duration}s at ${s.at}s`);
-        break;
-      }
-      case "reverse": {
-        const mode = s.mode ?? "replace";
-        const f = reverseParts(s.start, s.end, mode, state.dur, tag);
-        mark(s.start, `step ${at} reverse`);
-        chain(f.video);
-        state.audio.push(f.audio);
-        state.audioReencode = true;
-        if (f.addedSec > 0) {
-          state.timeOps.push({ op: "shift", sec: f.addedSec, at: Math.min(s.end, state.dur ?? s.end) });
-          if (state.dur !== null) state.dur += f.addedSec;
-        }
-        state.summary.push(`reverse ${s.start}-${s.end}s${mode === "boomerang" ? " (boomerang)" : ""}`);
-        break;
-      }
-      case "title_card": {
-        // A card goes in front of or after the footage as it is now (#367), in
-        // the same graph. Only another card, music or an export may follow, so
-        // every edit, probe and logged position is still about the footage.
-        if (!steps.slice(i + 1).every((x) => CARD_TAIL.has(x.op))) {
-          throw new ScreencastError(`step ${at}: title_card goes after the edits (only title_card, music, export_preset or export_gif may follow).`);
-        }
-        const a = opts.titles?.[i];
-        if (!a) throw new ScreencastError(`Internal: missing title card text for step ${at}.`);
-        const intro = (s.at ?? "intro") === "intro";
-        // title_card's 96 px at 1080p, kept in proportion to this frame.
-        const fontSize = s.fontSize ?? Math.max(8, Math.round((state.H * 96) / 1080));
-        const card = titleCardParts(a.textFile, a.fontFile, {
-          ...s,
-          width: state.W,
-          height: state.H,
-          fps: r3(state.fps),
-          fontSize,
-          ...(a.assFile && { assFile: a.assFile }),
-          ...(opts.fontsDir && { fontsDir: opts.fontsDir }),
-          // The QR's PNG goes beside the card's text file (#434).
-          ...(s.qr && { qrFile: a.qrFile ?? qrFileBeside(a.textFile), tag }),
-        });
-        if (card.ass && a.assFile) state.files.push({ path: a.assFile, content: card.ass });
-        if (card.qr) state.files.push({ path: card.qr.file, content: card.qr.png });
-        state.graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${state.cur}setsar=1,format=yuv420p[${tag}v]`);
-        const [first, second] = intro ? ["c", "v"] : ["v", "c"];
-        if (state.hasAudio) {
-          // The audio so far closes here; the card gets silence of its length.
-          state.graph.push(
-            `${state.audioIn}${[...state.audio, "aresample=48000", "aformat=channel_layouts=stereo"].join(",")}[${tag}a]`,
-            `anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${card.duration}[${tag}s]`,
-          );
-          const pair = (k: string) => `[${tag}${k}][${tag}${k === "c" ? "s" : "a"}]`;
-          state.graph.push(`${pair(first)}${pair(second)}concat=n=2:v=1:a=1${out}[${tag}m]`);
-          state.audioIn = `[${tag}m]`;
-          state.audio.length = 0;
-        } else {
-          state.graph.push(`[${tag}${first}][${tag}${second}]concat=n=2:v=1:a=0${out}`);
-        }
-        state.cur = out;
-        state.audioReencode = true;
-        if (state.dur !== null) state.dur += card.duration;
-        // Markers, cues and logged events land after the intro.
-        if (intro) state.timeOps.push({ op: "shift", sec: card.duration });
-        state.summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s${card.qr ? `, QR code ${card.qr.side} px${card.qr.plate ? " on a white plate" : ""}` : ""}`);
-        break;
-      }
-      case "music": {
-        // Only an export may follow: later timing edits would cut the music's
-        // fades, and later audio probes do not hear it.
-        if (!steps.slice(i + 1).every((x) => x.op === "export_preset")) {
-          throw new ScreencastError(`step ${at}: music goes last (only export_preset may follow; a GIF has no sound).`);
-        }
-        if (state.dur === null) throw new ScreencastError(`step ${at}: music needs the video's length, which could not be read.`);
-        state.music = { input: state.nextInput, step: s, durationSec: state.dur, at: state.audio.length };
-        state.extraInputs.push("-stream_loop", "-1", "-i", s.music);
-        state.nextInput += 1;
-        state.audioReencode = true;
-        state.summary.push(`music${state.hasAudio ? (s.duck ? ", ducked under the audio" : ", mixed with the audio") : ""}`);
-        break;
-      }
-      case "export_preset": {
-        const p = exportPresetParts(s.platform, s.fit ?? "pad", tag);
-        state.geo = null;
-        chain(p.vf);
-        if (p.af) state.audio.push(p.af);
-        state.encode = p.encode;
-        state.W = p.width;
-        state.H = p.height;
-        state.fps = 30;
-        state.audioReencode = true;
-        state.summary.push(`export_preset ${s.platform}`);
-        break;
-      }
-      case "export_gif": {
-        const { op: _op, ...opts } = s;
-        state.gif = opts;
-        state.summary.push(`export_gif (${opts.format ?? "gif"}): second stage, size-budget ladder`);
-        break;
-      }
-    }
+    const ctx: StepCtx = { assets, at, chain, i, input, mark, opts, out, pend, src, steps, tag, trimRange };
+    // The table is keyed by op, so the step matches its planner's type.
+    (PLANNERS[s.op] as (s: PipelineStep, state: PlanState, ctx: StepCtx) => void)(s, state, ctx);
   });
 
   const range = opts.preview?.range;
@@ -980,4 +470,594 @@ export function planPipeline(
   else if (state.timeOps.length > 0) args.push(...DROP_CHAPTERS);
   args.push(output);
   return { args, width: state.W, height: state.H, fps: state.fps, durationSec: state.dur === null ? null : r3(state.dur), gif: state.gif, summary: state.summary, timeOps: state.timeOps, geometry: state.geo, pending: state.pending, files: state.files, marks, stabilize: state.stabilize, ...(exported && { export: exported }) };
+}
+
+/** What a step's planner reads besides the step and the plan state (#478):
+ * the call's inputs and the per-step helpers. */
+interface StepCtx {
+  assets: Record<number, CalloutAssets>;
+  at: number;
+  chain: (filter: string) => void;
+  i: number;
+  input: string;
+  mark: (t: number, label: string) => number;
+  opts: PipelineOptions;
+  out: string;
+  pend: (kind: PipelinePending["kind"]) => void;
+  src: SourceInfo;
+  steps: PipelineStep[];
+  tag: string;
+  trimRange: (s: { start: number; end?: number; duration?: number; }, at: number) => { start: number; end: number; };
+}
+
+/** One planner per op (#478). The mapped type makes a new op a compile
+ * error until it has a planner here. */
+const PLANNERS: { [K in PipelineStep["op"]]: (s: Extract<PipelineStep, { op: K }>, state: PlanState, ctx: StepCtx) => void } = {
+  trim: planTrim,
+  crop: planCrop,
+  scale: planScale,
+  speed: planSpeed,
+  fps: planFps,
+  redact: planRedact,
+  callout: planCallout,
+  reframe: planReframe,
+  zoom: planZoom,
+  cut: planCut,
+  cut_idle: planCutIdle,
+  audio: planAudio,
+  burn_subtitles: planBurnSubtitles,
+  backdrop: planBackdrop,
+  keystroke_overlay: planKeystrokeOverlay,
+  cursor: planCursor,
+  color: planColor,
+  overlay: planOverlay,
+  text: planText,
+  transform: planTransform,
+  enhance: planEnhance,
+  fade: planFade,
+  freeze: planFreeze,
+  reverse: planReverse,
+  title_card: planTitleCard,
+  music: planMusic,
+  export_preset: planExportPreset,
+  export_gif: planExportGif,
+};
+
+function planTrim(s: Extract<PipelineStep, { op: "trim" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, i, steps, trimRange } = ctx;
+  const { start, end } = trimRange(s, at);
+  // An input seek decodes only the kept range. It is also right for a
+  // later trim when every step before it only changes the picture's
+  // space, the same on every frame (#476); otherwise the trim filter
+  // keeps the earlier steps' timing, at the cost of decoding from 0.
+  const before = steps.slice(0, i);
+  if (before.every(seekSafeBeforeTrim)) {
+    state.inputArgs.push("-ss", String(start), "-t", String(r3(end - start)));
+    state.summary.push(`trim ${start}-${r3(end)}s: input seek`);
+  } else {
+    chain(`trim=start=${start}:end=${r3(end)},setpts=PTS-STARTPTS`);
+    state.audio.push(`atrim=start=${start}:end=${r3(end)},asetpts=PTS-STARTPTS`);
+    const why = before.find((b) => !seekSafeBeforeTrim(b))!.op;
+    state.summary.push(`trim ${start}-${r3(end)}s: trim filter (after ${why}, so the video is decoded from 0; trim first to seek)`);
+  }
+  state.audioReencode = true;
+  state.dur = end - start;
+  state.timeOps.push({ op: "trim", start, end });
+}
+
+function planCrop(s: Extract<PipelineStep, { op: "crop" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain } = ctx;
+  chain(cropFilter(s, { width: state.W, height: state.H }));
+  if (state.geo) state.geo = { ...state.geo, ox: state.geo.ox - s.x, oy: state.geo.oy - s.y };
+  state.W = s.width;
+  state.H = s.height;
+  state.summary.push(`crop to ${state.W}x${state.H}`);
+}
+
+function planScale(s: Extract<PipelineStep, { op: "scale" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain } = ctx;
+  const f = scaleFilter(s);
+  const [w0, h0] = [state.W, state.H];
+  ({ width: state.W, height: state.H } = scaledSize(state.W, state.H, s));
+  if (state.geo) state.geo = { sx: (state.geo.sx * state.W) / w0, sy: (state.geo.sy * state.H) / h0, ox: (state.geo.ox * state.W) / w0, oy: (state.geo.oy * state.H) / h0 };
+  chain(f);
+  state.summary.push(`scale to ${state.W}x${state.H}`);
+}
+
+function planSpeed(s: Extract<PipelineStep, { op: "speed" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain } = ctx;
+  if ((s.factor === undefined) === (s.segments === undefined)) throw new ScreencastError(`step ${at}: speed takes factor or segments.`);
+  if (s.segments) {
+    // Ranged fast-forward (#320), on this step's clock.
+    const ranges = checkSpeedRanges(s.segments, state.dur);
+    const f = speedRangeFilters(ranges, state.fps);
+    chain(f.video);
+    state.audio.push(f.audio);
+    state.audioReencode = true;
+    const saved = rangesSavedSec(ranges);
+    if (state.dur !== null) state.dur -= saved;
+    state.timeOps.push({ op: "cut", spans: ranges });
+    state.summary.push(`speed up ${ranges.length} range(s), ${r3(saved)}s saved`);
+    return;
+  }
+  const factor = s.factor!;
+  if (!Number.isFinite(factor) || factor <= 0) throw new ScreencastError(`step ${at}: speed factor must be positive.`);
+  if (s.interpolate && factor >= 1) throw new ScreencastError(`step ${at}: interpolate is for slow motion (factor below 1).`);
+  if (state.dur !== null) state.dur /= factor;
+  // Slow motion fills the stretched gaps with blended or synthesized frames (#421).
+  chain(`setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, state.dur)}` : ""}`);
+  state.audio.push(atempoChain(factor));
+  state.audioReencode = true;
+  state.timeOps.push({ op: "speed", factor });
+  state.summary.push(`speed x${factor}${s.interpolate ? `, ${s.interpolate} interpolated` : ""}`);
+}
+
+function planFps(s: Extract<PipelineStep, { op: "fps" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain } = ctx;
+  const method = s.method ?? "drop";
+  chain(fpsFilter(s.fps, method, state.dur));
+  state.fps = s.fps;
+  state.summary.push(`fps ${s.fps} (${method})`);
+}
+
+function planRedact(s: Extract<PipelineStep, { op: "redact" }>, state: PlanState, ctx: StepCtx): void {
+  const { tag } = ctx;
+  const { steps: st, out: o } = redactSteps(s.regions, s, { width: state.W, height: state.H }, state.cur, tag);
+  state.graph.push(...st);
+  state.cur = o;
+  state.summary.push(`redact ${s.regions.length} region(s), ${s.style ?? "box"}`);
+}
+
+function planCallout(s: Extract<PipelineStep, { op: "callout" }>, state: PlanState, ctx: StepCtx): void {
+  const { assets, at, i, mark, tag } = ctx;
+  const a = assets[i];
+  if (!a) throw new ScreencastError(`Internal: missing callout assets for step ${at}.`);
+  for (const it of s.items) mark(it.from ?? 0, `step ${at} callout`);
+  const { steps: st, out: o, extraInputs: ex, inputs: added } = calloutSteps(s.items, a, state.cur, state.nextInput, tag);
+  state.graph.push(...st);
+  state.extraInputs.push(...ex);
+  state.nextInput += added;
+  state.cur = o;
+  state.summary.push(`callout ${s.items.length} item(s)`);
+}
+
+function planReframe(s: Extract<PipelineStep, { op: "reframe" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain } = ctx;
+  const dim = ASPECT_DIMS[s.aspect];
+  if (!dim) throw new ScreencastError(`step ${at}: unknown aspect "${s.aspect}".`);
+  chain(`${reframeFilter(dim.w, dim.h, s.fit ?? "pad")},format=yuv420p`);
+  state.geo = null;
+  state.W = dim.w;
+  state.H = dim.h;
+  state.summary.push(`reframe to ${s.aspect} (${s.fit ?? "pad"})`);
+}
+
+function planZoom(s: Extract<PipelineStep, { op: "zoom" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, i, mark, opts } = ctx;
+  const transition = s.transitionSec ?? DEFAULT_TRANSITION_SEC;
+  let kfs = s.keyframes;
+  let from = "";
+  if (s.follow === "clicks") {
+    if (kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
+    if (!state.geo) {
+      throw new ScreencastError(
+        `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform, stabilize or another zoom; the logged click positions no longer match the frame.`,
+      );
+    }
+    const g = state.geo;
+    const logged = opts.clicks?.[i];
+    if (!logged) throw new ScreencastError(`Internal: missing clicks for step ${at}.`);
+    // Clicks are on the source's clock and pixels; move them onto this step's.
+    const clicks = logged.flatMap((c) => {
+      const t = mapTime(c.t, state.timeOps);
+      const x = c.x * g.sx + g.ox;
+      const y = c.y * g.sy + g.oy;
+      return t !== null && x >= 0 && x < state.W && y >= 0 && y < state.H ? [{ t, x, y }] : [];
+    });
+    kfs = planClickZoom(clicks, state.W, state.H, { holdSec: s.holdSec, maxZoom: s.maxZoom, transition });
+    from = ` from ${clicks.length} click(s)`;
+  } else if (!kfs || kfs.length === 0) {
+    throw new ScreencastError(`step ${at}: zoom needs keyframes, or follow: "clicks".`);
+  }
+  if (kfs.length === 0) {
+    state.summary.push("zoom: no clicks in this part of the video; skipped");
+    return;
+  }
+  for (const k of kfs) mark(k.t, `step ${at} zoom`);
+  chain(zoomFilter(keyframesToViews(kfs, state.W, state.H), { width: state.W, height: state.H, fps: state.fps }, transition));
+  state.geo = null;
+  state.summary.push(`zoom ${kfs.length} keyframe(s)${from}`);
+}
+
+function planCut(s: Extract<PipelineStep, { op: "cut" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, mark } = ctx;
+  for (const r of s.ranges) {
+    if (r.end <= r.start) throw new ScreencastError(`step ${at}: a cut range ends (${r.end}) before it starts (${r.start}).`);
+  }
+  const cuts = mergeIntervals(s.ranges, state.dur);
+  if (cuts.length === 0) throw new ScreencastError(`step ${at}: every cut range is past the end of the video (${state.dur}s).`);
+  const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
+  if (state.dur !== null && removed >= state.dur - 0.05) throw new ScreencastError(`step ${at}: the cuts remove the whole video.`);
+  const f = cutFilters(cuts);
+  for (const c of cuts) mark(c.end, `step ${at} cut join`);
+  chain(f.video);
+  state.audio.push(f.audio);
+  state.audioReencode = true;
+  if (state.dur !== null) state.dur -= removed;
+  state.timeOps.push({ op: "cut", spans: cuts });
+  state.summary.push(`cut ${cuts.length} range(s), ${r3(removed)}s removed`);
+}
+
+function planCutIdle(s: Extract<PipelineStep, { op: "cut_idle" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, mark, opts } = ctx;
+  if (!opts.idle) throw new ScreencastError(`Internal: missing idle scan for step ${at}.`);
+  const cuts = cutsFor(mapSpans(opts.idle, state.timeOps), s.minIdleSec ?? DEFAULT_MIN_IDLE_SEC, s.keepSec ?? DEFAULT_KEEP_SEC);
+  if (cuts.length === 0) {
+    state.summary.push("cut_idle: no idle stretches here; nothing cut");
+    return;
+  }
+  if (s.action === "speed") {
+    // Fast-forward the idle stretches instead of cutting them (#320).
+    const factor = s.factor ?? DEFAULT_IDLE_FACTOR;
+    const ranges = cuts.map((c) => ({ ...c, factor }));
+    const f = speedRangeFilters(ranges, state.fps);
+    chain(f.video);
+    state.audio.push(f.audio);
+    state.audioReencode = true;
+    const saved = rangesSavedSec(ranges);
+    if (state.dur !== null) state.dur -= saved;
+    state.timeOps.push({ op: "cut", spans: ranges });
+    state.summary.push(`cut_idle ${cuts.length} stretch(es) sped up x${factor}, ${r3(saved)}s saved`);
+    return;
+  }
+  const f = cutFilters(cuts);
+  for (const c of cuts) mark(c.end, `step ${at} cut join`);
+  chain(f.video);
+  state.audio.push(f.audio);
+  state.audioReencode = true;
+  const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
+  if (state.dur !== null) state.dur -= removed;
+  state.timeOps.push({ op: "cut", spans: cuts });
+  state.summary.push(`cut_idle ${cuts.length} stretch(es), ${r3(removed)}s removed`);
+}
+
+function planAudio(s: Extract<PipelineStep, { op: "audio" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, opts, pend, src, tag } = ctx;
+  const { op: _op, normalize: _n, denoise: _d, add: _a, replace: _r, ...mo } = s;
+  const mixing = s.add !== undefined || s.replace !== undefined;
+  if (s.normalize === undefined && s.denoise === undefined && !mixing && Object.values(mo).every((v) => v === undefined)) {
+    throw new ScreencastError(`step ${at}: audio needs at least one option (normalize, denoise, enhance, volume, mute, add, ...).`);
+  }
+  const did: string[] = [];
+  let overSilence = false;
+  if (!state.hasAudio) {
+    // Nothing to shape, but files can still be laid in: over silence of
+    // the video's length, as a title card gets (#456).
+    if (!mixing || state.dur === null) {
+      state.summary.push("audio: the input has no audio; skipped");
+      return;
+    }
+    state.graph.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${r3(state.dur)}[${tag}q]`);
+    state.audioIn = `[${tag}q]`;
+    // Earlier steps' audio filters had nothing to act on.
+    state.audio.length = 0;
+    state.hasAudio = true;
+    overSilence = true;
+  }
+  // The options below shape or measure the source's own audio.
+  if (!src.hasAudio) {
+    const skipped = Object.entries({ normalize: s.normalize, denoise: s.denoise, ...mo }).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+    if (skipped.length > 0) did.push(`${skipped.join(", ")} skipped (no audio in the input)`);
+    s = { op: "audio", add: s.add, replace: s.replace };
+  }
+  const m = opts.audio?.[i];
+  // Channels and sync first, so everything after hears the fixed audio.
+  const fixes = mixFilters({ channels: s.channels, offset: s.offset }, state.dur);
+  state.audio.push(...fixes.filters);
+  did.push(...fixes.did);
+  if (s.denoise !== undefined) {
+    if (m?.floorDb === undefined) pend("noisefloor");
+    state.audio.push(denoiseFilter(s.denoise, m?.floorDb ?? null));
+    did.push(`denoise ${s.denoise}`);
+  }
+  const shaped = mixFilters({ enhance: s.enhance, mute: s.mute, volume: s.volume }, state.dur);
+  state.audio.push(...shaped.filters);
+  did.push(...shaped.did);
+  if (s.normalize !== undefined && m?.silent) did.push("silent, not normalized");
+  else if (s.normalize !== undefined) {
+    const t = loudnessTarget(s.normalize);
+    if (!m?.loudness) pend("loudness");
+    // loudnorm works at 192 kHz internally; set the rate back.
+    state.audio.push(loudnormFilter(t, m?.loudness), "aresample=48000");
+    did.push(`normalize to ${t.i} LUFS${m?.loudness ? ` (measured ${m.loudness.input_i})` : ""}`);
+  }
+  // Files mixed in go last: the probes above cannot open extra inputs.
+  const mixIn = mixInParts(s, state.nextInput, state.dur, tag);
+  if (mixIn) {
+    state.audio.push(mixIn.fragment);
+    state.extraInputs.push(...mixIn.inputs);
+    state.nextInput += mixIn.inputs.length / 2;
+    did.push(...mixIn.did);
+    state.mixedInAt = at;
+  }
+  if (overSilence) did.push("over silence (the input has no audio)");
+  state.audioReencode = true;
+  state.summary.push(`audio: ${did.join(", ")}`);
+}
+
+function planBurnSubtitles(s: Extract<PipelineStep, { op: "burn_subtitles" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, i, opts, pend, src } = ctx;
+  if (!s.subtitles === !s.transcribe) throw new ScreencastError(`step ${at}: burn_subtitles takes subtitles (a path) or transcribe: true.`);
+  if (s.transcribe && !src.hasAudio) throw new ScreencastError(`step ${at}: transcribe needs audio, and the input has none.`);
+  const file = opts.subtitles?.[i];
+  if (file === "") {
+    state.summary.push("burn_subtitles: no cues in this part of the video; skipped");
+    return;
+  }
+  if (file === undefined) pend(s.transcribe ? "transcribe" : "subtitles");
+  const ass = !!s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles);
+  const style = s.style ?? (ass ? null : "clean");
+  const from = s.transcribe ? "from a transcript" : "from a file";
+  if (isWordStyle(style)) {
+    // The .ass is written from the cues at this step's frame size (#424).
+    const w = opts.words?.[i];
+    if (w) state.files.push({ path: w.assPath, content: buildWordAss(w.cues, state.W, state.H, style, s).ass });
+    chain(subtitlesFilter(w?.assPath ?? "<words.ass>", opts.fontsDir ?? "<fonts>", null));
+    state.summary.push(`burn_subtitles ${from}, ${style} word-by-word`);
+    return;
+  }
+  chain(subtitlesFilter(file ?? "<subtitles.srt>", opts.fontsDir ?? "<fonts>", style));
+  state.summary.push(`burn_subtitles ${from}, ${style ?? "file"} style`);
+}
+
+function planBackdrop(s: Extract<PipelineStep, { op: "backdrop" }>, state: PlanState, ctx: StepCtx): void {
+  const { tag } = ctx;
+  const { op: _op, ...bo } = s;
+  const { steps: st, out: o, extraInputs: ex, inputs: added, layout } = backdropSteps(bo, { width: state.W, height: state.H }, state.cur, state.nextInput, tag);
+  state.geo = null;
+  state.graph.push(...st);
+  state.extraInputs.push(...ex);
+  state.nextInput += added;
+  state.cur = o;
+  state.W = layout.canvasW;
+  state.H = layout.canvasH;
+  state.summary.push(`backdrop to ${state.W}x${state.H}`);
+}
+
+function planKeystrokeOverlay(s: Extract<PipelineStep, { op: "keystroke_overlay" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, opts, tag } = ctx;
+  const k = opts.keystrokes?.[i];
+  if (!k) throw new ScreencastError(`Internal: missing keystroke badges for step ${at}.`);
+  // Badges are on the source's clock; move them past earlier trims and speed changes.
+  const badges = retimeBadges(k.badges, state.timeOps);
+  if (badges.length === 0) {
+    state.summary.push("keystroke_overlay: no badges in this part of the video");
+    return;
+  }
+  const { steps: st, out: o } = keystrokeSteps(groupBadges(badges), k, s, { height: state.H }, state.cur, tag);
+  state.graph.push(...st);
+  state.cur = o;
+  state.summary.push(`keystroke_overlay ${badges.length} badge(s)`);
+}
+
+function planCursor(s: Extract<PipelineStep, { op: "cursor" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, opts, tag } = ctx;
+  // Like zoom follow:"clicks": logged positions only match the frame
+  // until a zoom, reframe or backdrop moves the content. Before a zoom,
+  // the zoom then moves the drawn cursor with everything else.
+  if (!state.geo) {
+    throw new ScreencastError(
+      `step ${at}: cursor must come before zoom, reframe, backdrop, transform or stabilize; the logged positions no longer match the frame after them.`,
+    );
+  }
+  const c = opts.cursor?.[i];
+  if (!c) throw new ScreencastError(`Internal: missing cursor plan for step ${at}.`);
+  const moved = transformCursor(c.plan, state.timeOps, state.geo);
+  if (moved.path.length === 0 || moved.visible.length === 0) {
+    state.summary.push("cursor: no cursor movement in this part of the video");
+    return;
+  }
+  const { steps: st, out: o, extraInputs: ex, inputs: added, commands } = cursorSteps(moved, s, { width: state.W, height: state.H }, state.cur, state.nextInput, tag, c.sprite, c.commandsFile);
+  state.graph.push(...st);
+  state.extraInputs.push(...ex);
+  state.nextInput += added;
+  state.cur = o;
+  state.files.push({ path: c.commandsFile, content: commands });
+  state.summary.push(`cursor ${moved.path.length} segment(s), ${moved.clicks.length} click(s)${s.spotlight ? ", spotlight" : ""}`);
+}
+
+function planColor(s: Extract<PipelineStep, { op: "color" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain, tag } = ctx;
+  const { op: _op, ...co } = s;
+  const c = colorParts(co, tag);
+  chain(c.video);
+  state.summary.push(c.summary);
+}
+
+function planOverlay(s: Extract<PipelineStep, { op: "overlay" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, mark, opts, tag } = ctx;
+  const media = opts.layers?.[i];
+  if (!media) throw new ScreencastError(`Internal: missing layer sizes for step ${at}.`);
+  const lp = layerSteps(s.layers, media, { width: state.W, height: state.H, fps: state.fps }, state.dur, state.cur, state.nextInput, tag);
+  for (const l of s.layers) {
+    mark((l.start ?? 0) + Math.min(0.5, l.transition ?? 0.4), `step ${at} overlay`);
+    for (const k of l.keyframes ?? []) mark(k.t, `step ${at} overlay keyframe`);
+  }
+  state.graph.push(...lp.steps);
+  state.extraInputs.push(...lp.inputs);
+  state.nextInput += s.layers.length;
+  state.cur = lp.out;
+  state.summary.push(lp.summary);
+}
+
+function planText(s: Extract<PipelineStep, { op: "text" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, i, mark, opts } = ctx;
+  // Drawn by libass from an .ass written at this frame's size (#423).
+  const path = opts.texts?.[i] ?? "<text.ass>";
+  const font = opts.textFonts?.[i];
+  state.files.push({ path, content: buildTextAss(s.items, state.W, state.H, state.dur, font?.family) });
+  for (const it of s.items) mark((it.from ?? 0) + 0.5, `step ${at} text`);
+  chain(subtitlesFilter(path, font?.dir ?? opts.fontsDir ?? "<fonts>", null));
+  state.summary.push(`text ${s.items.length} item(s)`);
+}
+
+function planTransform(s: Extract<PipelineStep, { op: "transform" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain } = ctx;
+  const { op: _op, ...to } = s;
+  const t = transformParts(to, state.W, state.H);
+  chain(t.video);
+  // Logged positions and fixed boxes no longer line up with a turned or mirrored frame.
+  state.geo = null;
+  state.W = t.width;
+  state.H = t.height;
+  state.summary.push(t.summary);
+}
+
+function planEnhance(s: Extract<PipelineStep, { op: "enhance" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain, i, input, opts, tag } = ctx;
+  const { op: _op, ...eo } = s;
+  const given = opts.trf?.[i];
+  const trf = given ? trfOption(given) : trfPlaceholder(i);
+  const e = enhanceParts(eo, { trf, fps: state.fps });
+  if (e.detect) {
+    // The detect pass decodes the same input through the same graph so
+    // far, so it measures the frames the transform will get (#432).
+    const detectGraph = [...state.graph, `${state.cur}${e.detect}[${tag}d]`].join(";");
+    state.stabilize.push({
+      step: i,
+      method: "vidstab",
+      trf,
+      args: ["-y", ...state.inputArgs, "-i", input, ...state.extraInputs, "-filter_complex", detectGraph, "-map", `[${tag}d]`, "-an", "-f", "null", "-"],
+    });
+  } else if (e.stabilize) state.stabilize.push({ step: i, method: e.stabilize });
+  // Stabilizing shifts (and zooms) each frame by its own amount, so
+  // logged positions stop matching the frame, as after a zoom (#479).
+  if (movesContent(s)) state.geo = null;
+  chain(e.video);
+  state.summary.push(e.summary);
+}
+
+function planFade(s: Extract<PipelineStep, { op: "fade" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, mark, tag } = ctx;
+  const f = fadeParts(s, { width: state.W, height: state.H, fps: state.fps }, state.dur, tag);
+  if (s.at !== undefined) mark(s.at, `step ${at} fade dip`);
+  if (s.in) mark(Math.min(s.in, 0.1), `step ${at} fade in`);
+  chain(f.video);
+  if (state.hasAudio && f.audio.length > 0) {
+    state.audio.push(...f.audio);
+    state.audioReencode = true;
+  }
+  state.summary.push(f.summary);
+}
+
+function planFreeze(s: Extract<PipelineStep, { op: "freeze" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, mark, tag } = ctx;
+  const f = freezeParts(s.at, s.duration, state.dur, tag);
+  chain(f.video);
+  state.audio.push(f.audio);
+  state.audioReencode = true;
+  if (state.dur !== null) state.dur += s.duration;
+  state.timeOps.push({ op: "shift", sec: s.duration, at: s.at });
+  // After its own shift: the held frame starts where the freeze is.
+  mark(s.at, `step ${at} freeze`);
+  state.summary.push(`freeze ${s.duration}s at ${s.at}s`);
+}
+
+function planReverse(s: Extract<PipelineStep, { op: "reverse" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, chain, mark, tag } = ctx;
+  const mode = s.mode ?? "replace";
+  const f = reverseParts(s.start, s.end, mode, state.dur, tag);
+  mark(s.start, `step ${at} reverse`);
+  chain(f.video);
+  state.audio.push(f.audio);
+  state.audioReencode = true;
+  if (f.addedSec > 0) {
+    state.timeOps.push({ op: "shift", sec: f.addedSec, at: Math.min(s.end, state.dur ?? s.end) });
+    if (state.dur !== null) state.dur += f.addedSec;
+  }
+  state.summary.push(`reverse ${s.start}-${s.end}s${mode === "boomerang" ? " (boomerang)" : ""}`);
+}
+
+function planTitleCard(s: Extract<PipelineStep, { op: "title_card" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, opts, out, steps, tag } = ctx;
+  // A card goes in front of or after the footage as it is now (#367), in
+  // the same graph. Only another card, music or an export may follow, so
+  // every edit, probe and logged position is still about the footage.
+  if (!steps.slice(i + 1).every((x) => CARD_TAIL.has(x.op))) {
+    throw new ScreencastError(`step ${at}: title_card goes after the edits (only title_card, music, export_preset or export_gif may follow).`);
+  }
+  const a = opts.titles?.[i];
+  if (!a) throw new ScreencastError(`Internal: missing title card text for step ${at}.`);
+  const intro = (s.at ?? "intro") === "intro";
+  // title_card's 96 px at 1080p, kept in proportion to this frame.
+  const fontSize = s.fontSize ?? Math.max(8, Math.round((state.H * 96) / 1080));
+  const card = titleCardParts(a.textFile, a.fontFile, {
+    ...s,
+    width: state.W,
+    height: state.H,
+    fps: r3(state.fps),
+    fontSize,
+    ...(a.assFile && { assFile: a.assFile }),
+    ...(opts.fontsDir && { fontsDir: opts.fontsDir }),
+    // The QR's PNG goes beside the card's text file (#434).
+    ...(s.qr && { qrFile: a.qrFile ?? qrFileBeside(a.textFile), tag }),
+  });
+  if (card.ass && a.assFile) state.files.push({ path: a.assFile, content: card.ass });
+  if (card.qr) state.files.push({ path: card.qr.file, content: card.qr.png });
+  state.graph.push(`${card.color},${card.draw},setsar=1,format=yuv420p[${tag}c]`, `${state.cur}setsar=1,format=yuv420p[${tag}v]`);
+  const [first, second] = intro ? ["c", "v"] : ["v", "c"];
+  if (state.hasAudio) {
+    // The audio so far closes here; the card gets silence of its length.
+    state.graph.push(
+      `${state.audioIn}${[...state.audio, "aresample=48000", "aformat=channel_layouts=stereo"].join(",")}[${tag}a]`,
+      `anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${card.duration}[${tag}s]`,
+    );
+    const pair = (k: string) => `[${tag}${k}][${tag}${k === "c" ? "s" : "a"}]`;
+    state.graph.push(`${pair(first)}${pair(second)}concat=n=2:v=1:a=1${out}[${tag}m]`);
+    state.audioIn = `[${tag}m]`;
+    state.audio.length = 0;
+  } else {
+    state.graph.push(`[${tag}${first}][${tag}${second}]concat=n=2:v=1:a=0${out}`);
+  }
+  state.cur = out;
+  state.audioReencode = true;
+  if (state.dur !== null) state.dur += card.duration;
+  // Markers, cues and logged events land after the intro.
+  if (intro) state.timeOps.push({ op: "shift", sec: card.duration });
+  state.summary.push(`title_card ${intro ? "intro" : "outro"}, ${card.duration}s${card.qr ? `, QR code ${card.qr.side} px${card.qr.plate ? " on a white plate" : ""}` : ""}`);
+}
+
+function planMusic(s: Extract<PipelineStep, { op: "music" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, steps } = ctx;
+  // Only an export may follow: later timing edits would cut the music's
+  // fades, and later audio probes do not hear it.
+  if (!steps.slice(i + 1).every((x) => x.op === "export_preset")) {
+    throw new ScreencastError(`step ${at}: music goes last (only export_preset may follow; a GIF has no sound).`);
+  }
+  if (state.dur === null) throw new ScreencastError(`step ${at}: music needs the video's length, which could not be read.`);
+  state.music = { input: state.nextInput, step: s, durationSec: state.dur, at: state.audio.length };
+  state.extraInputs.push("-stream_loop", "-1", "-i", s.music);
+  state.nextInput += 1;
+  state.audioReencode = true;
+  state.summary.push(`music${state.hasAudio ? (s.duck ? ", ducked under the audio" : ", mixed with the audio") : ""}`);
+}
+
+function planExportPreset(s: Extract<PipelineStep, { op: "export_preset" }>, state: PlanState, ctx: StepCtx): void {
+  const { chain, tag } = ctx;
+  const p = exportPresetParts(s.platform, s.fit ?? "pad", tag);
+  state.geo = null;
+  chain(p.vf);
+  if (p.af) state.audio.push(p.af);
+  state.encode = p.encode;
+  state.W = p.width;
+  state.H = p.height;
+  state.fps = 30;
+  state.audioReencode = true;
+  state.summary.push(`export_preset ${s.platform}`);
+}
+
+function planExportGif(s: Extract<PipelineStep, { op: "export_gif" }>, state: PlanState, _ctx: StepCtx): void {
+  const { op: _op, ...opts } = s;
+  state.gif = opts;
+  state.summary.push(`export_gif (${opts.format ?? "gif"}): second stage, size-budget ladder`);
 }
