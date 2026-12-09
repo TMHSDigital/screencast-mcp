@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.65.0] - 2026-12-08
+
 ### Added
 
 - `add_marker` lists, renames, moves and removes markers: `action: "list"` numbers them in time order, and `rename`, `move` (`at`) and `remove` pick one by that `index`, so duplicate labels are no problem. On a session the record and the sidecar change together, so they keep agreeing. A stray hotkey mark or a mistyped label no longer means hand-editing `<video>.markers.json` (#466).
