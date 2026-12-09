@@ -11,6 +11,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import type { PipelineStepInput } from "./pipelineStep.js";
 import { stepEffect } from "./stepEffects.js";
+import { sidecarPath } from "./sidecars.js";
 
 export const EDIT_SPEC_VERSION = 1;
 
@@ -33,7 +34,7 @@ export interface EditSpec {
 
 /** Where an output's spec lives. Pure. */
 export function editSpecPath(output: string): string {
-  return `${output}.edit.json`;
+  return sidecarPath(output, "edit.json");
 }
 
 /** Parse and check a spec file's text. Pure. */

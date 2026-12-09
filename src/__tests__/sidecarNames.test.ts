@@ -39,9 +39,9 @@ describe("sidecar names (#394)", () => {
     }
   });
 
-  it("keep the transcript, the specs and the old index on the base name", () => {
+  it("keep the transcript, the timeline spec and the old index on the base name", () => {
     expect(sidecarPath(v, "srt")).toBe(at("demo.v2.srt"));
-    expect(sidecarPath(v, "edit.json")).toBe(at("demo.v2.edit.json"));
+    expect(sidecarPath(v, "edit.json")).toBe(at("demo.v2.mp4.edit.json")); // as editSpecPath writes it (#482)
     expect(sidecarPath(v, "timeline.json")).toBe(at("demo.v2.timeline.json"));
     expect(legacyIndexSidecarPath(v)).toBe(at("demo.v2.index.json"));
     // A dot in a folder name is not an extension.

@@ -30,7 +30,7 @@ import { roleWords } from "./steps.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { assertOutputAllowed } from "./paths.js";
-import { sidecarPath } from "./sidecars.js";
+import { legacySidecarPath, sidecarPath } from "./sidecars.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -113,13 +113,13 @@ export interface SearchHit {
  * recording: keyed on the full name, so demo.mp4 and demo.mkv in one folder
  * get an index each (#255). */
 export function indexSidecarPath(video: string): string {
-  return `${video}.index.json`;
+  return sidecarPath(video, "index.json");
 }
 
 /** The name sidecars had before #255 (`demo.index.json`), shared by every
  * recording with the same base name. Read only when its `video` field matches. */
 export function legacyIndexSidecarPath(video: string): string {
-  return sidecarPath(video, "index.json");
+  return legacySidecarPath(video, "index.json");
 }
 
 /** Same file path, the way Windows compares them (case-insensitive). */

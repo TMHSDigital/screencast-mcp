@@ -5,8 +5,9 @@
  * `demo.mp4.logs.jsonl`, so `demo.mp4` and `demo.mkv` in one folder have their
  * own. Before, they were keyed on the name without its extension
  * (`demo.events.jsonl`); those are still read when the full-name file is not
- * there. The transcript (`demo.srt`, the name players look for), the edit and
- * timeline specs and the pre-#255 index stay keyed on the stem.
+ * there. The index (#255) and the edit spec are keyed on the full name too.
+ * The transcript (`demo.srt`, the name players look for) and the timeline
+ * spec stay keyed on the stem; the pre-#255 index was too (#482).
  */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -24,7 +25,7 @@ export type SidecarKind =
   | "srt";
 
 /** The kinds appended to the video's full file name. */
-const FULL_NAME_KINDS: ReadonlySet<SidecarKind> = new Set(["events.jsonl", "events.raw", "markers.json", "perf.jsonl", "logs.jsonl"]);
+const FULL_NAME_KINDS: ReadonlySet<SidecarKind> = new Set(["events.jsonl", "events.raw", "markers.json", "perf.jsonl", "logs.jsonl", "index.json", "edit.json"]);
 
 /** `path` without its extension (the last `.xxx` of the file name). */
 export function stripExt(path: string): string {
