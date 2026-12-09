@@ -51,7 +51,8 @@ import {
   watchStderr,
   type CaptureWatch,
 } from "../utils/recorder.js";
-import { partsDir, sessionEnded, webcamPartPath } from "../utils/pause.js";
+import { partsDir, sessionEnded, webcamPartPath, type SegmentCapture } from "../utils/pause.js";
+import { WGC_NO_FRAME } from "../utils/wgc.js";
 import { basename, dirname, join } from "node:path";
 import { diskCheck, freeBytesFor } from "../utils/storage.js";
 import { MAX_REPLAY_SEC, MIN_REPLAY_SEC, discardReplay, planReplayBuffer, prepareReplayDir, replayEventRotateSec, resetReplaySegments, segmentOutputArgs } from "../utils/replay.js";
@@ -497,8 +498,8 @@ function sessionRecordFor(
     child: ChildProcess;
     watch: CaptureWatch;
     spawnedAt: number;
-    captureOpts: unknown;
-    webcam: unknown;
+    captureOpts: SegmentCapture["opts"];
+    webcam: SegmentCapture["webcam"];
     encoder: string;
     evPaths: { raw: string; jsonl: string } | null;
     keyMode: KeyMode;
@@ -567,7 +568,7 @@ export function wgcFallbackWanted(requested: string | undefined, error: unknown)
 }
 
 /** The WGC recorder's lines for a window that never gave a frame. */
-const NO_FRAME = /wgc: (the window produced no frame|no frame was captured)/;
+const NO_FRAME = WGC_NO_FRAME;
 
 /** Throws when the start_recording request was cancelled (#445). */
 function throwIfCancelled(signal: AbortSignal): void {

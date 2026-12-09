@@ -25,6 +25,8 @@ import {
   parseRawSize,
   nudgeScript,
   WGC_RESTORED_LINE,
+  WGC_NO_FRAME_LINE,
+  wgcNoFirstFrameLine,
   startBanner,
   yuv420FrameBytes,
   wgcStopFile,
@@ -169,7 +171,7 @@ function finish(): void {
   killChild(nudge);
   killChild(grab);
   if (!encoder) {
-    log("wgc: no frame was captured from the window");
+    log(WGC_NO_FRAME_LINE);
     exitWith(1);
   }
   void payDebtAndEnd(encoder, framesDue(Date.now() - startedAt, cfg.fps));
@@ -222,7 +224,7 @@ grab.on("exit", (code, signal) => {
 
 setTimeout(() => {
   if (!encoder && !finishing) {
-    log(`wgc: the window produced no frame in ${FIRST_FRAME_TIMEOUT_MS / 1000}s`);
+    log(wgcNoFirstFrameLine(FIRST_FRAME_TIMEOUT_MS / 1000));
     finishing = true;
     exitWith(1);
   }

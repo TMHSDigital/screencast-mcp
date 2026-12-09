@@ -170,6 +170,15 @@ export function startBanner(epochMs: number): string {
 /** The marker line the recorder prints when it restored the window. */
 export const WGC_RESTORED_LINE = "wgc: restored minimized window";
 
+/** The lines the wgc recorder logs when it never got a frame, and the test
+ * start_recording uses to fall back to gdigrab (#436, #480): one place for
+ * both, so a reworded log line cannot silently disable the fallback. */
+export const WGC_NO_FRAME_LINE = "wgc: no frame was captured from the window";
+export function wgcNoFirstFrameLine(timeoutSec: number): string {
+  return `wgc: the window produced no frame in ${timeoutSec}s`;
+}
+export const WGC_NO_FRAME = /wgc: (the window produced no frame|no frame was captured)/;
+
 /** One nudge-loop step that brings a minimized window back without focus,
  * behind every other window, and prints "restored": a minimized window
  * presents no frames, so the recording would freeze until it came back. */

@@ -33,7 +33,10 @@ import { LOCK_WAIT_MS, renameWithRetry, withRegistryLock } from "./fileLock.js";
 
 /** gdigrab (screen rectangle), wgc (one window, #113), or ddagrab (Desktop
  * Duplication on the GPU, #199). */
-export type CaptureBackend = "gdigrab" | "wgc" | "ddagrab";
+/** The capture backends, in the order start_recording lists them; declared
+ * here once and re-exported by startPlan (#480). */
+export const CAPTURE_BACKENDS = ["gdigrab", "wgc", "ddagrab"] as const;
+export type CaptureBackend = (typeof CAPTURE_BACKENDS)[number];
 
 /** Cap on retained finished records, so the registry does not grow without
  * bound. Active ("recording") records are always kept. */

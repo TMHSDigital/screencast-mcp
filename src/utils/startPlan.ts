@@ -10,11 +10,10 @@ import { HOTKEYS, type CaptureFrame, type KeyMode } from "./events.js";
 import { DEFAULT_WEBCAM_SIZE, webcamOutputPath, type Corner } from "./pause.js";
 import { windowMatchReport, type WindowBounds } from "./windows.js";
 import type { ReplayBuffer } from "./replay.js";
-import type { SessionRecord } from "./sessions.js";
+import type { CaptureBackend, SessionRecord } from "./sessions.js";
+import type { SegmentCapture } from "./pause.js";
 
-/** The capture backends, in the order start_recording lists them. */
-export const CAPTURE_BACKENDS = ["gdigrab", "wgc", "ddagrab"] as const;
-export type CaptureBackend = (typeof CAPTURE_BACKENDS)[number];
+export { CAPTURE_BACKENDS, type CaptureBackend } from "./sessions.js";
 
 /** The options whose combinations are checked before anything starts. */
 export interface StartChoices {
@@ -87,7 +86,7 @@ export interface RecordFacts {
   events?: { jsonl: string; raw: string; keys: KeyMode; frame: CaptureFrame | null };
   replay?: ReplayBuffer;
   /** ffmpeg capture settings, kept so pause/resume can start a new segment. */
-  capture?: { target: unknown; opts: unknown; webcam?: unknown };
+  capture?: SegmentCapture;
   webcam?: { device: string; rawPath: string; startMs?: number; corner?: Corner; size?: number; shape?: "rect" | "circle" };
   /** The capturing process's image name, for the pid-reuse guard. */
   processImage: string;
@@ -120,7 +119,7 @@ export function buildSessionRecord(f: RecordFacts): SessionRecord {
     // ffmpeg captures can pause into segments (#200).
     ...(f.capture && f.backend !== "wgc" && !f.replay
       ? {
-          capture: f.capture as SessionRecord["capture"],
+          capture: f.capture,
           segments: {
             parts: [],
             current: {
