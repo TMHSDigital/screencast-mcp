@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.65.3] - 2026-12-09
+
 ### Changed
 
 - `contact_sheet` with `thumbnail` and no `at` scores its 24 candidate frames a few at a time instead of one after another: on 60 s of 1080p, 4.1–4.7 s became 2.8–3.0 s, picking the same frame and writing the same bytes (#497).
