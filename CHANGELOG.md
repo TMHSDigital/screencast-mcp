@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Documentation
+
+- A new demo clip at the top of the README and the docs site, made by the project itself: `npm run demo` drives a made-up app with no one at the mouse, records its window, and polishes the take with one `pipeline` call (drawn cursor, zoom toward clicks, keystroke badges, backdrop, captions). The scripted-demo workflow links to it as a complete driver.
+
 ## [0.65.2] - 2026-12-08
 
 ### Fixed

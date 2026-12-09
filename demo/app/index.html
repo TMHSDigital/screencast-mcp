@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The window title is how the demo script finds this window to record. -->
+<title>Tasklight demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Tasklight: a made-up task app, built only to be recorded for the
+     screencast-mcp demo (demo/make-demo.mjs). Nothing here is real. */
+  :root {
+    --ink: #1d2230;
+    --muted: #6b7385;
+    --line: #e4e7ee;
+    --paper: #ffffff;
+    --wash: #f5f6f9;
+    --accent: #3b5bdb;
+    --done: #2b8a3e;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--wash); height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
+  nav { background: #1d2230; color: #c9cede; padding: 22px 16px; }
+  nav .brand { color: #fff; font-weight: 700; font-size: 18px; display: flex; gap: 10px; align-items: center; margin-bottom: 28px; }
+  nav .brand i { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, #ffd43b, #f08c00); display: inline-block; }
+  nav a { display: block; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 14px; }
+  nav a.on { background: #2c3347; color: #fff; }
+  nav .count { float: right; color: #8a93a8; }
+  main { padding: 34px 44px; overflow: hidden; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  h1 { font-size: 26px; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  button { font: inherit; cursor: pointer; }
+  #share { border: 1px solid var(--line); background: var(--paper); padding: 8px 16px; border-radius: 8px; font-size: 14px; }
+  form { display: flex; gap: 10px; margin-bottom: 18px; }
+  #new { flex: 1; font: inherit; font-size: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); outline: none; }
+  #new:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #3b5bdb22; }
+  #add { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 0 22px; font-size: 15px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  li { display: flex; align-items: center; gap: 14px; padding: 15px 18px; border-top: 1px solid var(--line); font-size: 16px; }
+  li:first-child { border-top: 0; }
+  li.fresh { animation: drop 0.35s ease-out; background: #edf2ff; }
+  @keyframes drop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .box { width: 22px; height: 22px; border: 2px solid #b8bfce; border-radius: 6px; background: var(--paper); flex: none; display: grid; place-items: center; }
+  li.done .box { background: var(--done); border-color: var(--done); }
+  li.done .box::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  li.done span { color: var(--muted); text-decoration: line-through; }
+  .tag { margin-left: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; }
+  #toast { position: fixed; right: 28px; bottom: 28px; background: #1d2230; color: #fff; padding: 12px 18px; border-radius: 10px; font-size: 14px; opacity: 0; transform: translateY(8px); transition: 0.25s; }
+  #toast.on { opacity: 1; transform: none; }
+  /* A 6 px square the demo driver flashes once, so make-demo.mjs can line
+     its clock up with the video; the final crop removes it. */
+  /* It also flickers between two near-identical colors all the time: window
+     capture only delivers frames when something repaints, and after a quiet
+     moment the next change could arrive late. The crop removes it too. */
+  #sync { position: fixed; left: 0; top: 0; width: 6px; height: 6px; background: #1d2230; z-index: 9; animation: tick 0.066s steps(1) infinite; }
+  #sync.on { background: #ff00ff; animation: none; }
+  @keyframes tick { 50% { background: #1e2331; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><i></i>Tasklight</div>
+  <a class="on" href="#">Release 2.4 <span class="count" id="count">3</span></a>
+  <a href="#">Design review</a>
+  <a href="#">Bugs</a>
+  <a href="#">Someday</a>
+</nav>
+<main>
+  <header>
+    <div><h1>Release 2.4</h1><div class="sub" id="left">2 of 3 left</div></div>
+    <button id="share" type="button">Share</button>
+  </header>
+  <form id="form" autocomplete="off">
+    <input id="new" placeholder="Add a task…" aria-label="New task">
+    <button id="add" type="submit">Add</button>
+  </form>
+  <ul id="list">
+    <li data-id="1"><span class="box"></span><span>Fix the flaky login test</span><span class="tag">QA</span></li>
+    <li data-id="2" class="done"><span class="box"></span><span>Update the changelog</span><span class="tag">Docs</span></li>
+    <li data-id="3"><span class="box"></span><span>Record the demo clip</span><span class="tag">Launch</span></li>
+  </ul>
+</main>
+<div id="toast" role="status"></div>
+<div id="sync"></div>
+<script>
+  const list = document.getElementById("list");
+  // When each action was handled (wall clock), for the demo script to check
+  // the page kept up with the driver.
+  window.__acted = [];
+  const acted = (what) => window.__acted.push({ what, at: Date.now() });
+  const toast = (text) => {
+    const t = document.getElementById("toast");
+    t.textContent = text;
+    t.classList.add("on");
+    clearTimeout(t.timer);
+    t.timer = setTimeout(() => t.classList.remove("on"), 1800);
+  };
+  const refresh = () => {
+    const all = list.children.length;
+    const open = list.querySelectorAll("li:not(.done)").length;
+    document.getElementById("left").textContent = `${open} of ${all} left`;
+    document.getElementById("count").textContent = all;
+  };
+  list.addEventListener("click", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    li.classList.toggle("done");
+    acted("toggle");
+    if (li.classList.contains("done")) toast("Nice, one less thing.");
+    refresh();
+  });
+  document.getElementById("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("new");
+    const text = input.value.trim();
+    if (!text) return;
+    const li = document.createElement("li");
+    li.className = "fresh";
+    li.innerHTML = '<span class="box"></span><span></span><span class="tag">Launch</span>';
+    li.children[1].textContent = text;
+    list.prepend(li);
+    acted("add");
+    input.value = "";
+    refresh();
+    toast("Task added");
+  });
+  // Ctrl+Enter adds the task too (the demo shows it as a shortcut badge).
+  document.getElementById("new").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.ctrlKey) {
+      e.preventDefault();
+      document.getElementById("form").requestSubmit();
+    }
+  });
+  document.getElementById("share").addEventListener("click", () => {
+    acted("share");
+    toast("Link copied to clipboard");
+  });
+  refresh();
+</script>
+</body>
+</html>

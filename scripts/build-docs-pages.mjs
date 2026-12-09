@@ -238,6 +238,7 @@ const RECIPES = [
     extra: `    <section class="chapter">
       <div class="tc-mark"><span class="tc">00:20</span><span>THE DRIVER</span></div>
       <p>An outline of the driver: it clicks and types over the DevTools protocol and logs each step on the video's clock and pixels. Set <code>ORIGIN</code> and <code>DPR</code> for your window (a <code>screenshot</code> of it shows where the page starts), and check one click with <code>sample_frames</code> at its time; if clicks land early or late, shift every <code>t</code> by the same amount.</p>
+      <p>A complete, working driver is <a href="https://github.com/TMHSDigital/screencast-mcp/blob/main/demo/make-demo.mjs"><code>demo/make-demo.mjs</code></a>, which makes the clip on the <a href="../#demo">home page</a>. It adds two things this outline leaves out. It starts Edge with <code>--disable-backgrounding-occluded-windows</code> and <code>--disable-renderer-backgrounding</code>: WGC records a covered window, but the browser stops painting one it thinks is hidden. And it flashes a small square once, finds that frame in the recording, and shifts the log by the difference, so clicks land on the right frame without guessing.</p>
       <pre class="copyable"><code>// An outline to adapt, not a finished tool. Node 22+ (fetch and WebSocket built in).
 // Start the app with --remote-debugging-port=9222, then start_recording on its window.
 import { writeFileSync } from "node:fs";

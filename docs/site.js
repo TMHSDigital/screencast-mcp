@@ -407,3 +407,32 @@
     link.addEventListener("blur", stop);
   });
 })();
+
+/* The finished cut (#demo): it loops on its own, so it can be paused with a
+ * click or Space/Enter, and it does not autoplay for reduced motion. */
+(() => {
+  const video = document.querySelector(".cut-video");
+  if (!video) return;
+  video.tabIndex = 0;
+  video.setAttribute("role", "button");
+  const label = video.getAttribute("aria-label") || "";
+  const sync = () => video.setAttribute("aria-label", `${label} ${video.paused ? "Paused: press to play." : "Playing: press to pause."}`);
+  const toggle = () => {
+    if (video.paused) void video.play();
+    else video.pause();
+  };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    video.removeAttribute("autoplay");
+    video.pause();
+  }
+  video.addEventListener("click", toggle);
+  video.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      toggle();
+    }
+  });
+  video.addEventListener("play", sync);
+  video.addEventListener("pause", sync);
+  sync();
+})();

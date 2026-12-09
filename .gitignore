@@ -23,6 +23,9 @@ output/
 *.m4v
 *.mpg
 *.mpeg
+# The one exception: the demo clip demo/make-demo.mjs renders from a made-up
+# app (docs/media/demo-hero.mp4). It shows nothing from a real screen.
+!docs/media/demo-hero.mp4
 # Note: *.ts is intentionally NOT ignored - it is TypeScript source. MPEG-TS
 # segments are written only inside the ignored capture directories above.
 

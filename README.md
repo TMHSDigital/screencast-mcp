@@ -17,6 +17,9 @@ Local ffmpeg over stdio. No cloud service, no telemetry. Free for non-commercial
 
 [**Quick start**](#quick-start) · [Workflows](#workflows) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [**Docs site**](https://tmhsdigital.github.io/screencast-mcp/)
 
+<img src="https://raw.githubusercontent.com/TMHSDigital/screencast-mcp/main/docs/media/demo-hero.webp" width="100%" alt="A finished demo clip of a task app: a drawn cursor glides to the input, the view eases in while a task is typed and added with Ctrl+Enter, a box is checked, then Share shows Link copied. Captions and keystroke badges explain each step." /><br />
+<sub>Made by screencast-mcp itself, with no one at the mouse: a script drove a demo app and logged its clicks, then one <code>pipeline</code> call drew the cursor, zoomed toward each click, and added keystroke badges, a backdrop and captions. <a href="demo/make-demo.mjs">The script</a> remakes it from scratch.</sub>
+
 </div>
 
 ## Record, watch, edit

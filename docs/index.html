@@ -96,6 +96,11 @@
         <p class="vf-call"><code id="vf-call">sample_frames { "input": "rec.mp4", "timestamps": [0.00] }</code></p>
         <p class="vf-note" id="vf-note">Every frame here came from <code>sample_frames</code> on a real recording. The amber mark is where <code>mode: "scenes"</code> picks a frame; the red one is the click <code>read_events</code> logged.</p>
       </figure>
+      <figure class="cut" id="demo">
+        <figcaption class="vf-head"><span>And this is what it makes: one <code>pipeline</code> call over a scripted take.</span></figcaption>
+        <video class="cut-video" src="media/demo-hero.mp4" poster="media/demo-hero-poster.webp" autoplay muted loop playsinline preload="metadata" width="1920" height="1080" aria-label="A finished demo clip of a task app: a drawn cursor glides to the input, the view eases in while a task is typed and added with Ctrl+Enter, a box is checked, then Share shows Link copied. Captions and keystroke badges explain each step."></video>
+        <p class="vf-note">Recorded by screencast-mcp with no one at the mouse: a script drove the app over the DevTools protocol and logged its clicks, then <code>pipeline</code> drew the cursor, zoomed toward each click, added keystroke badges, a backdrop and captions. <a href="https://github.com/TMHSDigital/screencast-mcp/blob/main/demo/make-demo.mjs">The script</a> remakes it from scratch.</p>
+      </figure>
       <p id="prerequisites" class="sub small">
       Needs Windows 10 or 11, Node.js 22+, and FFmpeg 8 or newer (<code>ffmpeg</code> / <code>ffprobe</code>) on <code>PATH</code>
       (<code>winget install Gyan.FFmpeg</code>, or set <code>FFMPEG_PATH</code> / <code>FFPROBE_PATH</code>).

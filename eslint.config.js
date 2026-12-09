@@ -63,6 +63,14 @@ export default tseslint.config(
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly" } },
   },
   {
+    // The demo maker (demo/make-demo.mjs) runs under Node 22+, which has
+    // fetch, WebSocket and performance built in.
+    files: ["demo/**/*.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", URL: "readonly", fetch: "readonly", WebSocket: "readonly", performance: "readonly", Buffer: "readonly", setTimeout: "readonly" },
+    },
+  },
+  {
     // The docs site's script runs in the browser.
     files: ["docs/**/*.js"],
     languageOptions: {

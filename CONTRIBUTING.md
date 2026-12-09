@@ -107,6 +107,14 @@ Capture is Windows-only (three backends: gdigrab, ddagrab on the GPU, and Window
 The PR template carries this checklist. Bug reports and feature requests use the
 issue forms; security problems go through [private vulnerability reporting](SECURITY.md).
 
+## The demo clip
+
+The clip at the top of the README and the docs site (`docs/media/demo-hero.*`) is made by
+the project itself: `npm run demo` opens a made-up app (`demo/app`) in Edge, records only
+its window, drives it over the DevTools protocol, and polishes the take with `pipeline`.
+Run it on Windows after a change that shows in the result (the cursor, zoom, badges,
+captions, backdrop), and commit the three files it writes to `docs/media/`.
+
 ## Releases
 
 A version bump is a release: after CI passes on `main`, `release.yml` tags and

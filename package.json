@@ -33,6 +33,7 @@
     "typecheck:evals": "tsc -p evals/tsconfig.json",
     "docs": "tsc && node scripts/build-tool-docs.mjs",
     "docs:check": "tsc && node scripts/build-tool-docs.mjs --check",
+    "demo": "npm run build && node demo/make-demo.mjs",
     "prepublishOnly": "npm run build"
   },
   "author": "TMHSDigital",
