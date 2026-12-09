@@ -6,11 +6,12 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
 import { buildScaleArgs, editOutputExt } from "../utils/media.js";
+import { scaleFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  width: z.number().int().positive().optional().describe("Target width in px. Omit to derive from height (keeps aspect)."),
-  height: z.number().int().positive().optional().describe("Target height in px. Omit to derive from width (keeps aspect)."),
+  width: scaleFields.width.describe("Target width in px. Omit to derive from height (keeps aspect)."),
+  height: scaleFields.height.describe("Target height in px. Omit to derive from width (keeps aspect)."),
   output: editOutputField,
   overwrite: overwriteField,
 };

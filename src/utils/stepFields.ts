@@ -22,3 +22,9 @@ export const cropFields = {
   width: z.number().int().positive(),
   height: z.number().int().positive(),
 };
+
+/** scale: one side keeps the aspect ratio, both set an exact size. */
+export const scaleFields = {
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+};
