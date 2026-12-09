@@ -17,13 +17,13 @@ import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMea
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
 import type { CalloutAssets } from "./callout.js";
-import { scaledSize, type MediaInfo, type RedactRegion } from "./media.js";
+import type { MediaInfo, RedactRegion } from "./media.js";
 import { trackRegions } from "./track.js";
 import type { Quality } from "./targets.js";
 import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker, type TimeOp } from "./chapters.js";
 import { cursorSpritePath, loadCursor } from "./cursor.js";
 import { type ClickPoint, readClicks } from "./zoom.js";
-import { DEFAULT_MIN_IDLE_SEC, mergeIntervals } from "./idle.js";
+import { DEFAULT_MIN_IDLE_SEC } from "./idle.js";
 import { findIdle } from "./idleScan.js";
 import { buildLoudnessMeasureArgs, buildNoiseFloorArgs, loudnessTarget, parseLoudnorm, parseNoiseFloor, SilentAudioError } from "./audio.js";
 import { TRANSCRIBE_SPAN, buildTranscribeArgs, formatSrt, normalizeCues, parseSrt, resolveWhisperModel, wordCues, type Cue } from "./captions.js";
@@ -45,7 +45,8 @@ import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { isStillPath, type LayerMedia } from "./layers.js";
 import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./export.js";
 import { sharesSidecars, sidecarPath } from "./sidecars.js";
-import { movesContent, retimes } from "./stepEffects.js";
+import { retimes } from "./stepEffects.js";
+import { walkFrameAndClock } from "./frameClock.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -277,27 +278,13 @@ export async function scanIdle(ffmpeg: string, req: PipelineRequest, signal?: Ab
 }
 
 /** Source pixels -> the frame at a redact step (x * sx + ox), through the
- * crops and scales before it (#384). Throws on a reframe, zoom or backdrop:
- * those move the content in ways a fixed box cannot follow. */
+ * crops and scales before it (#384). Throws on a step that moves the content
+ * (reframe, zoom, backdrop, transform, stabilize): a fixed box cannot follow
+ * it. The walk is shared with clockOps and trimWindow (#479). */
 export function secretsFrame(before: PipelineStepInput[], at: number, src: { width: number; height: number }) {
-  let W = src.width;
-  let H = src.height;
-  let g = { sx: 1, sy: 1, ox: 0, oy: 0 };
-  for (const s of before) {
-    if (s.op === "crop") {
-      g = { ...g, ox: g.ox - s.x, oy: g.oy - s.y };
-      W = s.width;
-      H = s.height;
-    } else if (s.op === "scale" && (s.width !== undefined || s.height !== undefined)) {
-      const next = scaledSize(W, H, s);
-      g = { sx: (g.sx * next.width) / W, sy: (g.sy * next.height) / H, ox: (g.ox * next.width) / W, oy: (g.oy * next.height) / H };
-      W = next.width;
-      H = next.height;
-    } else if (movesContent(s)) {
-      throw new ScreencastError(`step ${at}: put a redact with secrets before ${s.op}; it finds boxes in the source's pixels.`);
-    }
-  }
-  return { g, width: W, height: H };
+  const w = walkFrameAndClock(before, { ...src, durationSec: null });
+  if (!w.geo) throw new ScreencastError(`step ${at}: put a redact with secrets before ${w.movedBy}; it finds boxes in the source's pixels.`);
+  return { g: w.geo, width: w.width, height: w.height };
 }
 
 /** A source-pixel box in the step's frame, clipped to it; null when the box
@@ -320,20 +307,7 @@ export function mapBox(
  * (#442). The other steps that change the clock are refused before a redact
  * that reads the source. Pure. */
 export function clockOps(before: readonly PipelineStepInput[], total: number | null): TimeOp[] {
-  const ops: TimeOp[] = [];
-  let dur = total;
-  for (const x of before) {
-    if (x.op === "trim") {
-      const end = Math.min(dur ?? Infinity, x.end ?? (x.duration !== undefined ? x.start + x.duration : Infinity));
-      ops.push({ op: "trim", start: x.start, end });
-      dur = Number.isFinite(end) ? Math.max(0, end - x.start) : null;
-    } else if (x.op === "cut") {
-      const spans = mergeIntervals(x.ranges, dur);
-      ops.push({ op: "cut", spans });
-      if (dur !== null) dur -= spans.reduce((sum, c) => sum + (c.end - c.start), 0);
-    }
-  }
-  return ops;
+  return walkFrameAndClock(before, { width: 1, height: 1, durationSec: total }).timeOps;
 }
 
 /** A time on the clock after `ops` (trims and cuts, as clockOps gives them),
@@ -464,18 +438,12 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
 }
 
 /** The source window the trim steps in `before` keep, from a source of
- * `total` seconds: where it starts and how long it is. Steps other than trim
- * only remove time inside it. Pure. */
+ * `total` seconds: where it starts and how long it is. `before` holds trims
+ * only (the steps before the first cut). Pure. */
 export function trimWindow(before: readonly PipelineStepInput[], total: number): { start: number; duration: number } {
-  let start = 0;
-  let length = total;
-  for (const x of before) {
-    if (x.op !== "trim") continue;
-    const end = Math.min(length, x.end ?? (x.duration !== undefined ? x.start + x.duration : length));
-    start += x.start;
-    length = Math.max(0, end - x.start);
-  }
-  return { start: Math.round(start * 1000) / 1000, duration: Math.round(length * 1000) / 1000 };
+  const w = walkFrameAndClock(before, { width: 1, height: 1, durationSec: total });
+  const start = w.timeOps.reduce((o, op) => (op.op === "trim" ? o + op.start : o), 0);
+  return { start: Math.round(start * 1000) / 1000, duration: Math.round((w.durationSec ?? total) * 1000) / 1000 };
 }
 
 export interface PipelineAssets {
