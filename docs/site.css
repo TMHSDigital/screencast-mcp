@@ -555,3 +555,39 @@ table.params tr.nested.d3 td:first-child::before { left: 2.8rem; }
 @media (max-width: 640px) {
   table.params td:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* ---- Polish pass (2026-12) ---- */
+/* Reserve the scrollbar's lane so short pages (404) line up with long ones. */
+html { scrollbar-gutter: stable; }
+/* A section label followed straight by content (no h2) needs air under it. */
+.tc-mark + p, .tc-mark + pre, .tc-mark + ul, .tc-mark + figure { margin-top: 0.9rem; }
+.tc-mark + .table-scroll > table { margin-top: 0.5rem; }
+
+@media (max-width: 640px) {
+  /* The install command wraps instead of hiding behind its own scrollbar. */
+  .install-cmd { align-items: flex-start; }
+  .install-cmd #cmd { white-space: normal; overflow-wrap: anywhere; overflow-x: visible; }
+  /* The home index is an index: two lines a tool, the rest is on its page. */
+  #tools tbody td:last-child {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  }
+  /* Three columns leave a parameter's description a sliver on a phone:
+     stack each row as name and type on one line, the description under it. */
+  table.params thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  table.params, table.params tbody { display: block; }
+  table.params tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.9rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+  table.params td { display: block; padding: 0; border: 0; }
+  table.params td:nth-child(2) { min-width: 0; }
+  table.params td:nth-child(3) { flex-basis: 100%; }
+  table.params td:nth-child(3):empty { display: none; }
+  table.params tr.nested { margin-left: 0.3rem; padding-left: 0.8rem; border-left: 1px solid var(--line); }
+  table.params tr.nested.d2 { margin-left: 1.1rem; }
+  table.params tr.nested.d3 { margin-left: 1.9rem; }
+  table.params tr.nested td:first-child, table.params tr.nested.d2 td:first-child, table.params tr.nested.d3 td:first-child { padding-left: 0; }
+  table.params tr.nested td:first-child::before { content: none; }
+  .params tr:target td:first-child { box-shadow: none; }
+  .params tr:target { box-shadow: inset 2px 0 0 var(--amber); }
+}
+/* The name column takes what it needs; type and description share the rest
+   (a two-column returns table no longer throws its types to the far edge). */
+@media (min-width: 641px) { table.params th:first-child { width: 1%; } }
