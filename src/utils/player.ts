@@ -11,6 +11,7 @@ import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
 import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import type { InputEvent } from "./events.js";
+import { r3 } from "./num.js";
 
 /** The MCP Apps resource the player is served as, and its MIME type. */
 export const PLAYER_URI = "ui://screencast/player";
@@ -65,7 +66,6 @@ export const MAX_PLAYER_CAPTIONS = 300;
 export const MAX_PLAYER_CLICK_NAME = 80;
 export const MAX_PLAYER_CAPTION_CHARS = 200;
 
-const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const oneLine = (s: string, max: number) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 3).trimEnd()}...` : t;
@@ -100,7 +100,7 @@ export function playerClicks(
   const clicks = kept.map((e) => {
     const name = oneLine(e.element?.name || e.element?.role || "", MAX_PLAYER_CLICK_NAME);
     return {
-      t: round3(e.t),
+      t: r3(e.t),
       button: e.button ?? "left",
       ...(e.inFrame ? { x: Math.round(e.x), y: Math.round(e.y) } : {}),
       ...(name ? { name } : {}),
@@ -127,7 +127,7 @@ export function playerCaptions(
   const lines = cues
     .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= 0 && c.start < durationSec && c.end > c.start)
     .sort((a, b) => a.start - b.start)
-    .map((c) => ({ t: round3(c.start), end: round3(Math.min(c.end, durationSec)), text: oneLine(c.text, MAX_PLAYER_CAPTION_CHARS) }))
+    .map((c) => ({ t: r3(c.start), end: r3(Math.min(c.end, durationSec)), text: oneLine(c.text, MAX_PLAYER_CAPTION_CHARS) }))
     .filter((c) => c.text);
   return { captions: lines.slice(0, Math.max(0, Math.floor(max))), total: lines.length };
 }

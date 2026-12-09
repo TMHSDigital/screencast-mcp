@@ -49,6 +49,8 @@ export interface TranscriptCut extends Interval {
 
 export const normWord = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
+// Not num.ts's r3: toFixed rounds the decimal text, which can differ from
+// Math.round in the last digit, and the cut times are pinned to this one.
 const r3 = (n: number) => Number(n.toFixed(3));
 
 /** Split cues into tokens, spreading each cue's time over its tokens by

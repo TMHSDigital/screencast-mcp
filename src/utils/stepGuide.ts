@@ -17,6 +17,7 @@ import { elementPhrase, type InputStep, type StepAction } from "./steps.js";
 import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { formatTimecode } from "./sheet.js";
 import { ringSize, DEFAULT_RING_COLOR } from "./zoom.js";
+import { r3 } from "./num.js";
 
 /** Steps written to a guide at most; the rest are counted. */
 export const MAX_GUIDE_STEPS = 100;
@@ -65,8 +66,6 @@ export interface GuideStep {
 export function caption(s: Pick<GuideStep, "text" | "label">): string {
   return s.label ? `${s.text} ${s.label}` : s.text;
 }
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** When a step's screenshot is taken: SHOT_LEAD_SEC before it, inside the
  * video (the last frame at the latest). Pure. */

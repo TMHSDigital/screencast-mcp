@@ -43,7 +43,7 @@ import {
   buildXfadeArgs,
   buildAssembleArgs,
   buildMusicBedArgs,
-  buildTitleCardArgs,
+  buildTitleCard,
   buildReframeArgs,
   buildExportPresetArgs,
 } from "../../utils/produce.js";
@@ -447,7 +447,7 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const textFile = p("title.txt");
     writeFileSync(textFile, "It's a title: 100%");
     const out = p("title.mp4");
-    await runFfmpeg(buildTitleCardArgs(textFile, bundledFontPath("bold"), out, { width: 320, height: 240, duration: 1, quality: "draft" }));
+    await runFfmpeg(buildTitleCard(textFile, bundledFontPath("bold"), out, { width: 320, height: 240, duration: 1, quality: "draft" }).args);
     const info = await probeMedia(out);
     expect([info.width, info.height]).toEqual([320, 240]);
     // The text must actually be drawn: a "%" used to make drawtext render

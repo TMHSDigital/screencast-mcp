@@ -170,7 +170,6 @@ export const CAPTION_STYLE_NAMES = ["clean", "social"] as const;
 export type CaptionStyle = (typeof CAPTION_STYLE_NAMES)[number];
 /** Line styles plus the word-by-word ones (#424), as the tools take them. */
 export const BURN_STYLE_NAMES = [...CAPTION_STYLE_NAMES, ...WORD_STYLES] as const;
-export type BurnStyle = (typeof BURN_STYLE_NAMES)[number];
 
 /** libass force_style overrides. SRT is laid out on a 288 px-tall canvas, so
  * sizes are relative to that: "clean" is a modest outlined line at the bottom;

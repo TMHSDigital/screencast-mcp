@@ -9,6 +9,7 @@
  */
 import type { TimeOp } from "./chapters.js";
 import type { Cue } from "./captions.js";
+import { r3 } from "./num.js";
 
 export interface Span {
   start: number;
@@ -20,7 +21,6 @@ export interface Span {
   ease?: number;
 }
 
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**

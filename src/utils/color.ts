@@ -9,6 +9,7 @@ import { existsSync, openSync, readSync, closeSync } from "node:fs";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
+import { r3 } from "./num.js";
 
 export const COLOR_PRESETS = ["vivid", "warm", "cool", "bw", "high_contrast_text"] as const;
 export type ColorPreset = (typeof COLOR_PRESETS)[number];
@@ -51,8 +52,6 @@ const PRESETS: Record<ColorPreset, Partial<ColorOptions>> = {
   // Dark-theme text survives H.264 better with a little more contrast.
   high_contrast_text: { contrast: 1.2, gamma: 0.95 },
 };
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** The LUT file exists and looks like one; returns its path. */
 export function checkLut(path: string): string {

@@ -12,7 +12,6 @@ import { escapeFilterPath } from "./fonts.js";
 
 export const THUMB_SIZES = { youtube: [1280, 720], square: [1080, 1080], vertical: [1080, 1920] } as const;
 export const THUMB_STYLES = ["bold", "clean", "split"] as const;
-export type ThumbStyle = (typeof THUMB_STYLES)[number];
 /** YouTube's limit for a custom thumbnail. */
 export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 /** The small gray frame each candidate is scored on. */

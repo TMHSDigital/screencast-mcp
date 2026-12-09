@@ -18,6 +18,7 @@ import { audioCodecFor } from "./audio.js";
 import { isAudioOnlyPath } from "./media.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
+import { r3 } from "./num.js";
 
 export const MAX_LINES = 200;
 export const MAX_LINE_CHARS = 1_000;
@@ -37,8 +38,6 @@ export interface NarrationLine {
   t: number;
   text: string;
 }
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Resolve each line's start: `t` as given, or the time of the marker whose
  * label matches (case-insensitive). Sorted by start. Pure. */

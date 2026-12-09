@@ -6,7 +6,7 @@ import { errorMessage, errorResponse, okResponse, ScreencastError } from "../uti
 import { DELETES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { getStore } from "../context.js";
 import { isLive, type SessionRecord, type SessionStore } from "../utils/sessions.js";
-import { samePath } from "../utils/recordingIndex.js";
+import { samePath } from "../utils/paths.js";
 import { assertDeleteAllowed, recordingSidecars } from "../utils/recordingFiles.js";
 import { homeRoot, isWithin, subdir } from "../utils/paths.js";
 import { CONFIRM_TIMEOUT_MS, confirmCaptureRequired, CONFIRM_CAPTURE_ENV } from "../utils/consent.js";

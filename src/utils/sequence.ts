@@ -9,6 +9,7 @@ import { ScreencastError } from "./errors.js";
 import { audioNormalizeChain, videoNormalizeChain } from "./produce.js";
 import { validateTransition } from "./validate.js";
 import { layerSteps, type Layer, type LayerMedia } from "./layers.js";
+import { r3 } from "./num.js";
 
 export const MAX_CLIPS = 50;
 export const MAX_AUDIO_TRACKS = 10;
@@ -44,8 +45,6 @@ export interface SequencePlan {
   hasAudio: boolean;
   summary: string[];
 }
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export function planSequence(
   clips: readonly SeqClip[],

@@ -6,8 +6,7 @@ import { probeDuration, requireFfmpeg } from "../utils/ffmpeg.js";
 import { assertNoOtherSessionOp, pauseSession } from "../utils/lifecycle.js";
 import { recordedSec } from "../utils/pause.js";
 import { getStore } from "../context.js";
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
+import { r3 } from "../utils/num.js";
 
 export function register(server: McpServer): void {
   server.registerTool(

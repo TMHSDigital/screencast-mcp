@@ -29,8 +29,9 @@ import type { InputEvent } from "./events.js";
 import { roleWords } from "./steps.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
-import { assertOutputAllowed } from "./paths.js";
+import { assertOutputAllowed, samePath } from "./paths.js";
 import { legacySidecarPath, MEDIA_EXT, sidecarPath } from "./sidecars.js";
+import { r3 } from "./num.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -47,8 +48,6 @@ export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SNIPPET = 200;
 /** Matches listed per hit. */
 export const MAX_MATCHES_PER_HIT = 5;
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export interface TimedText {
   /** Video seconds. */
@@ -122,11 +121,6 @@ export function legacyIndexSidecarPath(video: string): string {
   return legacySidecarPath(video, "index.json");
 }
 
-/** Same file path, the way Windows compares them (case-insensitive). */
-export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
-  return norm(a) === norm(b);
-}
 
 /** Whether an index was built from this recording: its path matches, or (a
  * recording moved along with its sidecar) its content fingerprint does. Pure. */

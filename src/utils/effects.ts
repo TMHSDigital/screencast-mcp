@@ -8,12 +8,11 @@
  * probe's -af too). All of this is pure.
  */
 import { ScreencastError } from "./errors.js";
+import { r3 } from "./num.js";
 
 /** Reverse buffers every frame of the range in memory. */
 export const MAX_REVERSE_SEC = 30;
 export const MAX_FREEZE_SEC = 60;
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export interface FadeStep {
   in?: number;

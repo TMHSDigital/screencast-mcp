@@ -5,7 +5,7 @@ import {
   videoNormalizeChain,
   buildXfadeArgs,
   buildAssembleArgs,
-  buildTitleCardArgs,
+  buildTitleCard,
   buildMusicBedArgs,
   reframeFilter,
   buildReframeArgs,
@@ -118,9 +118,9 @@ describe("buildAssembleArgs", () => {
   });
 });
 
-describe("buildTitleCardArgs", () => {
+describe("buildTitleCard args", () => {
   it("builds a color source, a silent track, and centered drawtext", () => {
-    const s = buildTitleCardArgs("text.txt", "font.ttf", "o.mp4", { duration: 4 }).join(" ");
+    const s = buildTitleCard("text.txt", "font.ttf", "o.mp4", { duration: 4 }).args.join(" ");
     expect(s).toContain("color=c=black:s=1920x1080:d=4");
     expect(s).toContain("anullsrc");
     expect(s).toContain("drawtext=fontfile=font.ttf:textfile=text.txt");
@@ -128,8 +128,8 @@ describe("buildTitleCardArgs", () => {
     expect(s).toContain("-shortest");
   });
   it("rejects a non-positive duration or fontSize", () => {
-    expect(() => buildTitleCardArgs("t", "f", "o", { duration: 0 })).toThrow();
-    expect(() => buildTitleCardArgs("t", "f", "o", { fontSize: 0 })).toThrow();
+    expect(() => buildTitleCard("t", "f", "o", { duration: 0 }).args).toThrow();
+    expect(() => buildTitleCard("t", "f", "o", { fontSize: 0 }).args).toThrow();
   });
 });
 
@@ -241,11 +241,11 @@ describe("odd output dimensions are rejected (yuv420p needs even)", () => {
       buildAssembleArgs(["a.mp4", "b.mp4"], [5, 5], "o.mp4", { width: 1279 }),
     ).toThrow(/even/);
   });
-  it("buildTitleCardArgs", () => {
-    expect(() => buildTitleCardArgs("t.txt", "f.ttf", "o.mp4", { height: 1079 })).toThrow(/even/);
+  it("buildTitleCard", () => {
+    expect(() => buildTitleCard("t.txt", "f.ttf", "o.mp4", { height: 1079 }).args).toThrow(/even/);
   });
   it("defaults remain accepted", () => {
-    expect(buildTitleCardArgs("t.txt", "f.ttf", "o.mp4").join(" ")).toContain("1920x1080");
+    expect(buildTitleCard("t.txt", "f.ttf", "o.mp4").args.join(" ")).toContain("1920x1080");
   });
 });
 

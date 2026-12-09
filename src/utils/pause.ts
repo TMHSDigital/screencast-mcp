@@ -33,6 +33,7 @@ import type { ClockSpan } from "./clock.js";
 import type { CaptureOptions, Target } from "./targets.js";
 import { FASTSTART } from "./encode.js";
 import type { SessionRecord } from "./sessions.js";
+import { r3 } from "./num.js";
 
 /** One finished segment. */
 export interface SegmentPart {
@@ -214,8 +215,6 @@ export function endSession(id: string): void {
 
 // ---------------------------------------------------------------------------
 // Joining
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
  * Line the camera parts up with their screen segments and join them: each

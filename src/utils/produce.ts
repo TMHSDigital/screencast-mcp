@@ -8,6 +8,7 @@
  * unit-tested without ffmpeg present.
  */
 import { ScreencastError } from "./errors.js";
+import { r3 } from "./num.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, FASTSTART } from "./encode.js";
 import { escapeFilterPath } from "./fonts.js";
@@ -33,10 +34,6 @@ export interface NormalizeOpts {
   fps?: number;
   audioRate?: number;
   quality?: Quality;
-}
-
-function round3(n: number): number {
-  return Math.round(n * 1000) / 1000;
 }
 
 /** Output W/H for a produce builder: explicit values must be even (H.264 +
@@ -78,7 +75,7 @@ export function xfadeOffsets(durations: number[], transitionDur: number): number
   // Every clip but the last is followed by a join.
   for (const [k, d] of durations.slice(0, -1).entries()) {
     running += d;
-    offsets.push(Math.max(0, round3(running - (k + 1) * transitionDur)));
+    offsets.push(Math.max(0, r3(running - (k + 1) * transitionDur)));
   }
   return offsets;
 }
@@ -173,7 +170,7 @@ export function buildAssembleArgs(
       // Pad or trim each track to its clip's video length, so audio joins
       // where the video does (#205).
       const dur = durations[i] ?? Number.NaN;
-      const fit = Number.isFinite(dur) && dur > 0 ? `,apad,atrim=duration=${round3(dur)}` : "";
+      const fit = Number.isFinite(dur) && dur > 0 ? `,apad,atrim=duration=${r3(dur)}` : "";
       parts.push(`[${i}:a]${af}${fit}[a${i}]`);
     } else {
       const dur = durations[i] ?? Number.NaN;
@@ -280,23 +277,14 @@ export interface TitleCardOptions {
 /** A card's QR code (#434): the PNG the caller writes to `file`, and how it was drawn. */
 export type CardQr = QrPlacement & { file: string };
 
-/** Generate a standalone title clip: a solid background with centered text from
- * a font file and a temp text file (so arbitrary text needs no inline
- * escaping), plus a silent stereo track so it composes with audio-bearing
- * clips. Caller resolves fontFile (a bundled weight) and writes textFile. */
 export const DEFAULT_TITLE_DURATION = 3;
 
-export function buildTitleCardArgs(
-  textFile: string,
-  fontFile: string,
-  output: string,
-  opts: TitleCardOptions = {},
-): string[] {
-  return buildTitleCard(textFile, fontFile, output, opts).args;
-}
-
-/** The title card's ffmpeg args, and the .ass the caller writes to
- * opts.assFile first when the card has a subtitle or animation (#423). */
+/** A standalone title clip: a solid background with centered text from a font
+ * file and a temp text file (so arbitrary text needs no inline escaping), plus
+ * a silent stereo track so it composes with audio-bearing clips. The caller
+ * resolves fontFile (a bundled weight) and writes textFile. Returns the ffmpeg
+ * args, and the .ass the caller writes to opts.assFile first when the card
+ * has a subtitle or animation (#423). */
 export function buildTitleCard(
   textFile: string,
   fontFile: string,
@@ -417,8 +405,8 @@ export function musicMixSteps(
       throw new ScreencastError(`${label} must be a non-negative number.`);
     }
   }
-  const fadeOutStart = Math.max(0, round3(durationSec - fout));
-  const trim = opts.endTrim ? `atrim=end=${round3(durationSec)},` : "";
+  const fadeOutStart = Math.max(0, r3(durationSec - fout));
+  const trim = opts.endTrim ? `atrim=end=${r3(durationSec)},` : "";
   const musicChain = `${music}${trim}afade=t=in:st=0:d=${fin},afade=t=out:st=${fadeOutStart}:d=${fout},volume=${vol}`;
   if (!base) return [`${musicChain}${out}`];
 

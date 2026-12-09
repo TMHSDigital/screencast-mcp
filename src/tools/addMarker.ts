@@ -18,6 +18,7 @@ import {
 } from "../utils/chapters.js";
 import { getStore } from "../context.js";
 import { addSessionMarker, editSessionMarker } from "../utils/sessionMarker.js";
+import { r3 } from "../utils/num.js";
 
 /** Adds, lists, renames, moves or removes markers (#466) in the session
  * record and its sidecar. remove deletes one, so it is not read-only or
@@ -38,7 +39,6 @@ const inputSchema = {
   index: z.number().int().min(1).optional().describe("Marker to change, as list numbers them."),
 };
 
-const r3 = (t: number) => Math.round(t * 1000) / 1000;
 const numbered = (markers: readonly Marker[]) => markers.map((m, i) => ({ index: i + 1, t: r3(m.t), label: m.label }));
 
 type Args = { action?: string; label?: string; at?: number; index?: number };

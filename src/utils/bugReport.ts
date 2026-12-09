@@ -15,6 +15,7 @@ import type { TimedRect } from "./ocrScan.js";
 import { formatTimecode } from "./sheet.js";
 import type { ReproStep } from "./steps.js";
 import { summarizePerf, type PerfSample } from "./perf.js";
+import { r3 } from "./num.js";
 
 /** Seconds of the recording's end the clip keeps by default. */
 export const DEFAULT_CLIP_SEC = 30;
@@ -34,8 +35,6 @@ export const REPORT_FILES = {
   contactSheet: "contact-sheet.png",
   gif: (format: "gif" | "webp") => `repro.${format}`,
 } as const;
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Seconds kept before and after a marker (#402). */
 export const DEFAULT_MARKER_BEFORE_SEC = 20;

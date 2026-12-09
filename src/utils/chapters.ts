@@ -19,6 +19,7 @@ import type { SceneChange } from "./media.js";
 import type { Cue } from "./captions.js";
 import { cutShift } from "./timeline.js";
 import { existingSidecarPath } from "./sidecars.js";
+import { r3 } from "./num.js";
 
 export interface Marker {
   /** Video seconds. */
@@ -57,8 +58,6 @@ export const MAX_LABEL = 200;
  * three, each at least ten seconds long. */
 export const YOUTUBE_MIN_CHAPTERS = 3;
 export const YOUTUBE_MIN_CHAPTER_SEC = 10;
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** The sidecar holding a video's markers: `demo.mp4.markers.json`, or the
  * earlier `demo.markers.json` when only that exists (#394). */

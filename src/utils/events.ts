@@ -38,6 +38,7 @@ import { ScreencastError } from "./errors.js";
 import { addTypeCached, powerShellArgs, shimCacheDir, withPayloadFile } from "./powershell.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { existingSidecarGroup } from "./sidecars.js";
+import { r3 } from "./num.js";
 
 export type KeyMode = "masked" | "shortcuts";
 export const DEFAULT_KEY_MODE: KeyMode = "masked";
@@ -199,8 +200,6 @@ export function convertEvents(
   }
   return out.sort((a, b) => a.t - b.t);
 }
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The helper's `elem` lines, keyed by the time and position of the press
  * they describe (written with the same values as its `down` line). Data is

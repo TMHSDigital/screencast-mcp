@@ -42,6 +42,7 @@ import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
 import { redactRegionSchema } from "../utils/media.js";
+import { r3 } from "../utils/num.js";
 
 const serverVersion = packageVersion();
 
@@ -68,8 +69,6 @@ const inputSchema = {
   outputDir: z.string().optional().describe("Package folder (default: a new one in SCREENCAST_HOME/edits)."),
   overwrite: z.boolean().optional().describe("Replace a report already in outputDir."),
 };
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** "1920x1080 @150% (primary)" per display, best-effort (Windows only). */
 async function displayRows(): Promise<string | null> {

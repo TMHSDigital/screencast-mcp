@@ -8,6 +8,7 @@
  * Pure, so it is unit-tested without ffmpeg or Windows.
  */
 import type { InputEvent, GapReason, UiElement } from "./events.js";
+import { r3 } from "./num.js";
 
 export type StepAction = "click" | "double_click" | "shortcut" | "typing" | "scroll" | "switch" | "gap";
 
@@ -40,8 +41,6 @@ const DOUBLE_CLICK_SEC = 0.5;
 const DOUBLE_CLICK_PX = 6;
 /** Wheel notches this close together (s) are one scroll. */
 const SCROLL_JOIN_SEC = 1;
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 const GAP_WHY: Record<GapReason, string> = {
   input_not_seen: "input went to an elevated window or the lock screen, or the hook was removed",

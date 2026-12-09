@@ -4,7 +4,7 @@
  * work on a trimmed or cut_idle'd result as they do on the raw recording.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { samePath } from "./paths.js";
 import type { TimeOp } from "./chapters.js";
 import { errorMessage } from "./errors.js";
 import { eventPaths, formatEventsJsonl, parseEventsJsonl, type InputEvent } from "./events.js";
@@ -12,12 +12,8 @@ import { logsPath } from "./logTail.js";
 import { perfPath } from "./perf.js";
 import { mapTime } from "./timeline.js";
 import { sidecarPath } from "./sidecars.js";
+import { r3 } from "./num.js";
 
-/** Same file, the way Windows compares paths. */
-function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
-  return norm(a) === norm(b);
-}
 
 /** Source pixels -> output pixels (x * sx + ox), as the pipeline tracks it
  * while only crops and scales have changed the frame. */
@@ -27,8 +23,6 @@ export interface Geometry {
   ox: number;
   oy: number;
 }
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Items with a `t` on the source's clock, moved through `ops`; those trimmed
  * away or past the output's end are dropped. Pure. */

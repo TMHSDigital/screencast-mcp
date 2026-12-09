@@ -25,6 +25,7 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventPaths, parseEventsJsonl } from "./events.js";
+import { r3 } from "./num.js";
 
 export type BadgeKind = "shortcut" | "click" | "typing";
 export type KeyDisplay = "shortcuts" | "masked";
@@ -83,8 +84,6 @@ const BUTTON_LABEL: Record<string, string> = {
   x1: "Back button",
   x2: "Forward button",
 };
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
  * Badges from an event log, in time order and never overlapping: repeats of a

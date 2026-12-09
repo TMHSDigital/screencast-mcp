@@ -262,3 +262,9 @@ export function resolveOutputDir(provided: string | undefined, defaultParent: st
   assertOutputAllowed(dir);
   return dir;
 }
+
+/** Same file path, the way Windows compares them (case-insensitive there). */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+  return norm(a) === norm(b);
+}

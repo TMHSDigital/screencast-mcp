@@ -49,6 +49,7 @@ import { layerSteps, type LayerMedia } from "./layers.js";
 import { buildTextAss } from "./textScene.js";
 import { exportArgs, type ExportSpec, type ResolvedExport } from "./export.js";
 import { enhanceParts, transformParts, trfOption, type StabilizeMethod } from "./transform.js";
+import { r3 } from "./num.js";
 
 /** What a cursor step needs (#170): the cursor planned from the event log on
  * the source's clock and pixels (moved here through earlier timing changes,
@@ -203,8 +204,6 @@ export function placeTrf(plan: PipelinePlan, pathFor: (step: number) => string):
     stabilize: plan.stabilize.map((s) => ({ ...s, ...(s.trf && { trf: fix(s.trf) }), ...(s.args && { args: s.args.map(fix) }) })),
   };
 }
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** A probe's ffmpeg args (an audio measurement or transcript built by its own
  * helper) made to hear the audio as it reaches the pending step: the input

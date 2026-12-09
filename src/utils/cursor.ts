@@ -30,6 +30,7 @@ import { type Quality } from "./targets.js";
 import { encodeTail } from "./encode.js";
 import { z } from "zod";
 import { existsSync, readFileSync } from "node:fs";
+import { r3 } from "./num.js";
 
 /** assets/cursor/arrow.png (scripts/make-cursor-sprite.mjs): its size, the
  * tip's pixel (the hotspot), and the arrow's height without outline/shadow. */
@@ -84,7 +85,6 @@ const PATH_EVERY = 4; // 60 Hz path
 const SIMPLIFY_PX = 0.35;
 
 const POSITION_TYPES = new Set(["move", "down", "up", "wheel"]);
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The spring's angular frequency and the lead that cancels its lag, for a
  * smoothing amount (0 < s <= 1). Pure. */

@@ -32,7 +32,7 @@ import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } 
 import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
 import { applyOverrides, isBuiltinRecipe, recipeSteps, savedRecipe } from "./recipes.js";
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
-import { samePath } from "./recordingIndex.js";
+import { samePath } from "./paths.js";
 import { assertArgPaths } from "./argPaths.js";
 import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
 import { previewSheetPath } from "./sheet.js";

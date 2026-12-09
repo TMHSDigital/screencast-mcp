@@ -41,6 +41,7 @@ import {
   type InputEvent,
   type KeyMode,
 } from "./events.js";
+import { r3 } from "./num.js";
 
 /** Segment length: a save lags the live screen by at most one segment when
  * the in-progress one cannot be used, and the cut snaps to its keyframes. */
@@ -199,7 +200,7 @@ export function buildReplayCutArgs(
     : ["-c", "copy"];
   return [
     "-y", "-v", "error",
-    "-ss", String(round3(Math.max(0, opts.startSec))),
+    "-ss", String(r3(Math.max(0, opts.startSec))),
     "-i", input,
     ...codec,
     ...FASTSTART,
@@ -210,10 +211,8 @@ export function buildReplayCutArgs(
 /** Events between `from` and `to` (recording seconds), re-timed to start at
  * 0 with the clip. Pure. */
 export function sliceEvents(events: InputEvent[], from: number, to: number): InputEvent[] {
-  return selectEvents(events, { from, to }).map((e) => ({ ...e, t: round3(e.t - from) }));
+  return selectEvents(events, { from, to }).map((e) => ({ ...e, t: r3(e.t - from) }));
 }
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Copy a file another process may still be writing, up to its size now.
  * fs.copyFile (CopyFileW on Windows) refuses a file open for writing; a read
@@ -336,11 +335,11 @@ export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Pr
     // The first file's place on the recording clock: its list entry, or (for
     // a live-only save) the end of the newest completed segment.
     const origin = picked[0]?.start ?? entries.at(-1)?.end ?? 0;
-    const fromSec = round3(origin + startSec);
-    const toSec = round3(origin + total);
+    const fromSec = r3(origin + startSec);
+    const toSec = r3(origin + total);
     const result: SaveReplayResult = {
       outputPath: opts.output,
-      durationSec: round3(total - startSec),
+      durationSec: r3(total - startSec),
       fromSec,
       toSec,
       segments: files.length,
