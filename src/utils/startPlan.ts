@@ -11,6 +11,7 @@ import { DEFAULT_WEBCAM_SIZE, webcamOutputPath, type Corner } from "./pause.js";
 import { windowMatchReport, type WindowBounds } from "./windows.js";
 import type { ReplayBuffer } from "./replay.js";
 import type { CaptureBackend, SessionRecord } from "./sessions.js";
+import type { VideoEncoder } from "./gpu.js";
 import type { SegmentCapture } from "./pause.js";
 
 export { CAPTURE_BACKENDS, type CaptureBackend } from "./sessions.js";
@@ -82,7 +83,7 @@ export interface RecordFacts {
   maxDurationSec: number;
   window?: WindowBounds;
   backend: CaptureBackend;
-  encoder: string;
+  encoder: VideoEncoder;
   events?: { jsonl: string; raw: string; keys: KeyMode; frame: CaptureFrame | null };
   replay?: ReplayBuffer;
   /** ffmpeg capture settings, kept so pause/resume can start a new segment. */
@@ -115,7 +116,7 @@ export function buildSessionRecord(f: RecordFacts): SessionRecord {
     ...(f.events && !f.replay ? { events: { path: f.events.jsonl, keys: f.events.keys } } : {}),
     ...(f.replay ? { replay: { ...f.replay, ...replayEvents } } : {}),
     backend: f.backend,
-    ...(f.encoder !== "x264" ? { encoder: f.encoder as SessionRecord["encoder"] } : {}),
+    ...(f.encoder !== "x264" ? { encoder: f.encoder } : {}),
     // ffmpeg captures can pause into segments (#200).
     ...(f.capture && f.backend !== "wgc" && !f.replay
       ? {

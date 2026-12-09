@@ -18,6 +18,7 @@ import { getRawWindows, MinimizedWindowError, resolveWindowBounds, selectWindow,
 import { wgcAvailable } from "./ffmpeg.js";
 import { confirmCapture } from "./consent.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CaptureBackend } from "./sessions.js";
 import { chooseBackend, isOccluded, minimizeWindow, pinWindow, restoreWindow, type CaptureMode, type WindowPin } from "./windowControl.js";
 
 export interface ResolvedTarget {
@@ -31,7 +32,7 @@ export interface ResolveOptions {
   /** For window: targets, refuse the substring fallback (#89). */
   exactTitle?: boolean;
   /** The capture backend: "wgc" may pick a cloaked window, gdigrab may not (#227). */
-  backend?: "gdigrab" | "wgc" | "ddagrab";
+  backend?: CaptureBackend;
 }
 
 /** Resolve a raw target spec into builder-ready (target, monitors). */
@@ -67,7 +68,7 @@ export async function resolveCaptureTarget(
 export interface PrepareOptions {
   exactTitle?: boolean;
   /** The backend the caller named; unset lets a window target choose. */
-  backend?: "gdigrab" | "wgc" | "ddagrab";
+  backend?: CaptureBackend;
   /** true keeps the window on top for the capture; false never pins. */
   alwaysOnTop?: boolean;
   mode: CaptureMode;
@@ -81,7 +82,7 @@ export interface PrepareOptions {
 
 export interface PreparedCapture {
   resolved: ResolvedTarget;
-  backend: "gdigrab" | "wgc" | "ddagrab";
+  backend: CaptureBackend;
   /** The window should be pinned on top while capturing: call holdPin. */
   pin: boolean;
   /** The window was minimized and has been restored without focus. */

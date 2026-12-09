@@ -22,77 +22,77 @@ import { evenTimes, previewSheetPath, renderContactSheet } from "./sheet.js";
 /** The pipeline as a function (#417): the timeline tool renders clips with
  * their own steps through it. Throws on failure. */
 export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Promise<{ value: Record<string, unknown>; images?: ImageContent[] }> {
-    const { ffmpeg } = requireFfmpeg();
-    const dryRun = args.dryRun ?? false;
-    const req = await resolveRequest(args);
-    const clicks = checkSteps(req.steps, req.input);
-    const idle = await scanIdle(ffmpeg, req, extra.signal);
-    const steps = pickStabilizers(await resolveSecrets(req, dryRun, extra.signal));
-    const work = mkdtempSync(join(tmpdir(), "screencast-pipeline-"));
-    // Two-pass stats stay in the temporary folder (#428).
-    if (req.encode) req.encode.passlog = join(work, "pass");
-    try {
-      const assets = await prepareAssets(steps, req, work, dryRun);
-      // An export_gif tail renders to a temporary mp4 first; a dry run names it plainly.
-      const target = req.gif ? (dryRun ? "<temporary stage1.mp4>" : join(work, "stage1.mp4")) : req.output;
-      const measured = { idle, clicks, audio: {} as Record<number, AudioMeasurements>, subtitles: {} as Record<number, string> };
-      // A vidstab step's motion file lives in the temporary folder, so it goes with it (#432).
-      const basePlanner = makePlanner(steps, req, assets, measured, target);
-      const planner = (chaptersFile?: string) => (dryRun ? basePlanner(chaptersFile) : placeTrf(basePlanner(chaptersFile), (i) => join(work, `s${i}_stabilize.trf`)));
-      // A dry run skips the probes and reports them as measuredOnRun.
-      const resolved = dryRun ? { plan: planner(), transcribed: false } : await resolvePending(ffmpeg, steps, req, planner, measured, work, extra);
-      const { plan, chapters, markers } = req.chapters
-        ? await addChapters(resolved.plan, planner, req, work, dryRun, extra.signal)
-        : { plan: resolved.plan, chapters: [], markers: [] };
-      const detects = plan.stabilize.flatMap((s) => (s.args ? [s.args] : []));
-      const result = {
-        ...(args.recipe && { recipe: args.recipe, expandedSteps: steps }),
-        steps: plan.summary,
-        ...(dryRun && plan.pending.length > 0 && { measuredOnRun: plan.pending.map((p) => `step ${p.step + 1}: ${p.kind}`) }),
-        processes: (plan.gif ? 2 : 1) + detects.length + (plan.export?.twoPass ? 1 : 0),
-        // Which stabilizer ran (#432).
-        ...(plan.stabilize.length > 0 && { stabilize: [...new Set(plan.stabilize.map((s) => s.method))].join(", ") }),
-        width: plan.width,
-        height: plan.height,
-        durationSec: plan.durationSec,
-        ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
-        ...(chapters.length > 0 && { chapters }),
-        ...(plan.export && { encode: plan.export.summary }),
-      };
-      const warnings = () => (req.warnings.length > 0 ? { warnings: req.warnings } : {});
-      if (dryRun) return { value: { dryRun: true, ...result, ...warnings(), ffmpegArgs: plan.args } };
+  const { ffmpeg } = requireFfmpeg();
+  const dryRun = args.dryRun ?? false;
+  const req = await resolveRequest(args);
+  const clicks = checkSteps(req.steps, req.input);
+  const idle = await scanIdle(ffmpeg, req, extra.signal);
+  const steps = pickStabilizers(await resolveSecrets(req, dryRun, extra.signal));
+  const work = mkdtempSync(join(tmpdir(), "screencast-pipeline-"));
+  // Two-pass stats stay in the temporary folder (#428).
+  if (req.encode) req.encode.passlog = join(work, "pass");
+  try {
+    const assets = await prepareAssets(steps, req, work, dryRun);
+    // An export_gif tail renders to a temporary mp4 first; a dry run names it plainly.
+    const target = req.gif ? (dryRun ? "<temporary stage1.mp4>" : join(work, "stage1.mp4")) : req.output;
+    const measured = { idle, clicks, audio: {} as Record<number, AudioMeasurements>, subtitles: {} as Record<number, string> };
+    // A vidstab step's motion file lives in the temporary folder, so it goes with it (#432).
+    const basePlanner = makePlanner(steps, req, assets, measured, target);
+    const planner = (chaptersFile?: string) => (dryRun ? basePlanner(chaptersFile) : placeTrf(basePlanner(chaptersFile), (i) => join(work, `s${i}_stabilize.trf`)));
+    // A dry run skips the probes and reports them as measuredOnRun.
+    const resolved = dryRun ? { plan: planner(), transcribed: false } : await resolvePending(ffmpeg, steps, req, planner, measured, work, extra);
+    const { plan, chapters, markers } = req.chapters
+      ? await addChapters(resolved.plan, planner, req, work, dryRun, extra.signal)
+      : { plan: resolved.plan, chapters: [], markers: [] };
+    const detects = plan.stabilize.flatMap((s) => (s.args ? [s.args] : []));
+    const result = {
+      ...(args.recipe && { recipe: args.recipe, expandedSteps: steps }),
+      steps: plan.summary,
+      ...(dryRun && plan.pending.length > 0 && { measuredOnRun: plan.pending.map((p) => `step ${p.step + 1}: ${p.kind}`) }),
+      processes: (plan.gif ? 2 : 1) + detects.length + (plan.export?.twoPass ? 1 : 0),
+      // Which stabilizer ran (#432).
+      ...(plan.stabilize.length > 0 && { stabilize: [...new Set(plan.stabilize.map((s) => s.method))].join(", ") }),
+      width: plan.width,
+      height: plan.height,
+      durationSec: plan.durationSec,
+      ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
+      ...(chapters.length > 0 && { chapters }),
+      ...(plan.export && { encode: plan.export.summary }),
+    };
+    const warnings = () => (req.warnings.length > 0 ? { warnings: req.warnings } : {});
+    if (dryRun) return { value: { dryRun: true, ...result, ...warnings(), ffmpegArgs: plan.args } };
 
-      for (const f of plan.files) writeFileSync(f.path, f.content);
-      const began = Date.now();
-      // Every pass runs as a tracked job, each reporting its equal share of
-      // the progress, the final encode last (#487), after the share a whisper
-      // pass already reported (#494).
-      const passes = detects.length + (plan.export?.twoPass ? 1 : 0) + 1;
-      const base = resolved.transcribed ? TRANSCRIBE_SPAN : 0;
-      let pass = 0;
-      const span = (): [number, number] => [base + ((1 - base) * pass) / passes, base + ((1 - base) * ++pass) / passes];
-      // vidstab's first pass (#432): measure the motion each stabilize step corrects, in step order.
-      for (const d of detects) await runAuxJob(d, { durationSec: req.src.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
-      // A size target with two passes: the first only measures (#428).
-      if (plan.export?.twoPass) await runAuxJob(firstPassArgs(plan.args, target), { durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
-      // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
-      await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
-      if (req.preview) {
-        const [value, images] = await previewResult(req, plan, result, warnings(), Date.now() - began, extra.signal);
-        return { value, ...(images && { images }) };
-      }
-      if (plan.gif) {
-        const animation = await exportAnimation(target, req.output, plan.gif, extra);
-        const spec = saveSpec(req);
-        return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...spec } };
-      }
-      const sidecars = writeSidecars(req, plan, resolved.transcript, markers);
-      // Saved before the warnings are read, so a failed save is among them (#487).
-      const spec = saveSpec(req);
-      return { value: { outputPath: req.output, ...result, ...warnings(), ...sidecars, ...spec } };
-    } finally {
-      rmSync(work, { recursive: true, force: true });
+    for (const f of plan.files) writeFileSync(f.path, f.content);
+    const began = Date.now();
+    // Every pass runs as a tracked job, each reporting its equal share of
+    // the progress, the final encode last (#487), after the share a whisper
+    // pass already reported (#494).
+    const passes = detects.length + (plan.export?.twoPass ? 1 : 0) + 1;
+    const base = resolved.transcribed ? TRANSCRIBE_SPAN : 0;
+    let pass = 0;
+    const span = (): [number, number] => [base + ((1 - base) * pass) / passes, base + ((1 - base) * ++pass) / passes];
+    // vidstab's first pass (#432): measure the motion each stabilize step corrects, in step order.
+    for (const d of detects) await runAuxJob(d, { durationSec: req.src.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
+    // A size target with two passes: the first only measures (#428).
+    if (plan.export?.twoPass) await runAuxJob(firstPassArgs(plan.args, target), { durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
+    // The timeout follows the input ffmpeg decodes, not the (maybe sped-up) output (#237).
+    await runEditJob(plan.args, { output: target, durationSec: plan.durationSec, inputDurationSec: req.info.durationSec, extra, span: span() });
+    if (req.preview) {
+      const [value, images] = await previewResult(req, plan, result, warnings(), Date.now() - began, extra.signal);
+      return { value, ...(images && { images }) };
     }
+    if (plan.gif) {
+      const animation = await exportAnimation(target, req.output, plan.gif, extra);
+      const spec = saveSpec(req);
+      return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...spec } };
+    }
+    const sidecars = writeSidecars(req, plan, resolved.transcript, markers);
+    // Saved before the warnings are read, so a failed save is among them (#487).
+    const spec = saveSpec(req);
+    return { value: { outputPath: req.output, ...result, ...warnings(), ...sidecars, ...spec } };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 /** Choose each stabilize step's method (#432): vidstab when this ffmpeg has

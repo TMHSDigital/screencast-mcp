@@ -4,7 +4,8 @@
  * Target grammar (a single string so an agent never has to juggle quoting):
  *   full                 - the whole virtual desktop
  *   monitor:<index>      - one display; 0 is primary (see monitors.ts)
- *   window:<title>       - a window by exact title (everything after the colon)
+ *   window:<title>       - a window by title (everything after the colon); also
+ *                          window:exe=<app.exe> and window:hwnd=<n> (resolveTarget.ts)
  *   region:<x>,<y>,<w>,<h> - an absolute pixel rectangle on the virtual desktop
  *
  * Everything here is pure (the monitor list is passed in), so the offset math
@@ -316,7 +317,7 @@ export function captureKeyframeArgs(fps: number): string[] {
 
 /** Fragmented mp4: keeps the file playable even if the process is killed
  * before the trailing moov atom would normally be written. */
-const FRAGMENTED_MP4 = ["-movflags", "+frag_keyframe+empty_moov+default_base_moof"];
+export const FRAGMENTED_MP4 = ["-movflags", "+frag_keyframe+empty_moov+default_base_moof"];
 
 /** Build the full ffmpeg argument vector for a recording (gdigrab -> mp4). */
 export function buildCaptureArgs(target: Target, opts: CaptureOptions): string[] {

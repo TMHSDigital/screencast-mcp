@@ -14,10 +14,11 @@
  * One RedrawWindow at start (the same repaint a window gets when uncovered)
  * produces the first frame. The recorder speaks ffmpeg's protocol to the
  * session code: "q" on stdin (or the duration cap) finalizes the file and
- * exits 0. Everything in this module is pure.
+ * exits 0. Everything in this module is pure, except that nudgeScript reads
+ * where the compiled shims are cached (under SCREENCAST_HOME).
  */
 import { ScreencastError } from "./errors.js";
-import { buildAudioInputArgs } from "./targets.js";
+import { buildAudioInputArgs, FRAGMENTED_MP4 } from "./targets.js";
 import { aacArgs } from "./encode.js";
 import { addTypeCached, shimCacheDir } from "./powershell.js";
 import { stopFilePath } from "./sidecars.js";
@@ -120,7 +121,7 @@ export function buildWgcEncodeArgs(width: number, height: number, cfg: WgcRecord
     // The recorder stops by closing stdin; a live device never ends, so the
     // output ends with the video.
     ...(cfg.audioDevice ? [...aacArgs(), "-shortest"] : []),
-    "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+    ...FRAGMENTED_MP4,
     cfg.output,
   ];
 }
@@ -146,9 +147,6 @@ export function framesToWrite(written: number, due: number, queuedBytes: number,
   return Math.max(0, Math.min(owed, room));
 }
 
-/** What the recorder prints when its first frame is written: the same shape as
- * ffmpeg's input banner, so parseCaptureStart aligns the input event log
- * (#118) exactly as it does for gdigrab. */
 /** The wgc recorder's exit code when the recorded window closed (#240). */
 export const WGC_WINDOW_CLOSED_EXIT = 3;
 
@@ -163,6 +161,9 @@ export function wgcStopFile(output: string): string {
   return stopFilePath(output);
 }
 
+/** What the recorder prints when its first frame is written: the same shape as
+ * ffmpeg's input banner, so parseCaptureStart aligns the input event log
+ * (#118) exactly as it does for gdigrab. */
 export function startBanner(epochMs: number): string {
   return `Input #0, wgc, from 'window':\n  Duration: N/A, start: ${(epochMs / 1000).toFixed(6)}, bitrate: N/A\n`;
 }

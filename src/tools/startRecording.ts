@@ -42,6 +42,7 @@ import {
   resolveEncoder,
   startWithEncoderFallback,
   type EncoderPick,
+  type VideoEncoder,
 } from "../utils/gpu.js";
 import {
   attachExitHandler,
@@ -500,7 +501,7 @@ function sessionRecordFor(
     spawnedAt: number;
     captureOpts: SegmentCapture["opts"];
     webcam: SegmentCapture["webcam"];
-    encoder: string;
+    encoder: VideoEncoder;
     evPaths: { raw: string; jsonl: string } | null;
     keyMode: KeyMode;
     webcamRaw?: string;

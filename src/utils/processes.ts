@@ -94,7 +94,8 @@ export function isRecorderProcessAsync(pid: number | null, image: string): Promi
   });
 }
 
-/** Forcefully terminate a pid tree (used only for orphan reaping). */
+/** Forcefully terminate a pid tree: the last step of a stop or pause that did
+ * not end gracefully, a failed start or resume, and orphan reaping. */
 export function killPid(pid: number): void {
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {

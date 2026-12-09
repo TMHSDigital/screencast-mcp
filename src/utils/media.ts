@@ -199,8 +199,6 @@ export interface CropRect {
   height: number;
 }
 
-/** Crop to a pixel rectangle. If frame dims are supplied, a rectangle that
- * runs off the frame is rejected rather than silently clamped by ffmpeg. */
 /** The crop filter for a rectangle, validated against the frame when known.
  * Shared by crop and pipeline. */
 export function cropFilter(rect: CropRect, dims?: { width: number | null; height: number | null }): string {
@@ -219,6 +217,8 @@ export function cropFilter(rect: CropRect, dims?: { width: number | null; height
   return `crop=${w}:${h}:${x}:${y}`;
 }
 
+/** Crop to a pixel rectangle. If frame dims are supplied, a rectangle that
+ * runs off the frame is rejected rather than silently clamped by ffmpeg. */
 export function buildCropArgs(
   input: string,
   output: string,
@@ -429,7 +429,6 @@ const AUDIO_CODEC: Record<AudioFormat, string[]> = {
   copy: ["-c:a", "copy"],
 };
 
-/** Strip video and write the audio track on its own (mp3 / aac / wav / copy). */
 /** Container extension that can hold a stream-copied audio codec. m4a (the old
  * blanket choice) rejects opus/vorbis/etc at header-write time, leaving a
  * broken file; Matroska audio (.mka) is the catch-all that accepts nearly any
@@ -452,6 +451,7 @@ export function copyAudioExtension(codec: string | null): string {
   }
 }
 
+/** Strip video and write the audio track on its own (mp3 / aac / wav / copy). */
 export function buildExtractAudioArgs(
   input: string,
   output: string,
@@ -467,8 +467,8 @@ export interface Segment {
   end: number;
 }
 
-/** Extract one frame-accurate sub-segment. Unlike trim (stream copy, snaps to a
- * keyframe), clip re-encodes so the cut lands exactly on start/end: an input
+/** Extract one frame-accurate sub-segment. Like trim's default, clip
+ * re-encodes so the cut lands exactly on start/end: an input
  * -ss with a re-encode decodes from the keyframe before and drops what comes
  * before start. -t (a duration) avoids the -to seek ambiguity. Output-side
  * -ss gave the same frames but sometimes never produced one on Windows CI

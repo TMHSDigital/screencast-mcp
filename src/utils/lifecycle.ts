@@ -88,8 +88,8 @@ async function quitChild(child: ChildProcess, pid: number | null, gracefulMs: nu
   const exited = await waitForExit(child, gracefulMs);
   if (!exited && pid !== null) {
     killPid(pid);
-    await waitForPidExit(pid, 2000);
-    await waitForExit(child, 2000);
+    await waitForPidExit(pid, KILL_WAIT_MS);
+    await waitForExit(child, KILL_WAIT_MS);
   }
   return exited && delivered;
 }
@@ -140,6 +140,11 @@ export async function joinSegments(
 
 /** What a session operation is doing. */
 export type SessionOpKind = "pause" | "resume" | "stop";
+
+/** How long a recorder gets to finalize its file after "q" before it is killed. */
+const GRACEFUL_STOP_MS = 8000;
+/** How long to wait for a killed process to be gone. */
+const KILL_WAIT_MS = 2000;
 
 /** Pause, resume and stop in flight, per store and session id (#252). One
  * operation runs at a time per session: a second call of the same kind (an
@@ -232,7 +237,7 @@ async function runPause(
   store.beginQuit(record.id, "pause");
   try {
     const pausedAt = Date.now();
-    const graceful = await quitChild(child!, record.pid, opts.gracefulMs ?? 8000);
+    const graceful = await quitChild(child!, record.pid, opts.gracefulMs ?? GRACEFUL_STOP_MS);
     // As stop does: a recorder that is still running is not paused; the
     // record stays "recording" with its pid and child (#488).
     if (!graceful && record.pid !== null && isAlive(record.pid)) {
@@ -271,7 +276,7 @@ export async function stopAll(
     const record = store.get(id);
     if (!record) return;
     try {
-      await stopSession(store, record, { reason: "shutdown", probe, gracefulMs: Math.min(8000, capMs) });
+      await stopSession(store, record, { reason: "shutdown", probe, gracefulMs: Math.min(GRACEFUL_STOP_MS, capMs) });
     } catch (err) {
       process.stderr.write(
         `Stopping ${id} on shutdown failed: ${errorMessage(err)}\n`,
@@ -332,7 +337,7 @@ async function runStop(
     if (child && child.stdin && child.stdin.writable) {
       // The same quit-then-kill sequence pause uses, which also waits for the
       // child handle so the file is released before a join or probe (#310).
-      graceful = await quitChild(child, record.pid, opts.gracefulMs ?? 8000);
+      graceful = await quitChild(child, record.pid, opts.gracefulMs ?? GRACEFUL_STOP_MS);
       if (!graceful && record.pid !== null && isAlive(record.pid)) throw stillRunning(record.pid);
     } else if (record.pid !== null && isAlive(record.pid)) {
       // Cross-restart stop: no stdin handle. Act on the pid only while it is
@@ -342,12 +347,12 @@ async function runStop(
         if (stopFile) {
           // The wgc recorder finalizes when its stop file appears.
           writeFileSync(stopFile, "");
-          await waitForPidExit(record.pid, opts.gracefulMs ?? 8000);
+          await waitForPidExit(record.pid, opts.gracefulMs ?? GRACEFUL_STOP_MS);
           graceful = !isAlive(record.pid);
         }
         if (isAlive(record.pid)) {
           killPid(record.pid);
-          await waitForPidExit(record.pid, 2000);
+          await waitForPidExit(record.pid, KILL_WAIT_MS);
         }
         if (isAlive(record.pid)) throw stillRunning(record.pid);
       }

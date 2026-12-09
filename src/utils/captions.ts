@@ -4,7 +4,7 @@
  *
  * Whisper's SRT needs tidying: it numbers cues from 0 and lets consecutive
  * cues overlap (one starting before the previous ends), which some players
- * render as two stacked lines. normalizeSrt fixes both. Builders and the SRT
+ * render as two stacked lines. normalizeCues fixes both. Builders and the SRT
  * handling are pure.
  */
 import { existsSync, readdirSync } from "node:fs";

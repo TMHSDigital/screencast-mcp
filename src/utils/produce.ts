@@ -559,7 +559,7 @@ export function exportPresetParts(
   platform: Platform,
   fit: ReframeFit = "pad",
   tag = "",
-): { vf: string; af?: string; encode: string[]; width: number; height: number } {
+): { vf: string; af?: string; encode: string[]; width: number; height: number; fps: number } {
   const p = PLATFORM_PRESETS[platform];
   if (!p) throw new ScreencastError(`Unknown platform "${platform}".`);
   const dim = ASPECT_DIMS[p.aspect];
@@ -591,6 +591,7 @@ export function exportPresetParts(
     ],
     width: dim.w,
     height: dim.h,
+    fps: p.fps,
   };
 }
 

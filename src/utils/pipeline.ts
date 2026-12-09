@@ -1067,7 +1067,7 @@ function planExportPreset(s: Extract<PipelineStep, { op: "export_preset" }>, sta
   state.encode = p.encode;
   state.W = p.width;
   state.H = p.height;
-  state.fps = 30;
+  state.fps = p.fps;
   state.audioReencode = true;
   state.summary.push(`export_preset ${s.platform}`);
 }

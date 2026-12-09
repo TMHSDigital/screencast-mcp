@@ -23,6 +23,7 @@ import { homeRoot } from "./paths.js";
 import { isAlive } from "./processes.js";
 import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
 import type { RawWindow, WindowQuery } from "./windows.js";
+import type { CaptureBackend } from "./sessions.js";
 
 /** The user32 calls the scripts below use. */
 const SHIM_SRC = `using System;using System.Runtime.InteropServices;
@@ -122,7 +123,7 @@ export type CaptureMode = "record" | "still";
 
 export interface BackendChoiceInput {
   /** The backend the caller asked for, if any. */
-  requested?: "gdigrab" | "wgc" | "ddagrab";
+  requested?: CaptureBackend;
   /** alwaysOnTop as passed: true forces a pin, false forbids one. */
   alwaysOnTop?: boolean;
   isWindow: boolean;
@@ -136,7 +137,7 @@ export interface BackendChoiceInput {
 }
 
 export interface BackendChoice {
-  backend: "gdigrab" | "wgc" | "ddagrab";
+  backend: CaptureBackend;
   /** Pin the window on top for the capture. */
   pin: boolean;
   /** Why the automatic choice was made, for the result. */
