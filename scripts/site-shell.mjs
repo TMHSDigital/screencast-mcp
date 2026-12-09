@@ -35,7 +35,7 @@ export function page({ path, title, description, root, crumbs, body, type = "art
   <meta name="twitter:image" content="https://tmhsdigital.github.io/screencast-mcp/media/og.png">
   <link rel="preload" href="${root}fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="${root}fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <script>document.documentElement.classList.add("js")</script>
+  <script>(function(d){d.classList.add("js");d.setAttribute("data-aspect","wide");try{if(localStorage.getItem("sc-aspect")==="4:3")d.removeAttribute("data-aspect")}catch(e){}})(document.documentElement)</script>
   <link rel="stylesheet" href="${root}site.css">
 </head>
 <body>

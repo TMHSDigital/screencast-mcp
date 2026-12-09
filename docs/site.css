@@ -591,3 +591,48 @@ html { scrollbar-gutter: stable; }
 /* The name column takes what it needs; type and description share the rest
    (a two-column returns table no longer throws its types to the far edge). */
 @media (min-width: 641px) { table.params th:first-child { width: 1%; } }
+
+/* ---- Aspect switch: 4:3 reading column, 16:9 wide frame ----
+   Below 1280px there is no room for a second layout, so neither the switch
+   nor the markers panel exists there, whatever was chosen on a wider screen. */
+.aspect, .rail { display: none; }
+@media (min-width: 1280px) {
+  .aspect {
+    display: inline-flex; padding: 0; cursor: pointer; overflow: hidden;
+    font: inherit; letter-spacing: inherit; color: var(--dim);
+    background: none; border: 1px solid var(--line); border-radius: 4px;
+  }
+  .aspect span { padding: 0.05rem 0.45rem; }
+  .aspect span + span { border-left: 1px solid var(--line); }
+  .aspect[aria-pressed="false"] span:first-child,
+  .aspect[aria-pressed="true"] span:last-child { color: var(--desktop); background: var(--amber); }
+  .aspect:hover { border-color: var(--amber); }
+
+  /* Pages with no chapters (the 404) have no panel to make room for. */
+  [data-aspect="wide"] .wrap:not(.plain) { max-width: 1400px; padding-left: 17.5rem; }
+  /* The markers panel floats into the wrap's left padding and sticks there. */
+  [data-aspect="wide"] .rail {
+    display: block; float: left; position: sticky; top: 6.5rem;
+    width: 12.5rem; margin-left: -16rem; max-height: calc(100vh - 8rem); overflow-y: auto;
+    font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .rail::before { content: "MARKERS"; display: block; padding: 0 0 0.7rem 0.9rem; color: var(--dim); opacity: 0.7; }
+  .rail ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+  .rail a, .rail button {
+    display: flex; gap: 0.7rem; width: 100%; padding: 0.32rem 0 0.32rem 0.9rem; margin-left: -1px;
+    font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; text-decoration: none;
+    color: var(--dim); background: none; border: 0; border-left: 2px solid transparent; cursor: pointer;
+  }
+  .rail .tc { color: color-mix(in srgb, var(--amber) 60%, var(--dim)); }
+  .rail a:hover, .rail button:hover { color: var(--ink); }
+  /* The playhead: REC red marks where you are. */
+  .rail [aria-current] { color: var(--ink); border-left-color: var(--rec); }
+  .rail [aria-current] .tc { color: var(--amber); }
+  .rail :focus-visible { outline-offset: -2px; }
+
+  /* With the room, the two hero figures sit side by side like an editor's
+     source and program monitors, and the tool index takes a third column. */
+  [data-aspect="wide"] .monitors { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 2.4rem; align-items: start; }
+  [data-aspect="wide"] .monitors > figure { margin-top: 2.8rem; max-width: none; }
+  [data-aspect="wide"] #tools tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

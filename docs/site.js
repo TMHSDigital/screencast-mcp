@@ -68,10 +68,73 @@
       }
       tc.textContent = timecode(t);
       track.style.setProperty("--progress", Math.min(1, y / max));
-      var current = "";
-      for (var j = 1; j < anchors.length - 1; j++) if (y >= anchors[j].y - 1) current = anchors[j].mark.label;
+      var current = "", at = null;
+      for (var j = 1; j < anchors.length - 1; j++) if (y >= anchors[j].y - 1) { current = anchors[j].mark.label; at = anchors[j].mark; }
       chapter.textContent = current;
+      here = at;
+      marks.forEach(function (m) {
+        if (!m.row) return;
+        if (m === at) m.row.setAttribute("aria-current", "true"); else m.row.removeAttribute("aria-current");
+      });
     };
+    // The aspect switch: 4:3 is the reading column. 16:9 widens the frame and
+    // opens a markers panel in the left margin, the way an editor lists a
+    // timeline's markers beside it. Wide screens only (the CSS hides both
+    // below 1280px); the choice is kept, and applied in <head> before paint.
+    var root = document.documentElement;
+    var here = null;
+    var main = document.getElementById("main");
+    var nav = hud.querySelector(".hud-right");
+    if (main && nav && marks.length > 0 && !main.classList.contains("plain")) {
+      var rail = document.createElement("nav");
+      rail.className = "rail";
+      rail.setAttribute("aria-label", "Markers");
+      var list = document.createElement("ol");
+      marks.forEach(function (m) {
+        var li = document.createElement("li");
+        var row = document.createElement(m.el.id ? "a" : "button");
+        if (m.el.id) row.href = "#" + m.el.id;
+        else {
+          row.type = "button";
+          row.addEventListener("click", function () { m.el.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }); });
+        }
+        var t = document.createElement("span");
+        t.className = "tc";
+        t.textContent = m.tc;
+        row.appendChild(t);
+        // "CHAPTER 1 / CAPTURE" reads as "CAPTURE" in a narrow panel.
+        row.appendChild(document.createTextNode(m.label.split(" / ").pop()));
+        m.row = row;
+        li.appendChild(row);
+        list.appendChild(li);
+      });
+      rail.appendChild(list);
+      main.insertBefore(rail, main.firstChild);
+    }
+    if (main && nav) {
+      var aspect = document.createElement("button");
+      aspect.type = "button";
+      aspect.className = "aspect";
+      aspect.title = "Layout: reading column or wide";
+      aspect.setAttribute("aria-label", "Wide layout");
+      aspect.innerHTML = '<span aria-hidden="true">4:3</span><span aria-hidden="true">16:9</span>';
+      var setAspect = function (wide, keep) {
+        if (wide) root.setAttribute("data-aspect", "wide"); else root.removeAttribute("data-aspect");
+        aspect.setAttribute("aria-pressed", wide ? "true" : "false");
+        if (keep) { try { window.localStorage.setItem("sc-aspect", wide ? "16:9" : "4:3"); } catch { /* storage is blocked: the choice lasts for this page */ } }
+      };
+      setAspect(root.getAttribute("data-aspect") === "wide", false);
+      aspect.addEventListener("click", function () {
+        // Keep the reader's place: the layout reflows, the chapter stays put.
+        var ref = here ? here.el : main;
+        var before = ref.getBoundingClientRect().top;
+        setAspect(root.getAttribute("data-aspect") !== "wide", true);
+        window.scrollBy({ top: ref.getBoundingClientRect().top - before, behavior: "instant" });
+        max = measure();
+        update();
+      });
+      nav.insertBefore(aspect, nav.firstChild);
+    }
     // The timecode rewinds: click it (or Enter/Space on it) to go back to 00:00.
     tc.setAttribute("role", "button");
     tc.tabIndex = 0;
