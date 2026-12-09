@@ -5,7 +5,7 @@
  * queries. #266: masked screen text. Pure, no ffmpeg.
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -434,6 +434,32 @@ describe("search cost (#346)", () => {
       rmSync(p);
       expect(readIndexCached(p)).toBeNull();
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a scan larger than the cache keeps what it cached instead of cycling it (#497)", async () => {
+    const { readIndexCached, setIndexCacheBudgetForTests } = await import("../utils/recordingIndex.js");
+    const dir = mkdtempSync(join(tmpdir(), "sc-idxscan-"));
+    const paths = Array.from({ length: 6 }, (_, i) => join(dir, `s${i}.mp4.index.json`));
+    paths.forEach((p, i) => writeIndex(p, makeIndex([{ start: 0, end: 1, ocr: [`scan ${i}`] }])));
+    const size = statSync(paths[0]!).size;
+    // Room for three of the six (the sizes differ by a byte at most).
+    const prev = setIndexCacheBudgetForTests(size * 3 + 2);
+    try {
+      const scan = () => paths.map((p) => readIndexCached(p, { evict: false }));
+      const first = scan();
+      const second = scan();
+      // The first three stay cached and are hits on every scan.
+      for (let i = 0; i < 3; i++) expect(second[i]).toBe(first[i]);
+      // The rest are read again, without pushing the first three out.
+      for (let i = 3; i < 6; i++) expect(second[i]).not.toBe(first[i]);
+      expect(scan()[0]).toBe(first[0]);
+      // An ordinary read still evicts, least recently used first.
+      const lru = paths.map((p) => readIndexCached(p));
+      expect(readIndexCached(paths[5]!)).toBe(lru[5]);
+    } finally {
+      setIndexCacheBudgetForTests(prev);
       rmSync(dir, { recursive: true, force: true });
     }
   });

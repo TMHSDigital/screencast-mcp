@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `step_guide` with `format: "html"` encodes the page's screenshots a few at a time on each size rung: a 25-step guide from 1080p went from 40–44 s to about 35 s, with the same page (#497).
 - `bug_report` with a custom `secretPattern` masks every step in one pass instead of one per step (each pass of a custom pattern sets up its own sandbox): 2,000 steps went from 1.2 s to 8 ms, with the same text (#497).
 - `stop_recording` checks whether a session belongs to another running server instance, and whether a pid is still the recorder it started, without blocking the server (those checks run PowerShell and tasklist); `save_replay` copies the buffer's segments a few at a time (#497).
+- `search_recording` without an input (a library search) keeps the indexes it has cached instead of cycling them: once the library's indexes passed the 64 MB cache, every search re-read and re-parsed all of them, because each scan evicted exactly the files the next one read first. Now the ones that fit stay cached across searches (#497).
 - `doctor` runs its ffmpeg, ffprobe, `where` and devices probes at once and off the event loop: other tool calls' progress no longer freezes for the call; the longest stall went from about 540 ms to 145 ms (#497).
 
 ### Documentation

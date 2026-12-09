@@ -51,7 +51,8 @@ export function register(server: McpServer): void {
             throw new ScreencastError("images needs one recording.", "Pass input or sessionId, or search the library with images: 0.");
           }
           const entries = listLibraryIndexes(homeRoot()).flatMap((indexPath) => {
-            const index = readIndexCached(indexPath);
+            // A scan keeps the cache it finds rather than cycling it (#497).
+            const index = readIndexCached(indexPath, { evict: false });
             return index ? [{ indexPath, index }] : [];
           });
           const res = searchLibrary(entries, args.query, { regex: args.regex === true, limit: args.limit });

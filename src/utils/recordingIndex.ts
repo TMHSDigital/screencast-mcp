@@ -381,6 +381,15 @@ export function readIndex(path: string): RecordingIndex | null {
 const indexCache = new Map<string, { size: number; mtimeMs: number; index: RecordingIndex }>();
 export const INDEX_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 let indexCacheBytes = 0;
+let indexCacheMax = INDEX_CACHE_MAX_BYTES;
+
+/** For tests: a smaller budget, so a scan larger than the cache is cheap to
+ * build. Returns the previous budget. */
+export function setIndexCacheBudgetForTests(bytes: number): number {
+  const prev = indexCacheMax;
+  indexCacheMax = bytes;
+  return prev;
+}
 
 function dropCached(path: string): void {
   const old = indexCache.get(path);
@@ -389,7 +398,14 @@ function dropCached(path: string): void {
   indexCache.delete(path);
 }
 
-export function readIndexCached(path: string): RecordingIndex | null {
+/**
+ * `evict: false` (a library scan, #497): use what is cached, and cache a new
+ * index only if it fits without evicting anything. A scan that reads every
+ * index in the same order would otherwise push out, least recently used
+ * first, exactly the ones it reads first next time, so nothing beyond the
+ * budget would ever be a hit.
+ */
+export function readIndexCached(path: string, opts: { evict?: boolean } = {}): RecordingIndex | null {
   let st: { size: number; mtimeMs: number };
   try {
     st = statSync(path);
@@ -407,8 +423,9 @@ export function readIndexCached(path: string): RecordingIndex | null {
   dropCached(path);
   const index = readIndex(path);
   if (!index) return null;
-  if (st.size > INDEX_CACHE_MAX_BYTES) return index;
-  while (indexCacheBytes + st.size > INDEX_CACHE_MAX_BYTES && indexCache.size > 0) dropCached(indexCache.keys().next().value!);
+  if (st.size > indexCacheMax) return index;
+  if (opts.evict === false && indexCacheBytes + st.size > indexCacheMax) return index;
+  while (indexCacheBytes + st.size > indexCacheMax && indexCache.size > 0) dropCached(indexCache.keys().next().value!);
   indexCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, index });
   indexCacheBytes += st.size;
   return index;
