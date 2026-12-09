@@ -18,6 +18,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { SITE, esc, page } from "./site-shell.mjs";
+import { COMMON_OUTPUT_DOCS, OUTPUT_DOCS } from "./output-docs.mjs";
 import { PAGES as WORKFLOW_PAGES, WORKFLOWS, renderReel } from "./build-docs-pages.mjs";
 
 // Must match src/utils/player.ts: a client that advertises MCP Apps also sees
@@ -428,9 +429,19 @@ export function workflowUses(tools) {
   return uses;
 }
 
+/** The output fields a tool page lists (two levels deep), each with its
+ * description: the schema's own when it has one, else the docs-only text in
+ * output-docs.mjs (the schemas stay bare to keep tools/list small). */
+export function outputRowsOf(t) {
+  if (!t.outputSchema) return [];
+  return paramRows(t.outputSchema)
+    .filter((r) => !r.name.includes(".") || r.name.split(".").length <= 2)
+    .map((r) => ({ ...r, description: r.description || OUTPUT_DOCS[t.name]?.[r.name] || COMMON_OUTPUT_DOCS[r.name] || "" }));
+}
+
 export function renderToolPage(t, { prev, next, since, workflows }) {
   const inputRows = paramRows(t.inputSchema ?? {});
-  const outputRows = t.outputSchema ? paramRows(t.outputSchema).filter((r) => !r.name.includes(".") || r.name.split(".").length <= 2) : [];
+  const outputRows = outputRowsOf(t);
   const example = `${t.name} ${formatJson(minimalCall(t))}`;
   let i = 0;
   const mark = (label) => `      <div class="tc-mark"><span class="tc">${tcAt(i++)}</span><span>${label}</span></div>`;

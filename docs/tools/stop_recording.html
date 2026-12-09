@@ -74,12 +74,12 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-sessionId"><td><a class="param-link" href="#out-sessionId"><code>sessionId</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
+          <tr id="out-sessionId"><td><a class="param-link" href="#out-sessionId"><code>sessionId</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Id of the recording session.</td></tr>
+          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td><code>stopped</code>; a session that had already ended keeps its status (<code>failed</code>, <code>orphaned</code>); an arm id gives <code>cancelled</code>, <code>timeout</code> or <code>failed</code>.</td></tr>
+          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path of the recording; empty when an armed start never recorded.</td></tr>
+          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Length of the recording in seconds; null when nothing was recorded or it could not be read.</td></tr>
         </tbody>
       </table>
       </div>

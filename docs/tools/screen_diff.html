@@ -80,13 +80,13 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-identical"><td><a class="param-link" href="#out-identical"><code>identical</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td></tr>
-          <tr id="out-ssim"><td><a class="param-link" href="#out-ssim"><code>ssim</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-meanDiff"><td><a class="param-link" href="#out-meanDiff"><code>meanDiff</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-changedFraction"><td><a class="param-link" href="#out-changedFraction"><code>changedFraction</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-regions"><td><a class="param-link" href="#out-regions"><code>regions</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td></tr>
+          <tr id="out-identical"><td><a class="param-link" href="#out-identical"><code>identical</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td><td>True when no changed region was found.</td></tr>
+          <tr id="out-ssim"><td><a class="param-link" href="#out-ssim"><code>ssim</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>ffmpeg's overall SSIM score for the pair; null when it could not be read.</td></tr>
+          <tr id="out-meanDiff"><td><a class="param-link" href="#out-meanDiff"><code>meanDiff</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Mean absolute brightness difference, 0 (identical) to 1.</td></tr>
+          <tr id="out-changedFraction"><td><a class="param-link" href="#out-changedFraction"><code>changedFraction</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Share of the comparison grid's cells that changed, 0 to 1.</td></tr>
+          <tr id="out-regions"><td><a class="param-link" href="#out-regions"><code>regions</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td><td>Boxes around changed areas (<code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>) in b's pixels, largest first, at most 20.</td></tr>
         </tbody>
       </table>
       </div>

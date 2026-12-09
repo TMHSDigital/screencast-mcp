@@ -89,13 +89,13 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-chapters"><td><a class="param-link" href="#out-chapters"><code>chapters</code></a> <span class="req">always</span></td><td><code class="type">object[]</code></td></tr>
-          <tr id="out-chapters.start" class="nested d1"><td><a class="param-link" href="#out-chapters.start"><code>chapters[].start</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-chapters.end" class="nested d1"><td><a class="param-link" href="#out-chapters.end"><code>chapters[].end</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-chapters.title" class="nested d1"><td><a class="param-link" href="#out-chapters.title"><code>chapters[].title</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-youtube"><td><a class="param-link" href="#out-youtube"><code>youtube</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-chapters"><td><a class="param-link" href="#out-chapters"><code>chapters</code></a> <span class="req">always</span></td><td><code class="type">object[]</code></td><td>The chapters, in order.</td></tr>
+          <tr id="out-chapters.start" class="nested d1"><td><a class="param-link" href="#out-chapters.start"><code>chapters[].start</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Where the chapter starts, in seconds.</td></tr>
+          <tr id="out-chapters.end" class="nested d1"><td><a class="param-link" href="#out-chapters.end"><code>chapters[].end</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Where the chapter ends, in seconds.</td></tr>
+          <tr id="out-chapters.title" class="nested d1"><td><a class="param-link" href="#out-chapters.title"><code>chapters[].title</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The chapter's title.</td></tr>
+          <tr id="out-youtube"><td><a class="param-link" href="#out-youtube"><code>youtube</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Chapter list for a YouTube description: one <code>timestamp title</code> line per chapter.</td></tr>
         </tbody>
       </table>
       </div>

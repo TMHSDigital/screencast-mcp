@@ -112,12 +112,12 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-sessionId"><td><a class="param-link" href="#out-sessionId"><code>sessionId</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-backend"><td><a class="param-link" href="#out-backend"><code>backend</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-sessionId"><td><a class="param-link" href="#out-sessionId"><code>sessionId</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Id of the new session, or an <code>arm-</code> id when the start waits on a trigger.</td></tr>
+          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td><code>recording</code>, or <code>armed</code> when the start waits on a trigger.</td></tr>
+          <tr id="out-backend"><td><a class="param-link" href="#out-backend"><code>backend</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Capture backend: <code>gdigrab</code>, <code>wgc</code> or <code>ddagrab</code>; <code>auto</code> for an armed start with none chosen.</td></tr>
+          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path the recording is written to; empty while armed.</td></tr>
         </tbody>
       </table>
       </div>

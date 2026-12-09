@@ -108,13 +108,13 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-clips"><td><a class="param-link" href="#out-clips"><code>clips</code></a> <span class="req">always</span></td><td><code class="type">object[]</code></td></tr>
-          <tr id="out-clips.file" class="nested d1"><td><a class="param-link" href="#out-clips.file"><code>clips[].file</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-clips.start" class="nested d1"><td><a class="param-link" href="#out-clips.start"><code>clips[].start</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-clips.length" class="nested d1"><td><a class="param-link" href="#out-clips.length"><code>clips[].length</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
+          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Length of the finished video in seconds.</td></tr>
+          <tr id="out-clips"><td><a class="param-link" href="#out-clips"><code>clips</code></a> <span class="req">always</span></td><td><code class="type">object[]</code></td><td>The main-track clips, in order, as placed.</td></tr>
+          <tr id="out-clips.file" class="nested d1"><td><a class="param-link" href="#out-clips.file"><code>clips[].file</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The clip's file, as given.</td></tr>
+          <tr id="out-clips.start" class="nested d1"><td><a class="param-link" href="#out-clips.start"><code>clips[].start</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Where the clip starts in the result, in seconds.</td></tr>
+          <tr id="out-clips.length" class="nested d1"><td><a class="param-link" href="#out-clips.length"><code>clips[].length</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>How long the clip runs, in seconds.</td></tr>
         </tbody>
       </table>
       </div>

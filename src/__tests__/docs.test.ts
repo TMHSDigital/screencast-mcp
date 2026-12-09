@@ -26,6 +26,11 @@ const toolDocs = (await import(pathToFileURL(join(root, "scripts", "tool-docs.mj
   collectTools: (create: typeof createServer, setOf: typeof toolsetOf) => Promise<Tool[]>;
   buildAll: (o: { tools: Tool[]; root: string }) => Map<string, string>;
   staleFiles: (files: Map<string, string>, root: string) => string[];
+  outputRowsOf: (t: Tool) => Array<{ name: string; description: string }>;
+};
+const outputDocs = (await import(pathToFileURL(join(root, "scripts", "output-docs.mjs")).href)) as {
+  COMMON_OUTPUT_DOCS: Record<string, string>;
+  OUTPUT_DOCS: Record<string, Record<string, string>>;
 };
 
 let tools: Tool[] = [];
@@ -45,6 +50,24 @@ describe("generated docs are fresh (#202)", () => {
   it("every generated file matches a regeneration from the registry (run `npm run docs`)", () => {
     const stale = toolDocs.staleFiles(files, root);
     expect(stale, `stale generated files; run \`npm run docs\`:\n${stale.join("\n")}`).toEqual([]);
+  });
+  // Output schemas carry no descriptions (tools/list has a size budget), so
+  // the tool pages take them from scripts/output-docs.mjs.
+  it("describes every output field a tool page lists, with no entry for a field that is gone", () => {
+    const blank: string[] = [];
+    const listed = new Set<string>();
+    const commonUsed = new Set<string>();
+    for (const tool of tools) {
+      for (const row of toolDocs.outputRowsOf(tool)) {
+        listed.add(`${tool.name}.${row.name}`);
+        if (!row.description) blank.push(`${tool.name}.${row.name}`);
+        if (!outputDocs.OUTPUT_DOCS[tool.name]?.[row.name] && outputDocs.COMMON_OUTPUT_DOCS[row.name]) commonUsed.add(row.name);
+      }
+    }
+    expect(blank, "add these to scripts/output-docs.mjs").toEqual([]);
+    const gone = Object.entries(outputDocs.OUTPUT_DOCS).flatMap(([tool, fields]) => Object.keys(fields).map((name) => `${tool}.${name}`).filter((key) => !listed.has(key)));
+    expect(gone, "remove these from scripts/output-docs.mjs").toEqual([]);
+    expect(Object.keys(outputDocs.COMMON_OUTPUT_DOCS).filter((name) => !commonUsed.has(name)), "unused common entries").toEqual([]);
   });
   it("covers every registered tool with a page, a README row, and a home-page row", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([...registered].sort());

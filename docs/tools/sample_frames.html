@@ -84,12 +84,12 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary and any inline images:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-frameDir"><td><a class="param-link" href="#out-frameDir"><code>frameDir</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-frameCount"><td><a class="param-link" href="#out-frameCount"><code>frameCount</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td></tr>
-          <tr id="out-frames"><td><a class="param-link" href="#out-frames"><code>frames</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td></tr>
-          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-frameDir"><td><a class="param-link" href="#out-frameDir"><code>frameDir</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Folder the frames were written to.</td></tr>
+          <tr id="out-frameCount"><td><a class="param-link" href="#out-frameCount"><code>frameCount</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td><td>Number of frames this call wrote.</td></tr>
+          <tr id="out-frames"><td><a class="param-link" href="#out-frames"><code>frames</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td><td>Paths of the PNG frames this call wrote.</td></tr>
+          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>How frames were picked, with its setting: <code>fps=&lt;n&gt;</code>, <code>timestamps=[...]</code> or <code>scenes (threshold &lt;n&gt;)</code>.</td></tr>
         </tbody>
       </table>
       </div>

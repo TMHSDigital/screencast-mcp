@@ -65,11 +65,11 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-devices"><td><a class="param-link" href="#out-devices"><code>devices</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td></tr>
-          <tr id="out-loopbackDevice"><td><a class="param-link" href="#out-loopbackDevice"><code>loopbackDevice</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td></tr>
-          <tr id="out-note"><td><a class="param-link" href="#out-note"><code>note</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-devices"><td><a class="param-link" href="#out-devices"><code>devices</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td><td>Names of the DirectShow audio devices.</td></tr>
+          <tr id="out-loopbackDevice"><td><a class="param-link" href="#out-loopbackDevice"><code>loopbackDevice</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td><td>The device that likely captures system audio; null when none was found.</td></tr>
+          <tr id="out-note"><td><a class="param-link" href="#out-note"><code>note</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>How to use the loopback device, or what to do when there is none.</td></tr>
         </tbody>
       </table>
       </div>

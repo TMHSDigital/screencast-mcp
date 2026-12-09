@@ -77,12 +77,12 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-srtPath"><td><a class="param-link" href="#out-srtPath"><code>srtPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-cues"><td><a class="param-link" href="#out-cues"><code>cues</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td></tr>
-          <tr id="out-text"><td><a class="param-link" href="#out-text"><code>text</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path of the SRT file written.</td></tr>
+          <tr id="out-srtPath"><td><a class="param-link" href="#out-srtPath"><code>srtPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The same path as <code>outputPath</code>, under its older name.</td></tr>
+          <tr id="out-cues"><td><a class="param-link" href="#out-cues"><code>cues</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td><td>Number of subtitle cues written; 0 when no speech was recognised.</td></tr>
+          <tr id="out-text"><td><a class="param-link" href="#out-text"><code>text</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The transcript as plain text, cut off after 4000 characters.</td></tr>
         </tbody>
       </table>
       </div>

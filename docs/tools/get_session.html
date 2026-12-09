@@ -72,13 +72,13 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-id"><td><a class="param-link" href="#out-id"><code>id</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-alive"><td><a class="param-link" href="#out-alive"><code>alive</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td></tr>
-          <tr id="out-fileExists"><td><a class="param-link" href="#out-fileExists"><code>fileExists</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td></tr>
+          <tr id="out-id"><td><a class="param-link" href="#out-id"><code>id</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The session id, or the <code>arm-</code> id of an armed start.</td></tr>
+          <tr id="out-status"><td><a class="param-link" href="#out-status"><code>status</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td><code>recording</code>, <code>paused</code>, <code>stopped</code>, <code>failed</code> or <code>orphaned</code>; an arm id gives <code>armed</code>, <code>starting</code>, <code>started</code>, <code>timeout</code>, <code>cancelled</code> or <code>failed</code>.</td></tr>
+          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path of the session's recording file; empty for an arm id.</td></tr>
+          <tr id="out-alive"><td><a class="param-link" href="#out-alive"><code>alive</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td><td>True while the capture process runs, or for a paused session the server holding it.</td></tr>
+          <tr id="out-fileExists"><td><a class="param-link" href="#out-fileExists"><code>fileExists</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td><td>Whether the recording file is on disk.</td></tr>
         </tbody>
       </table>
       </div>

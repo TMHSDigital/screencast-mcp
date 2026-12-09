@@ -90,15 +90,15 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-outcome"><td><a class="param-link" href="#out-outcome"><code>outcome</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-elapsedSec"><td><a class="param-link" href="#out-elapsedSec"><code>elapsedSec</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-regions"><td><a class="param-link" href="#out-regions"><code>regions</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td></tr>
-          <tr id="out-origin"><td><a class="param-link" href="#out-origin"><code>origin</code></a> <span class="req">always</span></td><td><code class="type">object</code></td></tr>
-          <tr id="out-origin.x" class="nested d1"><td><a class="param-link" href="#out-origin.x"><code>origin.x</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-origin.y" class="nested d1"><td><a class="param-link" href="#out-origin.y"><code>origin.y</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
+          <tr id="out-outcome"><td><a class="param-link" href="#out-outcome"><code>outcome</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td><code>changed</code>, <code>settled</code>, <code>matched</code> (mode text), <code>timeout</code> or <code>cancelled</code>.</td></tr>
+          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>The mode that ran: <code>change</code>, <code>settle</code> or <code>text</code>.</td></tr>
+          <tr id="out-elapsedSec"><td><a class="param-link" href="#out-elapsedSec"><code>elapsedSec</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Seconds waited until the outcome.</td></tr>
+          <tr id="out-regions"><td><a class="param-link" href="#out-regions"><code>regions</code></a> <span class="req">always</span></td><td><code class="type">any[]</code></td><td>Boxes (<code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>) of what changed, or of the matched text, in screenshot pixels.</td></tr>
+          <tr id="out-origin"><td><a class="param-link" href="#out-origin"><code>origin</code></a> <span class="req">always</span></td><td><code class="type">object</code></td><td>The target's top-left corner on the desktop; add it to a region for desktop pixels.</td></tr>
+          <tr id="out-origin.x" class="nested d1"><td><a class="param-link" href="#out-origin.x"><code>origin.x</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Desktop x of the target's left edge, in pixels.</td></tr>
+          <tr id="out-origin.y" class="nested d1"><td><a class="param-link" href="#out-origin.y"><code>origin.y</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Desktop y of the target's top edge, in pixels.</td></tr>
         </tbody>
       </table>
       </div>

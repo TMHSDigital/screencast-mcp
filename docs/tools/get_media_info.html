@@ -72,15 +72,15 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-input"><td><a class="param-link" href="#out-input"><code>input</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-width"><td><a class="param-link" href="#out-width"><code>width</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-height"><td><a class="param-link" href="#out-height"><code>height</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-fps"><td><a class="param-link" href="#out-fps"><code>fps</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-videoCodec"><td><a class="param-link" href="#out-videoCodec"><code>videoCodec</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td></tr>
-          <tr id="out-audioCodec"><td><a class="param-link" href="#out-audioCodec"><code>audioCodec</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td></tr>
+          <tr id="out-input"><td><a class="param-link" href="#out-input"><code>input</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path of the file probed.</td></tr>
+          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Length in seconds; null when the file does not report one.</td></tr>
+          <tr id="out-width"><td><a class="param-link" href="#out-width"><code>width</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frame width in pixels, after rotation; null when there is no video stream.</td></tr>
+          <tr id="out-height"><td><a class="param-link" href="#out-height"><code>height</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frame height in pixels, after rotation; null when there is no video stream.</td></tr>
+          <tr id="out-fps"><td><a class="param-link" href="#out-fps"><code>fps</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frames per second; null when it could not be read.</td></tr>
+          <tr id="out-videoCodec"><td><a class="param-link" href="#out-videoCodec"><code>videoCodec</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td><td>Codec name of the video stream, e.g. <code>h264</code>; null when there is none.</td></tr>
+          <tr id="out-audioCodec"><td><a class="param-link" href="#out-audioCodec"><code>audioCodec</code></a> <span class="req">always</span></td><td><code class="type">string | null</code></td><td>Codec name of the audio stream, e.g. <code>aac</code>; null when there is none.</td></tr>
         </tbody>
       </table>
       </div>

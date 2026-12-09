@@ -73,14 +73,14 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary and any inline images:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="out-input"><td><a class="param-link" href="#out-input"><code>input</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-width"><td><a class="param-link" href="#out-width"><code>width</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-height"><td><a class="param-link" href="#out-height"><code>height</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-fps"><td><a class="param-link" href="#out-fps"><code>fps</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td></tr>
-          <tr id="out-hasAudio"><td><a class="param-link" href="#out-hasAudio"><code>hasAudio</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td></tr>
+          <tr id="out-input"><td><a class="param-link" href="#out-input"><code>input</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td>Path of the recording being reviewed.</td></tr>
+          <tr id="out-durationSec"><td><a class="param-link" href="#out-durationSec"><code>durationSec</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Length in seconds; null when the file does not report one.</td></tr>
+          <tr id="out-width"><td><a class="param-link" href="#out-width"><code>width</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frame width in pixels; null when there is no video stream.</td></tr>
+          <tr id="out-height"><td><a class="param-link" href="#out-height"><code>height</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frame height in pixels; null when there is no video stream.</td></tr>
+          <tr id="out-fps"><td><a class="param-link" href="#out-fps"><code>fps</code></a> <span class="req">always</span></td><td><code class="type">number | null</code></td><td>Frames per second; null when it could not be read.</td></tr>
+          <tr id="out-hasAudio"><td><a class="param-link" href="#out-hasAudio"><code>hasAudio</code></a> <span class="req">always</span></td><td><code class="type">boolean</code></td><td>Whether the file has an audio stream.</td></tr>
         </tbody>
       </table>
       </div>
