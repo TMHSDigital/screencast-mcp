@@ -98,3 +98,8 @@ mcpb-out/
 
 # Personal agent instructions (machine-local, never committed)
 CLAUDE.local.md
+
+# Local agent output: audit reports (some hold sensitive findings), UI
+# captures, and per-machine Claude Code settings. Never committed.
+.claude-reports/
+.claude/settings.local.json
