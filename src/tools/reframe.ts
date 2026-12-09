@@ -5,18 +5,14 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
-import { buildReframeArgs, type ReframeFit, ASPECTS, REFRAME_FITS } from "../utils/produce.js";
+import { buildReframeArgs, type ReframeFit } from "../utils/produce.js";
+import { reframeFields } from "../utils/stepFields.js";
 import { editOutputExt } from "../utils/media.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  aspect: z
-    .enum(ASPECTS)
-    .describe("Target aspect ratio."),
-  fit: z
-    .enum(REFRAME_FITS)
-    .optional()
-    .describe("pad (default): letterbox, nothing lost. crop: fill and center-crop."),
+  aspect: reframeFields.aspect.describe("Target aspect ratio."),
+  fit: reframeFields.fit.describe("pad (default): letterbox, nothing lost. crop: fill and center-crop."),
   output: editOutputField,
   overwrite: overwriteField,
 };

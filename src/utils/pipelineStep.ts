@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js";
-import { PLATFORMS, ASPECTS, REFRAME_FITS } from "./produce.js";
+import { PLATFORMS, REFRAME_FITS } from "./produce.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
 import { idleOptionFields, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
@@ -21,9 +21,8 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, exportGifFields, musicFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
+import { cropFields, exportGifFields, musicFields, reframeFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
 
-const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
@@ -41,7 +40,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     color: z.string().optional(),
   }),
   z.object({ op: z.literal("callout"), items: z.array(calloutItemSchema).min(1).max(50), fontFile: fontFileSchema }),
-  z.object({ op: z.literal("reframe"), aspect, fit }),
+  z.object({ op: z.literal("reframe"), ...reframeFields }),
   z.object({
     op: z.literal("zoom"),
     keyframes: z.array(zoomKeyframeSchema).min(1).max(100).optional(),

@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { speedRangeSchema } from "./idle.js";
+import { ASPECTS, PLATFORMS, REFRAME_FITS } from "./produce.js";
 
 /** trim. The step always starts somewhere; the tool may start at a marker,
  * so it takes `start` as optional. */
@@ -53,3 +54,12 @@ export const speedFields = {
   segments: z.array(speedRangeSchema).min(1).optional(),
   interpolate: z.enum(["blend", "motion"]).optional(),
 };
+
+/** How a frame is fitted to a new aspect; reframe and export_preset share it. */
+const fit = z.enum(REFRAME_FITS).optional();
+
+/** reframe. */
+export const reframeFields = { aspect: z.enum(ASPECTS), fit };
+
+/** export_preset. */
+export const exportPresetFields = { platform: z.enum(PLATFORMS), fit };
