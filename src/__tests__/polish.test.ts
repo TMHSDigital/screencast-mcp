@@ -164,6 +164,45 @@ describe("pipeline zoom follow clicks (#244)", () => {
   });
 });
 
+describe("pipeline zoom highlightClicks (#499)", () => {
+  const view = { t: 1, x: 0, y: 0, width: 160, height: 120 };
+  it("rings the clicks it follows, before the zoom, with labels of its own step", () => {
+    const steps: PipelineStep[] = [{ op: "scale", width: 320 }, { op: "zoom", follow: "clicks", highlightClicks: true }];
+    const graph = fc(planPipeline("in.mp4", "o.mp4", steps, SRC, {}, "standard", { clicks: { 1: [{ t: 2, x: 100, y: 80 }, { t: 5, x: 30, y: 40 }] } }).args);
+    expect(graph).toContain("color=c=#FF4545");
+    expect(graph).toMatch(/setpts=PTS\+2\/TB\[p1ring0\]/);
+    expect(graph).toMatch(/\[p0\]\[p1ring0\]overlay=[^;]*\[p1r0\];/);
+    // The zoom reads the ringed picture, so the rings move with it.
+    expect(graph).toMatch(/\[p1rings\][^;]*zoompan[^;]*\[p1\]/);
+  });
+  it("rings clicks with given keyframes too, in the step's pixels and time, in the asked colour", () => {
+    const steps: PipelineStep[] = [{ op: "trim", start: 1, end: 9 }, { op: "crop", x: 100, y: 50, width: 200, height: 150 }, { op: "zoom", keyframes: [view], highlightClicks: true, highlightColor: "#FFB454" }];
+    const plan = planPipeline("in.mp4", "o.mp4", steps, SRC, {}, "standard", { clicks: { 2: [{ t: 3, x: 220, y: 110 }, { t: 15, x: 220, y: 110 }, { t: 4, x: 5, y: 5 }] } });
+    // Of three logged clicks, one is after the trim and one outside the crop.
+    expect(plan.summary.at(-1)).toBe("zoom 1 keyframe(s), 1 click ring(s)");
+    const graph = fc(plan.args);
+    expect(graph).toContain("color=c=#FFB454");
+    expect(graph).toMatch(/setpts=PTS\+2\/TB\[p2ring0\]/);
+    // (220,110) is (120,60) in the crop; a 200x150 frame's ring is 40 px, centred there.
+    expect(graph).toContain("overlay=x=100:y=40:eof_action=pass[p2rings]");
+  });
+  it("draws nothing without the option, or when no click lands in the frame", () => {
+    const clicks = { 0: [{ t: 2, x: 100, y: 80 }] };
+    expect(fc(planPipeline("in.mp4", "o.mp4", [{ op: "zoom", keyframes: [view] }], SRC, {}, "standard", { clicks }).args)).not.toContain("ring");
+    const none = planPipeline("in.mp4", "o.mp4", [{ op: "zoom", keyframes: [view], highlightClicks: true }], SRC, {}, "standard", { clicks: { 0: [{ t: 2, x: 999, y: 1 }] } });
+    expect(none.summary.at(-1)).toBe("zoom 1 keyframe(s)");
+    expect(fc(none.args) + none.args.join(" ")).not.toContain("ring");
+  });
+  it("refuses rings after the frame has moved, a bad colour, and too many clicks", () => {
+    const zoom: PipelineStep = { op: "zoom", keyframes: [view], highlightClicks: true };
+    const clicks = { 1: [{ t: 2, x: 100, y: 80 }] };
+    expect(() => planPipeline("in.mp4", "o.mp4", [{ op: "reframe", aspect: "1:1" }, zoom], SRC, {}, "standard", { clicks })).toThrow(/step 2: zoom highlightClicks must come before reframe/);
+    expect(() => planPipeline("in.mp4", "o.mp4", [{ ...zoom, highlightColor: "not a colour" }], SRC, {}, "standard", { clicks: { 0: clicks[1] } })).toThrow(/highlightColor/);
+    const many = Array.from({ length: 201 }, (_, k) => ({ t: 1 + k * 0.05, x: 100, y: 80 }));
+    expect(() => planPipeline("in.mp4", "o.mp4", [zoom], SRC, {}, "standard", { clicks: { 0: many } })).toThrow(/201 clicks is more than 200 rings/);
+  });
+});
+
 describe("recipes (#244)", () => {
   const full = { hasAudio: true, hasClicks: true, transcribeBlocker: null };
   it("expands each recipe to pipeline steps", () => {

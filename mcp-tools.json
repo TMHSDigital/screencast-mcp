@@ -4555,6 +4555,12 @@
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 5
+                  },
+                  "highlightClicks": {
+                    "type": "boolean"
+                  },
+                  "highlightColor": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5060,6 +5066,9 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "bold": {
+                    "type": "boolean"
                   },
                   "fontFile": {
                     "description": "Font: .ttf/.otf/.ttc path or C:\\Windows\\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.",

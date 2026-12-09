@@ -941,6 +941,8 @@ Parameters:
 - `steps[zoom].maxZoom` (number; ≥ 1, ≤ 6)
 - `steps[zoom].holdSec` (number; > 0, ≤ 30)
 - `steps[zoom].transitionSec` (number; > 0, ≤ 5)
+- `steps[zoom].highlightClicks` (boolean)
+- `steps[zoom].highlightColor` (string)
 - `steps[cut].ranges` (object[]; required, at least 1 items, at most 200 items): Seconds to remove; overlaps merge.
 - `steps[cut].ranges[].start` (number; required, ≥ 0)
 - `steps[cut].ranges[].end` (number; required, > 0)
@@ -1010,6 +1012,7 @@ Parameters:
 - `steps[title_card].bg` (string)
 - `steps[title_card].fontColor` (string)
 - `steps[title_card].fontSize` (integer; > 0)
+- `steps[title_card].bold` (boolean)
 - `steps[title_card].fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `steps[title_card].subtitle` (string; at most 300 characters)
 - `steps[title_card].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")

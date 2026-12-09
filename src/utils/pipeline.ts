@@ -24,10 +24,11 @@
  * after it land on the cut timeline.
  */
 import { ScreencastError } from "./errors.js";
+import { validateColor } from "./validate.js";
 import { atempoChain, cropFilter, redactSteps, scaleFilter, scaledSize, trimSpan } from "./media.js";
 import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
-import { keyframesToViews, planClickZoom, zoomFilter, DEFAULT_TRANSITION_SEC, type ClickPoint } from "./zoom.js";
+import { keyframesToViews, planClickZoom, ringFilters, zoomFilter, DEFAULT_RING_COLOR, DEFAULT_TRANSITION_SEC, MAX_RINGS, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
 import { movesContent } from "./stepEffects.js";
@@ -632,27 +633,32 @@ function planReframe(s: Extract<PipelineStep, { op: "reframe" }>, state: PlanSta
 }
 
 function planZoom(s: Extract<PipelineStep, { op: "zoom" }>, state: PlanState, ctx: StepCtx): void {
-  const { at, chain, i, mark, opts } = ctx;
+  const { at, chain, i, mark, opts, tag } = ctx;
   const transition = s.transitionSec ?? DEFAULT_TRANSITION_SEC;
   let kfs = s.keyframes;
   let from = "";
-  if (s.follow === "clicks") {
-    if (kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
+  if (s.follow === "clicks" && kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
+  const ringColor = s.highlightClicks ? validateColor(s.highlightColor ?? DEFAULT_RING_COLOR, "highlightColor") : null;
+  // The logged clicks, to follow and to ring.
+  let clicks: ClickPoint[] = [];
+  if (s.follow === "clicks" || s.highlightClicks) {
     if (!state.geo) {
       throw new ScreencastError(
-        `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform, stabilize or another zoom; the logged click positions no longer match the frame.`,
+        `step ${at}: zoom ${s.follow === "clicks" ? 'follow "clicks"' : "highlightClicks"} must come before reframe, backdrop, transform, stabilize or another zoom; the logged click positions no longer match the frame.`,
       );
     }
     const g = state.geo;
     const logged = opts.clicks?.[i];
     if (!logged) throw new ScreencastError(`Internal: missing clicks for step ${at}.`);
     // Clicks are on the source's clock and pixels; move them onto this step's.
-    const clicks = logged.flatMap((c) => {
+    clicks = logged.flatMap((c) => {
       const t = mapTime(c.t, state.timeOps);
       const x = c.x * g.sx + g.ox;
       const y = c.y * g.sy + g.oy;
       return t !== null && x >= 0 && x < state.W && y >= 0 && y < state.H ? [{ t, x, y }] : [];
     });
+  }
+  if (s.follow === "clicks") {
     kfs = planClickZoom(clicks, state.W, state.H, { holdSec: s.holdSec, maxZoom: s.maxZoom, transition });
     from = ` from ${clicks.length} click(s)`;
   } else if (!kfs || kfs.length === 0) {
@@ -662,10 +668,21 @@ function planZoom(s: Extract<PipelineStep, { op: "zoom" }>, state: PlanState, ct
     state.summary.push("zoom: no clicks in this part of the video; skipped");
     return;
   }
+  let ringed = "";
+  if (ringColor && clicks.length > 0) {
+    if (clicks.length > MAX_RINGS) {
+      throw new ScreencastError(`step ${at}: ${clicks.length} clicks is more than ${MAX_RINGS} rings; trim the video or the event log first.`);
+    }
+    // Rings go on before the zoom, in this step's pixels, so they move with it.
+    const out = `[${tag}rings]`;
+    state.graph.push(...ringFilters(clicks, state.W, state.H, state.fps, ringColor, { in: state.cur, out, tag }));
+    state.cur = out;
+    ringed = `, ${clicks.length} click ring(s)`;
+  }
   for (const k of kfs) mark(k.t, `step ${at} zoom`);
   chain(zoomFilter(keyframesToViews(kfs, state.W, state.H), { width: state.W, height: state.H, fps: state.fps }, transition));
   state.geo = null;
-  state.summary.push(`zoom ${kfs.length} keyframe(s)${from}`);
+  state.summary.push(`zoom ${kfs.length} keyframe(s)${from}${ringed}`);
 }
 
 function planCut(s: Extract<PipelineStep, { op: "cut" }>, state: PlanState, ctx: StepCtx): void {

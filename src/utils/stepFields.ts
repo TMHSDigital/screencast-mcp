@@ -71,6 +71,8 @@ export const zoomFields = {
   maxZoom: z.number().min(1).max(MAX_ZOOM).optional(),
   holdSec: z.number().positive().max(30).optional(),
   transitionSec: z.number().positive().max(5).optional(),
+  highlightClicks: z.boolean().optional(),
+  highlightColor: z.string().optional(),
 };
 
 /** cut_idle: which still stretches go, and whether they are cut or sped up.
@@ -91,4 +93,5 @@ export const titleCardFields = {
   bg: z.string().optional(),
   fontColor: z.string().optional(),
   fontSize: z.number().int().positive().optional(),
+  bold: z.boolean().optional(),
 };

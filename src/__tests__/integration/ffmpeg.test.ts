@@ -508,6 +508,29 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     expect(info.durationSec).toBeCloseTo(3, 0);
   });
 
+  it("a pipeline zoom step rings logged clicks on the step's clock (#499)", async () => {
+    const src = p("ring-step-src.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=320x240:d=4:r=30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", src]);
+    const out = p("ring-step.mp4");
+    // The view stays on the full frame, so pixels map 1:1; the trim moves the
+    // click logged at 1.5 s to 1.0 s.
+    const steps: PipelineStep[] = [
+      { op: "trim", start: 0.5, end: 3.5 },
+      { op: "zoom", keyframes: [{ t: 0, full: true }], highlightClicks: true, highlightColor: "white" },
+    ];
+    const plan = planPipeline(src, out, steps, { width: 320, height: 240, fps: 30, durationSec: 4, hasAudio: false }, {}, "draft", {
+      clicks: { 1: [{ t: 1.5, x: 100, y: 100 }] },
+    });
+    expect(plan.summary.at(-1)).toBe("zoom 1 keyframe(s), 1 click ring(s)");
+    await runFfmpeg(plan.args);
+    expect(regionMaxLuma(out, 0.5, 80, 80, 40, 40)).toBeLessThan(140); // before the click: plain gray
+    expect(regionMaxLuma(out, 1.2, 80, 80, 40, 40)).toBeGreaterThan(180); // the ring
+    expect(regionMaxLuma(out, 2.2, 80, 80, 40, 40)).toBeLessThan(140); // gone after RING_SEC
+    const info = await probeMedia(out);
+    expect([info.width, info.height]).toEqual([320, 240]);
+    expect(info.durationSec).toBeCloseTo(3, 0);
+  });
+
   it("pipeline runs trim -> crop -> scale -> export_preset as one process, matching the tools one by one (#125)", async () => {
     // Sequential: four tool calls, four files. trim starts on a keyframe (every
     // second in av), so its stream copy is frame-accurate too.

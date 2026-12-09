@@ -81,6 +81,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     bg: titleCardFields.bg,
     fontColor: titleCardFields.fontColor,
     fontSize: titleCardFields.fontSize,
+    bold: titleCardFields.bold,
     fontFile: fontFileSchema,
     ...titleCardExtras,
   }),

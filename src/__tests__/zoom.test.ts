@@ -126,6 +126,13 @@ describe("zoom (#119)", () => {
     for (const [i, t] of times.entries()) if (i > 0) expect(t - defined(times[i - 1])).toBeGreaterThanOrEqual(0.6 - 1e-9);
   });
 
+  it("takes its labels from the caller when the rings are part of a larger graph", () => {
+    const steps = ringFilters([{ t: 1, x: 100, y: 80 }, { t: 2, x: 50, y: 60 }], W, H, 30, "red", { in: "[v3]", out: "[p4rings]", tag: "p4" });
+    expect(steps[0]?.endsWith("[p4ring0]")).toBe(true);
+    expect(steps[1]).toMatch(/^\[v3\]\[p4ring0\]overlay=.*\[p4r0\]$/);
+    expect(steps[3]).toMatch(/^\[p4r0\]\[p4ring1\]overlay=.*\[p4rings\]$/);
+  });
+
   it("draws one timed, centred ring per click, before the zoom", () => {
     const steps = ringFilters([{ t: 1.5, x: 100, y: 80 }, { t: 3, x: 400, y: 300 }], W, H, 30, "#FFB454");
     const D = ringSize(W, H);

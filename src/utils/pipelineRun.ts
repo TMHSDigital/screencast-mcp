@@ -212,7 +212,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
 }
 
 /** Check the files and ffmpeg filters the steps need before any work, and
- * read the clicks each zoom follow:"clicks" step plans from. */
+ * read the clicks each zoom step follows or rings. */
 export function checkSteps(steps: readonly PipelineStepInput[], input: string): Record<number, ClickPoint[]> {
   const clicks: Record<number, ClickPoint[]> = {};
   for (const [i, s] of steps.entries()) {
@@ -249,7 +249,7 @@ export function checkSteps(steps: readonly PipelineStepInput[], input: string): 
       throw new ScreencastError(`step ${i + 1}: music file not found: ${s.music}`);
     } else if (s.op === "backdrop" && s.image && !existsSync(s.image)) {
       throw new ScreencastError(`step ${i + 1}: background image not found: ${s.image}`);
-    } else if (s.op === "zoom" && s.follow === "clicks") {
+    } else if (s.op === "zoom" && (s.follow === "clicks" || s.highlightClicks)) {
       const path = eventPaths(input).jsonl;
       const logged = readClicks(path);
       if (!logged) throw new ScreencastError(`step ${i + 1}: no event log at ${path}; record with start_recording events: true.`);
@@ -522,7 +522,7 @@ export async function prepareAssets(steps: readonly PipelineStep[], req: Pipelin
       );
     } else if (s.op === "title_card") {
       // The text goes in a file, like title_card's, so it needs no filter escaping (#367).
-      const font = resolveTextFont(s.text, { weight: "bold", fontFile: s.fontFile });
+      const font = resolveTextFont(s.text, { weight: s.bold === false ? "regular" : "bold", fontFile: s.fontFile });
       const textFile = dryRun ? `<title ${i}.txt>` : join(work, `s${i}_title.txt`);
       if (!dryRun) writeFileSync(textFile, s.text);
       const styled = !!(s.subtitle || (s.animation && s.animation !== "none"));

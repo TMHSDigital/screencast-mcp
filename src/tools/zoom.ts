@@ -15,6 +15,7 @@ import {
   DEFAULT_TRANSITION_SEC,
   DEFAULT_AUTO_MAX_ZOOM,
   DEFAULT_RING_COLOR,
+  MAX_RINGS,
   type ZoomKeyframe,
   readClicks,
   zoomKeyframeSchema,
@@ -22,8 +23,6 @@ import {
 import { eventPaths } from "../utils/events.js";
 import { validateColor } from "../utils/validate.js";
 
-/** Most clicks one render will ring; more would make a very long filter graph. */
-export const MAX_RINGS = 200;
 
 import { editOutputExt } from "../utils/media.js";
 import { zoomFields } from "../utils/stepFields.js";
@@ -52,11 +51,8 @@ const inputSchema = {
       "Events log (default: the input's .events.jsonl); must match the input's timing and size, so " +
         "use the original recording.",
     ),
-  highlightClicks: z
-    .boolean()
-    .optional()
-    .describe("Ring each logged click (default false)."),
-  highlightColor: z.string().optional().describe("Ring color (default #FF4545)."),
+  highlightClicks: zoomFields.highlightClicks.describe("Ring each logged click (default false)."),
+  highlightColor: zoomFields.highlightColor.describe("Ring color (default #FF4545)."),
   transitionSec: zoomFields.transitionSec.describe(`How long each zoom/pan eases (default ${DEFAULT_TRANSITION_SEC}).`),
   maxZoom: zoomFields.maxZoom.describe(`Auto mode: the furthest it zooms in (default ${DEFAULT_AUTO_MAX_ZOOM}).`),
   holdSec: zoomFields.holdSec.describe("Auto mode: stay zoomed this long after activity (default 2)."),

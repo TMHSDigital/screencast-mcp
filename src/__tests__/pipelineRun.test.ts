@@ -30,7 +30,8 @@ vi.mock("../utils/track.js", async (orig) => ({
   },
 }));
 
-import { addChapters, checkSteps, clockOps, mapBox, resolveSecrets, secretsFrame, unmapTime, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
+import { addChapters, checkSteps, clockOps, mapBox, prepareAssets, resolveSecrets, secretsFrame, unmapTime, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
+import { bundledFontPath } from "../utils/fonts.js";
 import type { PipelinePlan } from "../utils/pipeline.js";
 import type { PipelineStepInput } from "../utils/pipelineStep.js";
 
@@ -255,8 +256,20 @@ describe("checkSteps", () => {
     expect(() => checkSteps([{ op: "trim", start: 0 }, { op: "zoom", follow: "clicks" }], input)).toThrow("step 2: no event log at");
   });
 
+  it("zoom highlightClicks needs the event log too, with or without follow (#499)", () => {
+    expect(() => checkSteps([{ op: "zoom", keyframes: [{ t: 1, x: 0, y: 0, width: 100, height: 100 }], highlightClicks: true }], input)).toThrow("step 1: no event log at");
+  });
+
   it("returns no clicks when no step follows them", () => {
     expect(checkSteps([{ op: "scale", width: 100 }, { op: "zoom", keyframes: [{ t: 1, x: 0, y: 0, width: 100, height: 100 }] }], input)).toEqual({});
+  });
+});
+
+describe("prepareAssets", () => {
+  it("gives a title_card step the bold weight unless bold is false (#499)", async () => {
+    const req = { warnings: [] } as unknown as PipelineRequest;
+    const a = await prepareAssets([{ op: "title_card", text: "Hi" }, { op: "title_card", text: "Hi", bold: true }, { op: "title_card", text: "Hi", bold: false }], req, dir, true);
+    expect([a.titles[0]?.fontFile, a.titles[1]?.fontFile, a.titles[2]?.fontFile]).toEqual([bundledFontPath("bold"), bundledFontPath("bold"), bundledFontPath("regular")]);
   });
 });
 

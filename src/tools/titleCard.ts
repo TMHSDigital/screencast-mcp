@@ -23,7 +23,7 @@ const inputSchema = {
   bg: titleCardFields.bg.describe("Background color (default black)."),
   fontColor: titleCardFields.fontColor.describe("Text color (default white)."),
   fontSize: titleCardFields.fontSize.describe("Text size in px (default 96)."),
-  bold: z.boolean().optional().describe("Use the bold weight (default true)."),
+  bold: titleCardFields.bold.describe("Use the bold weight (default true)."),
   ...titleCardExtras,
   fontFile: fontFileSchema,
   output: editOutputField,

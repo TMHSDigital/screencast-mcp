@@ -333,6 +333,8 @@ function insideView(v: ZoomKeyframe, p: ClickPoint): boolean {
 
 export const RING_SEC = 0.6;
 export const DEFAULT_RING_COLOR = "#FF4545";
+/** Most clicks one render will ring; more would make a very long filter graph. */
+export const MAX_RINGS = 200;
 
 /** Ring diameter in pixels for a W x H video: about 9% of the short side. */
 export function ringSize(W: number, H: number): number {
@@ -342,26 +344,36 @@ export function ringSize(W: number, H: number): number {
 /**
  * Filter chains that draw an expanding, fading ring at each click, applied to
  * `[in]` and ending at `[out]`. Each ring is its own short colour source whose
- * radius and alpha follow its own clock T, shifted to the click time. Pure.
+ * radius and alpha follow its own clock T, shifted to the click time. `io`
+ * names the labels when the rings are one part of a larger graph (a pipeline
+ * step): where they read from, where they end, and a prefix that keeps the
+ * labels in between unique. Pure.
  */
-export function ringFilters(clicks: ClickPoint[], W: number, H: number, fps: number, color: string): string[] {
+export function ringFilters(
+  clicks: ClickPoint[],
+  W: number,
+  H: number,
+  fps: number,
+  color: string,
+  io: { in: string; out: string; tag: string } = { in: "[in]", out: "[out]", tag: "" },
+): string[] {
   const D = ringSize(W, H);
   const c = D / 2;
   const th = Math.max(3, Math.round(D / 10));
   const r0 = c * 0.3;
   const dr = c - th / 2 - r0;
   const steps: string[] = [];
-  let cur = "[in]";
+  let cur = io.in;
   clicks.forEach((k, i) => {
     // Solid for the first half, then fading; the ring grows the whole time.
     const alpha = `if(lt(abs(hypot(X-${c},Y-${c})-(${n(r0)}+${n(dr)}*T/${RING_SEC})),${th / 2}),255*min(1,2-2*T/${RING_SEC}),0)`;
     steps.push(
       `color=c=${color}:s=${D}x${D}:r=${n(fps)}:d=${RING_SEC},format=rgba,` +
-        `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='${alpha}',setpts=PTS+${n(k.t)}/TB[ring${i}]`,
+        `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='${alpha}',setpts=PTS+${n(k.t)}/TB[${io.tag}ring${i}]`,
     );
-    const out = i === clicks.length - 1 ? "[out]" : `[r${i}]`;
-    steps.push(`${cur}[ring${i}]overlay=x=${n(k.x - c)}:y=${n(k.y - c)}:eof_action=pass${out}`);
-    cur = `[r${i}]`;
+    const out = i === clicks.length - 1 ? io.out : `[${io.tag}r${i}]`;
+    steps.push(`${cur}[${io.tag}ring${i}]overlay=x=${n(k.x - c)}:y=${n(k.y - c)}:eof_action=pass${out}`);
+    cur = out;
   });
   return steps;
 }
