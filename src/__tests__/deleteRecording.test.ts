@@ -1,6 +1,6 @@
 /** delete_recording (#321): the file, its sidecars and registry entries. */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -160,6 +160,76 @@ describe("delete_recording (#321)", () => {
   it("needs exactly one of sessionId or input", async () => {
     expect((await call({})).isError).toBe(true);
     expect((await call({ sessionId: "x", input: "y.mp4" })).isError).toBe(true);
+    expect((await call({ sessionId: "x", olderThanDays: 1 })).text).toMatch(/for a bulk cleanup/);
+  });
+
+  describe("bulk cleanup (#465)", () => {
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+    const old = (path: string, days: number) => utimesSync(path, daysAgo(days), daysAgo(days));
+    const made = (id: string, name: string, days: number, status: "stopped" | "recording" = "stopped") => {
+      const v = join(dir, name);
+      writeFileSync(v, Buffer.alloc(2000));
+      writeFileSync(`${v}.events.jsonl`, "{}\n");
+      getStore().create({ ...rec(id, v, status), startedAt: daysAgo(days).toISOString(), ...(status === "stopped" ? { stoppedAt: daysAgo(days).toISOString() } : {}) });
+      return v;
+    };
+
+    it("plans without deleting by default, keeping the newest and anything live", async () => {
+      const a = made("bulk-a", "bulk-a.mp4", 20);
+      const b = made("bulk-b", "bulk-b.mp4", 10);
+      const c = made("bulk-c", "bulk-c.mp4", 1);
+      const live = made("bulk-live", "bulk-live.mp4", 30, "recording");
+      const res = await call({ olderThanDays: 5 });
+      expect(res.isError, res.text).toBe(false);
+      expect(res.data?.dryRun).toBe(true);
+      const items = (res.data?.recordings as { items: Array<{ video: string }> }).items.map((i) => i.video);
+      expect(items).toEqual(expect.arrayContaining([a, b]));
+      expect(items).not.toContain(c);
+      expect(items).not.toContain(live);
+      for (const v of [a, b, c, live]) expect(existsSync(v)).toBe(true);
+      // keepLast spares the newest finished ones, whatever their age.
+      const kept = await call({ olderThanDays: 5, keepLast: 2 });
+      expect((kept.data?.recordings as { items: Array<{ video: string }> }).items.map((i) => i.video)).toEqual([a]);
+    });
+
+    it("deletes with dryRun: false: recordings with their sidecars and registry entries", async () => {
+      const v = made("bulk-d", "bulk-d.mp4", 40);
+      const res = await call({ olderThanDays: 35, dryRun: false });
+      expect(res.isError, res.text).toBe(false);
+      expect(res.data?.sessionsRemoved).toEqual(["bulk-d"]);
+      expect(existsSync(v)).toBe(false);
+      expect(existsSync(`${v}.events.jsonl`)).toBe(false);
+      expect(getStore().get("bulk-d")).toBeUndefined();
+      expect(getStore().get("bulk-live")).toBeDefined();
+    });
+
+    it("clears old files in edits, frames and screenshots, sparing new ones and edits/indexes", async () => {
+      const at = (sub: string, name: string, days: number) => {
+        mkdirSync(join(home, sub), { recursive: true });
+        const p = join(home, sub, name);
+        writeFileSync(p, Buffer.alloc(500));
+        old(p, days);
+        return p;
+      };
+      const oldEdit = at("edits", "old.mp4", 30);
+      const newEdit = at("edits", "new.mp4", 0);
+      const idx = at(join("edits", "indexes"), "x.index.json", 30);
+      const frame = at("frames", "f.png", 30);
+      const shot = at("screenshots", "s.png", 30);
+      const plan = await call({ olderThanDays: 7, include: ["edits", "frames", "screenshots"] });
+      expect(plan.data?.edits).toMatchObject({ files: 1, items: [oldEdit] });
+      expect(plan.data?.frames).toMatchObject({ files: 1 });
+      expect(existsSync(oldEdit)).toBe(true);
+      const done = await call({ olderThanDays: 7, include: ["edits", "frames", "screenshots"], dryRun: false });
+      expect(done.isError, done.text).toBe(false);
+      expect(existsSync(oldEdit) || existsSync(frame) || existsSync(shot)).toBe(false);
+      expect(existsSync(newEdit) && existsSync(idx)).toBe(true);
+    });
+
+    it("needs an age for folders and an age or keepLast for recordings", async () => {
+      expect((await call({ include: ["frames"] })).text).toMatch(/needs olderThanDays/);
+      expect((await call({ include: ["recordings"] })).text).toMatch(/olderThanDays and\/or keepLast/);
+    });
   });
 });
 

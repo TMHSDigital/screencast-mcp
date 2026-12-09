@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>delete_recording — Screencast MCP</title>
-  <meta name="description" content="Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed.">
+  <meta name="description" content="Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts, specs) and registry entries; reports bytes freed.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/delete_recording.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="delete_recording — Screencast MCP">
-  <meta property="og:description" content="Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed.">
+  <meta property="og:description" content="Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts, specs) and registry entries; reports bytes freed.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/delete_recording.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / CAPTURE</p>
       <h1>Delete Recording</h1>
       <p class="tool-id"><code>delete_recording</code></p>
-      <p class="lede">Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed. Asks the user first when the client supports it. Edits made from it are kept.</p>
+      <p class="lede">Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts, specs) and registry entries; reports bytes freed. Asks the user first when the client supports it. Without sessionId/input: bulk cleanup of old recordings and edits/frames/screenshots, a dry run unless dryRun: false.</p>
       <p class="chips"><span class="chip set">capture</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">idempotent</span><span class="chip">since v0.49.0</span></p>
     </section>
 
@@ -57,6 +57,10 @@
         <tbody>
           <tr id="p-sessionId"><td><a class="param-link" href="#p-sessionId"><code>sessionId</code></a></td><td><code class="type">string</code></td><td>Session id of the recording to delete.</td></tr>
           <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a></td><td><code class="type">string</code></td><td>Or the recording's path.</td></tr>
+          <tr id="p-olderThanDays"><td><a class="param-link" href="#p-olderThanDays"><code>olderThanDays</code></a></td><td><code class="type">number</code></td><td>Bulk: only what is older than this. <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-keepLast"><td><a class="param-link" href="#p-keepLast"><code>keepLast</code></a></td><td><code class="type">integer</code></td><td>Bulk: keep the newest N recordings. <span class="bounds">≥ 0, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-include"><td><a class="param-link" href="#p-include"><code>include</code></a></td><td><code class="type">(&quot;recordings&quot; | &quot;edits&quot; | &quot;frames&quot; | &quot;screenshots&quot;)[]</code></td><td>Bulk: what to clear (default recordings). <span class="bounds">at least 1 items</span></td></tr>
+          <tr id="p-dryRun"><td><a class="param-link" href="#p-dryRun"><code>dryRun</code></a></td><td><code class="type">boolean</code></td><td>Bulk: list what would go (default true).</td></tr>
         </tbody>
       </table>
       </div>
@@ -70,18 +74,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:10</span><span>WHAT COMES BACK</span></div>
-      <p>Structured content (<code>structuredContent</code>), alongside a text summary:</p>
-      <div class="table-scroll">
-      <table class="params">
-        <thead><tr><th>Field</th><th>Type</th></tr></thead>
-        <tbody>
-          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
-          <tr id="out-deleted"><td><a class="param-link" href="#out-deleted"><code>deleted</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td></tr>
-          <tr id="out-bytesFreed"><td><a class="param-link" href="#out-bytesFreed"><code>bytesFreed</code></a> <span class="req">always</span></td><td><code class="type">number</code></td></tr>
-          <tr id="out-sessionsRemoved"><td><a class="param-link" href="#out-sessionsRemoved"><code>sessionsRemoved</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td></tr>
-        </tbody>
-      </table>
-      </div>
+      <p>A text result; this tool declares no structured output.</p>
     </section>
       <nav class="pager" aria-label="More tools">
         <span><a href="stop_recording.html">&larr; stop_recording</a></span>

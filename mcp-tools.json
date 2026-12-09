@@ -322,7 +322,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed. Asks the user first when the client supports it. Edits made from it are kept.",
+    "description": "Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts, specs) and registry entries; reports bytes freed. Asks the user first when the client supports it. Without sessionId/input: bulk cleanup of old recordings and edits/frames/screenshots, a dry run unless dryRun: false.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -335,6 +335,35 @@
           "description": "Or the recording's path.",
           "type": "string",
           "minLength": 1
+        },
+        "olderThanDays": {
+          "description": "Bulk: only what is older than this.",
+          "type": "number",
+          "minimum": 0
+        },
+        "keepLast": {
+          "description": "Bulk: keep the newest N recordings.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "include": {
+          "description": "Bulk: what to clear (default recordings).",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "recordings",
+              "edits",
+              "frames",
+              "screenshots"
+            ]
+          }
+        },
+        "dryRun": {
+          "description": "Bulk: list what would go (default true).",
+          "type": "boolean"
         }
       }
     }

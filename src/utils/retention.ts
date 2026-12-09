@@ -52,6 +52,8 @@ const INDEX_FILE = /\.index\.json(\.\d+\.tmp)?$/;
 export interface PruneResult {
   removed: number;
   bytes: number;
+  /** With dryRun: what would go, and nothing is deleted (#465). */
+  paths?: string[];
 }
 
 /** Delete files under `dir` older than `cutoff` unless `keep` says otherwise;
@@ -60,7 +62,7 @@ async function pruneDir(
   dir: string,
   cutoff: number,
   result: PruneResult,
-  opts: { keep: (path: string, name: string) => boolean | Promise<boolean>; recurse: boolean; skip?: readonly string[] },
+  opts: { keep: (path: string, name: string) => boolean | Promise<boolean>; recurse: boolean; skip?: readonly string[]; dryRun?: boolean },
 ): Promise<void> {
   let names: string[];
   try {
@@ -75,9 +77,10 @@ async function pruneDir(
       if (st.isDirectory()) {
         if (!opts.recurse || opts.skip?.includes(name)) continue;
         await pruneDir(path, cutoff, result, opts);
-        if ((await readdir(path)).length === 0 && st.mtimeMs < cutoff) await rmdir(path);
+        if (!opts.dryRun && (await readdir(path)).length === 0 && st.mtimeMs < cutoff) await rmdir(path);
       } else if (st.mtimeMs < cutoff && !(await opts.keep(path, name))) {
-        await unlink(path);
+        if (opts.dryRun) (result.paths ??= []).push(path);
+        else await unlink(path);
         result.removed++;
         result.bytes += st.size;
       }
@@ -126,6 +129,33 @@ export async function pruneEdits(days: number, now: number = Date.now(), root: s
     recurse: true,
     skip: ["indexes"],
   });
+  return result;
+}
+
+/** The non-recording outputs delete_recording can clear in bulk (#465). */
+export type OutputFolder = "edits" | "frames" | "screenshots";
+
+/**
+ * Files in one output folder older than `days`, by the same rules retention
+ * uses (an edit whose spec or markers changed since is kept; edits/indexes is
+ * left alone). With `dryRun` nothing is deleted and `paths` lists what would
+ * go.
+ */
+export async function cleanOutputFolder(folder: OutputFolder, days: number, opts: { dryRun: boolean; now?: number; root?: string }): Promise<PruneResult> {
+  const now = opts.now ?? Date.now();
+  const root = opts.root ?? homeRoot();
+  const cutoff = now - days * 86_400_000;
+  const result: PruneResult = { removed: 0, bytes: 0, ...(opts.dryRun ? { paths: [] } : {}) };
+  if (folder === "edits") {
+    await pruneDir(join(root, "edits"), cutoff, result, {
+      keep: async (path) => (await touchedSince(editSpecPath(path), cutoff)) || (await touchedSince(markersPath(path), cutoff)),
+      recurse: true,
+      skip: ["indexes"],
+      dryRun: opts.dryRun,
+    });
+  } else {
+    await pruneDir(join(root, folder), cutoff, result, { keep: () => false, recurse: true, dryRun: opts.dryRun });
+  }
   return result;
 }
 

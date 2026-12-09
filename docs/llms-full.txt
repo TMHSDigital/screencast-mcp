@@ -118,12 +118,16 @@ Minimal call:
 
 **Delete Recording** (since v0.49.0)
 
-Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts) and registry entries; reports bytes freed. Asks the user first when the client supports it. Edits made from it are kept.
+Delete a finished recording with its sidecars (event log, webcam, transcript, index, markers, pause parts, specs) and registry entries; reports bytes freed. Asks the user first when the client supports it. Without sessionId/input: bulk cleanup of old recordings and edits/frames/screenshots, a dry run unless dryRun: false.
 
 Parameters:
 
 - `sessionId` (string): Session id of the recording to delete.
 - `input` (string): Or the recording's path.
+- `olderThanDays` (number; ≥ 0): Bulk: only what is older than this.
+- `keepLast` (integer; ≥ 0, ≤ 9007199254740991): Bulk: keep the newest N recordings.
+- `include` (("recordings" | "edits" | "frames" | "screenshots")[]; at least 1 items): Bulk: what to clear (default recordings).
+- `dryRun` (boolean): Bulk: list what would go (default true).
 
 Minimal call:
 

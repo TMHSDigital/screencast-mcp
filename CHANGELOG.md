@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `delete_recording` cleans up in bulk. Without `sessionId` or `input`, `olderThanDays` and/or `keepLast` pick finished recordings from the registry (with their sidecars), and `include` adds old files in `edits`, `frames` and `screenshots` under SCREENCAST_HOME, by the same rules retention uses. It is a dry run unless `dryRun: false`, listing what would go and the bytes it would free; a real run asks once, naming the totals. Live recordings are never touched (#465).
+
 ## [0.65.3] - 2026-12-09
 
 ### Changed
