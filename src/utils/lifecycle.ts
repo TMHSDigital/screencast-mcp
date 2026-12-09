@@ -15,10 +15,8 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { wgcStopFile } from "./wgc.js";
 import { encoderArgs } from "./gpu.js";
 import {
-  clearPausing,
   endSession,
   finishSegments,
-  markPausing,
   pauseBlocker,
   recordedSec,
   segmentDurationSec,
@@ -157,17 +155,18 @@ export function sessionOpInFlight(store: SessionStore, id: string): SessionOpKin
   return sessionOps.get(store)?.get(id)?.kind ?? null;
 }
 
+/** The error for a session operation that collides with another (#483: one
+ * wording for both places that refuse). */
+function opInProgress(kind: SessionOpKind, id: string, running: SessionOpKind): ScreencastError {
+  return new ScreencastError(`Cannot ${kind} ${id}: a ${running} of it is in progress.`, "Retry once it finishes (get_session shows the session's status).");
+}
+
 /** Throw when a different operation on the session is in flight. pause and
  * resume call this before trusting the stored status, which the operation in
  * flight has not written yet (#343). */
 export function assertNoOtherSessionOp(store: SessionStore, id: string, kind: SessionOpKind): void {
   const running = sessionOpInFlight(store, id);
-  if (running && running !== kind) {
-    throw new ScreencastError(
-      `Cannot ${kind} ${id}: a ${running} of it is in progress.`,
-      "Retry once it finishes (get_session shows the session's status).",
-    );
-  }
+  if (running && running !== kind) throw opInProgress(kind, id, running);
 }
 
 /**
@@ -186,14 +185,7 @@ export function withSessionOp<T>(
   if (!ops) sessionOps.set(store, (ops = new Map()));
   const running = ops.get(id);
   if (running?.kind === kind) return running.promise as Promise<T>;
-  if (running && !opts.queue) {
-    return Promise.reject(
-      new ScreencastError(
-        `Cannot ${kind} ${id}: a ${running.kind} of it is in progress.`,
-        "Retry once it finishes (get_session shows the session's status).",
-      ),
-    );
-  }
+  if (running && !opts.queue) return Promise.reject(opInProgress(kind, id, running.kind));
   let start: Promise<T>;
   if (running) {
     start = running.promise.then(
@@ -237,8 +229,7 @@ async function runPause(
   const child = store.getChild(record.id);
   const blocker = pauseBlocker(record, !!child);
   if (blocker) throw new ScreencastError(`Cannot pause ${record.id}: ${blocker}.`);
-  markPausing(record.id);
-  store.markStopping(record.id);
+  store.beginQuit(record.id, "pause");
   try {
     const pausedAt = Date.now();
     const graceful = await quitChild(child!, record.pid, opts.gracefulMs ?? 8000);
@@ -261,8 +252,7 @@ async function runPause(
     const updated = store.update(record.id, { status: "paused", pid: null, segments: { parts: next } });
     return { record: updated, recordedSec: recordedSec(next), segmentSec, graceful };
   } finally {
-    clearPausing(record.id);
-    store.clearStopping(record.id);
+    store.endQuit(record.id);
   }
 }
 
@@ -330,7 +320,7 @@ async function runStop(
   record: SessionRecord,
   opts: StopOptions,
 ): Promise<StopResult> {
-  store.markStopping(record.id);
+  store.beginQuit(record.id, "stop");
   const stopFile = record.backend === "wgc" ? wgcStopFile(record.outputPath) : null;
   try {
     let graceful = false;
@@ -404,6 +394,6 @@ async function runStop(
     return { record: updated, graceful, durationSec, ...(replay ? { replay } : {}), ...(segments ? { segments } : {}) };
   } finally {
     if (stopFile) rmSync(stopFile, { force: true });
-    store.clearStopping(record.id);
+    store.endQuit(record.id);
   }
 }

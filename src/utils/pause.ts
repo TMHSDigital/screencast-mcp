@@ -183,21 +183,8 @@ export function resumeBlocker(record: SessionRecord, owns: boolean): string | nu
 }
 
 // ---------------------------------------------------------------------------
-// In-memory: sessions mid-pause, and when a session's capture finally ends.
-
-const pausing = new Set<string>();
-
-export function markPausing(id: string): void {
-  pausing.add(id);
-}
-
-export function isPausing(id: string): boolean {
-  return pausing.has(id);
-}
-
-export function clearPausing(id: string): void {
-  pausing.delete(id);
-}
+// In-memory: when a session's capture finally ends. (Whether it is mid-pause
+// is the store's quitReason, #483.)
 
 const ends = new Map<string, { promise: Promise<void>; resolve: () => void }>();
 

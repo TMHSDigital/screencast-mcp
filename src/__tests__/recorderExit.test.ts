@@ -24,7 +24,7 @@ vi.mock("../utils/lifecycle.js", async (orig) => ({
 
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
 import { attachExitHandler, captureHealthWarning, resumeSession, settleCapture, type CaptureWatch } from "../utils/recorder.js";
-import { clearPausing, markPausing, partPath, sessionEnded } from "../utils/pause.js";
+import { partPath, sessionEnded } from "../utils/pause.js";
 import { WGC_WINDOW_CLOSED_EXIT } from "../utils/wgc.js";
 
 type FakeChild = EventEmitter & {
@@ -159,11 +159,11 @@ describe("unrequested exits (#297)", () => {
   it("leaves the record alone while a stop is in progress", () => {
     const store = newStore();
     const { rec, child } = running(store);
-    store.markStopping(rec.id);
+    store.beginQuit(rec.id, "stop");
     exit(child, 1);
     expect(store.get(rec.id)).toMatchObject({ status: "recording" });
     expect(store.get(rec.id)?.endReason).toBeUndefined();
-    store.clearStopping(rec.id);
+    store.endQuit(rec.id);
   });
 
   it("ends the session on exit, but not on a pause's exit", async () => {
@@ -173,10 +173,10 @@ describe("unrequested exits (#297)", () => {
     expect(await settled(sessionEnded(a.rec.id))).toBe(true);
 
     const b = running(store);
-    markPausing(b.rec.id);
+    store.beginQuit(b.rec.id, "pause");
     exit(b.child, 0);
     expect(await settled(sessionEnded(b.rec.id))).toBe(false);
-    clearPausing(b.rec.id);
+    store.endQuit(b.rec.id);
   });
 });
 
@@ -287,9 +287,9 @@ describe("capture health (#464)", () => {
       const child = fakeChild();
       store.attachChild(rec.id, asChild(child));
       attachExitHandler(store, rec.id, asChild(child), { backend: "gdigrab", maxDurationSec: 0, spawnedAt: Date.now(), watch: watch("", stats) });
-      markPausing(rec.id);
+      store.beginQuit(rec.id, "pause");
       exit(child, 0);
-      clearPausing(rec.id);
+      store.endQuit(rec.id);
     }
     expect(store.get(rec.id)?.captureStats).toEqual({ frames: 450, dropped: 24, duplicated: 1 });
   });

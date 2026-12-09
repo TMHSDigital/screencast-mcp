@@ -26,7 +26,7 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
 import { assertNoOtherSessionOp, pauseSession, sessionOpInFlight, stopSession } from "../utils/lifecycle.js";
 import { attachExitHandler, resumeSession, type CaptureWatch } from "../utils/recorder.js";
-import { partPath, partsDir } from "../utils/pause.js";
+import { partPath, partsDir, sessionEnded } from "../utils/pause.js";
 
 type FakeChild = EventEmitter & {
   pid: number | undefined;
@@ -236,6 +236,34 @@ describe("pause and stop together (#252)", () => {
     expect(existsSync(rec.outputPath)).toBe(true);
     expect(store.getChild(rec.id)).toBeUndefined();
     expect(store.isStopping(rec.id)).toBe(false);
+  });
+
+  it("with a stop queued behind a pause, the pause's exit does not end the session; the stop does (#483)", async () => {
+    const store = newStore();
+    const rec = recording();
+    store.create(rec);
+    const child = fakeChild(40);
+    store.attachChild(rec.id, asChild(child));
+    attachExitHandler(store, rec.id, asChild(child), { backend: "gdigrab", maxDurationSec: 0, spawnedAt: Date.now(), watch });
+    let ended = false;
+    void sessionEnded(rec.id).then(() => (ended = true));
+    // What the exit handler (registered first) saw when the capture exited.
+    const atExit: Array<{ why: string | undefined; status: string | undefined }> = [];
+    child.on("exit", () => atExit.push({ why: store.quitReason(rec.id), status: store.get(rec.id)?.status }));
+
+    const pause = pauseSession(store, rec, { probe: async () => 4 });
+    const stop = stopSession(store, rec, { reason: "stopped", probe: async () => 4 });
+    // The queued stop is the session's op now, but the capture is quit for the pause.
+    expect(sessionOpInFlight(store, rec.id)).toBe("stop");
+    expect(store.quitReason(rec.id)).toBe("pause");
+    await pause;
+    // The exit was read as a pause's: not a crash, the record still recording.
+    expect(atExit).toEqual([{ why: "pause", status: "recording" }]);
+    await stop;
+    await Promise.resolve();
+    expect(ended).toBe(true);
+    expect(store.get(rec.id)).toMatchObject({ status: "stopped", endReason: "stopped" });
+    expect(store.quitReason(rec.id)).toBeUndefined();
   });
 
   it("a pause during a stop is rejected and leaves the stop's flag alone", async () => {

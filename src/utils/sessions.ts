@@ -39,6 +39,9 @@ export type CaptureBackend = "gdigrab" | "wgc" | "ddagrab";
  * bound. Active ("recording") records are always kept. */
 export const MAX_FINISHED_RECORDS = 100;
 
+/** Why this instance is quitting a session's capture (#483). */
+export type QuitReason = "pause" | "stop";
+
 export type SessionStatus = "recording" | "paused" | "stopped" | "failed" | "orphaned";
 
 /** Statuses of a session that has not ended: recording, or paused between
@@ -176,9 +179,9 @@ export class SessionStore {
    * re-read it only when another instance has replaced it (#235). */
   private seen: string | null = null;
   private children = new Map<string, ChildProcess>();
-  /** Ids with a deliberate stop in flight, so the child's exit handler does not
-   * misread the clean exit as the maxDurationSec cap firing. */
-  private stopping = new Set<string>();
+  /** Ids whose capture this instance is quitting, and why (pause or stop), so
+   * the child's exit handler does not misread the clean exit (#483). */
+  private quitting = new Map<string, QuitReason>();
   /** Called after every write, e.g. to tell MCP clients the session
    * resources changed (#126). */
   private listeners: Array<() => void> = [];
@@ -444,16 +447,27 @@ export class SessionStore {
     this.paused.delete(id);
   }
 
-  markStopping(id: string): void {
-    this.stopping.add(id);
+  /** This instance is quitting the session's capture, for a pause or a stop
+   * (#483). The capture's exit handler reads it: a pause's exit is not the
+   * end of the session, and a stop records the final state itself. One fact
+   * where a module-level "pausing" set and this store's "stopping" set used
+   * to be written side by side. */
+  beginQuit(id: string, why: QuitReason): void {
+    this.quitting.set(id, why);
   }
 
+  endQuit(id: string): void {
+    this.quitting.delete(id);
+  }
+
+  /** Why the capture is being quit now, if it is. */
+  quitReason(id: string): QuitReason | undefined {
+    return this.quitting.get(id);
+  }
+
+  /** A pause or stop is quitting the capture: its exit is not a crash. */
   isStopping(id: string): boolean {
-    return this.stopping.has(id);
-  }
-
-  clearStopping(id: string): void {
-    this.stopping.delete(id);
+    return this.quitting.has(id);
   }
 
   /**

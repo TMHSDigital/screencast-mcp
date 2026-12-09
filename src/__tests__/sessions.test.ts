@@ -156,9 +156,9 @@ describe("SessionStore", () => {
   it("tracks stops in flight", () => {
     const store = new SessionStore(newPath());
     expect(store.isStopping("a")).toBe(false);
-    store.markStopping("a");
+    store.beginQuit("a", "stop");
     expect(store.isStopping("a")).toBe(true);
-    store.clearStopping("a");
+    store.endQuit("a");
     expect(store.isStopping("a")).toBe(false);
   });
 
