@@ -37,3 +37,11 @@ export const musicFields = {
   fadeOut: z.number().nonnegative().optional(),
   duck: z.boolean().optional(),
 };
+
+/** export_gif: the size budget and where the search for it starts. */
+export const exportGifFields = {
+  format: z.enum(["gif", "webp"]).optional(),
+  maxBytes: z.number().int().min(10_000).optional(),
+  fps: z.number().positive().max(30).optional(),
+  width: z.number().int().min(64).max(1920).optional(),
+};

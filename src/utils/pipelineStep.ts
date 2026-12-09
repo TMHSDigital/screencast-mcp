@@ -21,7 +21,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, musicFields, scaleFields, trimFields } from "./stepFields.js";
+import { cropFields, exportGifFields, musicFields, scaleFields, trimFields } from "./stepFields.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
@@ -121,13 +121,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     mode: z.enum(["replace", "boomerang"]).optional(),
   }),
   z.object({ op: z.literal("export_preset"), platform: z.enum(PLATFORMS), fit }),
-  z.object({
-    op: z.literal("export_gif"),
-    format: z.enum(["gif", "webp"]).optional(),
-    maxBytes: z.number().int().min(10_000).optional(),
-    fps: z.number().positive().max(30).optional(),
-    width: z.number().int().min(64).max(1920).optional(),
-  }),
+  z.object({ op: z.literal("export_gif"), ...exportGifFields }),
 ]);
 
 /** A step as asked: what the tool accepts, recipes produce, and an edit
