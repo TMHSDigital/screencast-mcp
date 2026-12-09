@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { errorMessage } from "./utils/errors.js";
 import { whisperModelDir } from "./utils/captions.js";
+import { mustCall, type ToolClient } from "./utils/toolClient.js";
 
 export const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
@@ -577,11 +578,6 @@ async function installWhisperModel(opts: SetupOptions, deps: SetupDeps): Promise
 
 // ---- The real machine ----
 
-interface ToolCaller {
-  call(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string; structured: Record<string, unknown> | undefined }>;
-  close(): Promise<void>;
-}
-
 /** One shell line from fixed words, for a .cmd shim on Windows. Node 24
  * deprecates an args array with shell: true (DEP0190, #489), and joins it
  * unquoted anyway; a word that would need quoting is refused. Pure. */
@@ -619,23 +615,18 @@ const realFs: SetupFs = {
 
 /** SetupDeps for this machine; `connect` is the CLI's in-process MCP client. */
 export function defaultSetupDeps(base: {
-  connect: () => Promise<ToolCaller>;
+  connect: () => Promise<ToolClient>;
   io: { out: (s: string) => void; err: (s: string) => void };
 }): SetupDeps {
   const platform = process.platform;
   const exec = execReal(platform);
-  const withClient = async <T>(fn: (c: ToolCaller) => Promise<T>): Promise<T> => {
+  const withClient = async <T>(fn: (c: ToolClient) => Promise<T>): Promise<T> => {
     const client = await base.connect();
     try {
       return await fn(client);
     } finally {
       await client.close();
     }
-  };
-  const must = async (c: ToolCaller, name: string, args: Record<string, unknown>) => {
-    const res = await c.call(name, args);
-    if (res.isError) throw new Error(`${name}: ${res.text}`);
-    return res.structured ?? {};
   };
   return {
     out: base.io.out,
@@ -645,7 +636,7 @@ export function defaultSetupDeps(base: {
     home: homedir(),
     fs: realFs,
     exec,
-    doctor: () => withClient(async (c) => (await must(c, "doctor", {})) as DoctorReport),
+    doctor: () => withClient(async (c) => (await mustCall(c, "doctor", {})) as DoctorReport),
     confirm: async (question) => {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
       const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -657,10 +648,10 @@ export function defaultSetupDeps(base: {
     },
     testClip: () =>
       withClient(async (c) => {
-        const started = await must(c, "start_recording", { target: "full", fps: 15, maxDurationSec: 30 });
+        const started = await mustCall(c, "start_recording", { target: "full", fps: 15, maxDurationSec: 30 });
         await new Promise((r) => setTimeout(r, 3000));
-        const stopped = await must(c, "stop_recording", { sessionId: String(started.sessionId) });
-        const gif = await must(c, "export_gif", { input: String(stopped.outputPath) });
+        const stopped = await mustCall(c, "stop_recording", { sessionId: String(started.sessionId) });
+        const gif = await mustCall(c, "export_gif", { input: String(stopped.outputPath) });
         return String(gif.outputPath);
       }),
     open: async (path) => {

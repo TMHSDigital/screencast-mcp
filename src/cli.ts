@@ -29,6 +29,9 @@ import { QUALITIES } from "./utils/encode.js";
 import { CAPTURE_BACKENDS } from "./utils/startPlan.js";
 import { MCP_APP_MIME, MCP_APPS_EXTENSION, PLAYER_URI } from "./utils/player.js";
 import { startReviewServer, type ToolResult as McpToolResult } from "./review.js";
+import { mustCall, type ToolClient, type ToolInfo } from "./utils/toolClient.js";
+
+export { mustCall, type ToolClient, type ToolInfo, type ToolResult } from "./utils/toolClient.js";
 
 const VERSION = packageVersion();
 
@@ -522,27 +525,6 @@ export function parseToolArgs(raw: string | undefined, readFile: (p: string) => 
   return value as Record<string, unknown>;
 }
 
-export interface ToolResult {
-  isError: boolean;
-  text: string;
-  structured: Record<string, unknown> | undefined;
-}
-
-/** What the CLI needs from an MCP client: call a tool, then close. Tests
- * pass a fake; the real one runs the server in this process. */
-export interface ToolInfo {
-  name: string;
-  description?: string;
-  inputSchema: { properties?: Record<string, Record<string, unknown>>; required?: string[] };
-}
-
-export interface ToolClient {
-  call(name: string, args: Record<string, unknown>): Promise<ToolResult>;
-  /** Every registered tool (#495). Optional so a test fake can leave it out. */
-  list?(): Promise<ToolInfo[]>;
-  close(): Promise<void>;
-}
-
 /** The server and an in-memory client connected to it: the tool handlers run
  * in this process, exactly as an MCP client would call them. */
 export async function connect(): Promise<ToolClient> {
@@ -609,12 +591,6 @@ export function formatToolHelp(tool: ToolInfo): string {
   const w1 = Math.min(28, Math.max(0, ...rows.map((r) => r[1]!.length)));
   const lines = rows.map(([a, b, c]) => `  ${a!.padEnd(w0)}  ${b!.padEnd(w1)}  ${c}`.trimEnd());
   return [`${tool.name}: ${firstSentence(tool.description, 300)}`, "", props.length ? "Arguments:" : "No arguments.", ...lines, "", `Call it: screencast-mcp call ${tool.name} '{...}'`].join("\n");
-}
-
-export async function mustCall(client: ToolClient, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const res = await client.call(name, args);
-  if (res.isError) throw new Error(`${name}: ${res.text}`);
-  return res.structured ?? {};
 }
 
 export interface CliIo {

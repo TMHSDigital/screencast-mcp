@@ -23,7 +23,9 @@ if (!existsSync(dist)) {
 const { createServer } = await import(pathToFileURL(dist).href);
 const { toolsetOf } = await import(pathToFileURL(join(root, "dist", "utils", "toolsets.js")).href);
 
-const tools = await collectTools(createServer, toolsetOf);
+const { MCP_APPS_EXTENSION, MCP_APP_MIME } = await import(pathToFileURL(join(root, "dist", "utils", "player.js")).href);
+
+const tools = await collectTools(createServer, toolsetOf, { extension: MCP_APPS_EXTENSION, mime: MCP_APP_MIME });
 const files = buildAll({ tools, root });
 const stale = staleFiles(files, root);
 

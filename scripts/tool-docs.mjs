@@ -21,19 +21,17 @@ import { SITE, esc, page } from "./site-shell.mjs";
 import { COMMON_OUTPUT_DOCS, OUTPUT_DOCS } from "./output-docs.mjs";
 import { PAGES as WORKFLOW_PAGES, WORKFLOWS, renderReel } from "./build-docs-pages.mjs";
 
-// Must match src/utils/player.ts: a client that advertises MCP Apps also sees
-// the app-only tools (player_frames), so the reference covers every tool.
-const MCP_APPS_EXTENSION = "io.modelcontextprotocol/ui";
-const MCP_APP_MIME = "text/html;profile=mcp-app";
-
 /** Lists every registered tool through an in-memory MCP client, exactly as a
- * client sees it, tagged with its toolset. */
-export async function collectTools(createServer, toolsetOf) {
+ * client sees it, tagged with its toolset. `apps` is the MCP Apps extension
+ * id and MIME type from the server's own player.ts: a client that advertises
+ * them also sees the app-only tools (player_frames), so the reference covers
+ * every tool. */
+export async function collectTools(createServer, toolsetOf, apps) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await createServer({ toolsets: "all" }).connect(serverSide);
   const client = new Client(
     { name: "screencast-docs", version: "0.0.0" },
-    { capabilities: { extensions: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } },
+    { capabilities: { extensions: { [apps.extension]: { mimeTypes: [apps.mime] } } } },
   );
   await client.connect(clientSide);
   await tick(); // let the server act on the initialized notification

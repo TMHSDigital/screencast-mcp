@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createServer } from "../server.js";
 import { toolsetOf } from "../utils/toolsets.js";
+import { MCP_APPS_EXTENSION, MCP_APP_MIME } from "../utils/player.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -23,7 +24,7 @@ interface Tool {
   name: string;
 }
 const toolDocs = (await import(pathToFileURL(join(root, "scripts", "tool-docs.mjs")).href)) as {
-  collectTools: (create: typeof createServer, setOf: typeof toolsetOf) => Promise<Tool[]>;
+  collectTools: (create: typeof createServer, setOf: typeof toolsetOf, apps: { extension: string; mime: string }) => Promise<Tool[]>;
   buildAll: (o: { tools: Tool[]; root: string }) => Map<string, string>;
   staleFiles: (files: Map<string, string>, root: string) => string[];
   outputRowsOf: (t: Tool) => Array<{ name: string; description: string }>;
@@ -36,7 +37,7 @@ const outputDocs = (await import(pathToFileURL(join(root, "scripts", "output-doc
 let tools: Tool[] = [];
 let files = new Map<string, string>();
 beforeAll(async () => {
-  tools = await toolDocs.collectTools(createServer, toolsetOf);
+  tools = await toolDocs.collectTools(createServer, toolsetOf, { extension: MCP_APPS_EXTENSION, mime: MCP_APP_MIME });
   files = toolDocs.buildAll({ tools, root });
 });
 
