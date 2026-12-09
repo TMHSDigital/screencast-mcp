@@ -7,9 +7,7 @@ import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, CAPT
 import { MinimizedWindowError, NoWindowMatch, type WindowBounds } from "../utils/windows.js";
 import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
-import { probeDuration, requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
-import { stopSession } from "../utils/lifecycle.js";
-import { addSessionMarker } from "../utils/sessionMarker.js";
+import { requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
 import { wgcRecorderScript } from "../utils/packageRoot.js";
 import {
   buildCaptureArgs,
@@ -26,34 +24,15 @@ import {
 import { QUALITIES } from "../utils/encode.js";
 import { captureReport, holdPin, minimizeRestored, prepareCapture, resolveCaptureTarget, RESTORE_NOTE, type PreparedCapture } from "../utils/resolveTarget.js";
 import { chooseBackend, type WindowPin } from "../utils/windowControl.js";
-import { WGC_RESTORED_LINE } from "../utils/wgc.js";
 import { resolveLoopbackDevice, resolveVideoDevice } from "../utils/audioDevices.js";
 import { confirmCapture, describeTarget } from "../utils/consent.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { beginStart, getStore } from "../context.js";
 import { killPid, serverIdentity, type SessionRecord, type SessionStore } from "../utils/sessions.js";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { captureStill } from "../utils/still.js";
-import { readFrames } from "../utils/ocrScan.js";
-import { findMatches } from "../utils/ocr.js";
-import {
-  armStart,
-  contentGate,
-  describeConditions,
-  repeatOnSeen,
-  waitForConditions,
-  ARM_POLL_MS,
-  DEFAULT_ARM_TIMEOUT_SEC,
-  DEFAULT_AUTO_SAVES,
-  DEFAULT_POST_ROLL_SEC,
-  MAX_ARM_TIMEOUT_SEC,
-  MAX_AUTO_SAVES,
-  MAX_POST_ROLL_SEC,
-} from "../utils/triggers.js";
-import { LogTailer, MAX_LOG_SOURCES, convertLogLines, formatLogsJsonl, logsPath } from "../utils/logTail.js";
-import { PerfSampler, convertPerfSamples, formatPerfJsonl, perfPath, summarizePerf } from "../utils/perf.js";
+import { armStart, describeConditions, DEFAULT_ARM_TIMEOUT_SEC, DEFAULT_AUTO_SAVES, DEFAULT_POST_ROLL_SEC, MAX_ARM_TIMEOUT_SEC, MAX_AUTO_SAVES, MAX_POST_ROLL_SEC } from "../utils/triggers.js";
+import { LogTailer, MAX_LOG_SOURCES, logsPath } from "../utils/logTail.js";
 import {
   buildDdaInputArgs,
   ddagrabWorks,
@@ -72,43 +51,17 @@ import {
   watchStderr,
   type CaptureWatch,
 } from "../utils/recorder.js";
-import {
-  eventClock,
-  partsDir,
-  sessionEnded,
-  webcamPartPath,
-} from "../utils/pause.js";
+import { partsDir, sessionEnded, webcamPartPath } from "../utils/pause.js";
 import { basename, dirname, join } from "node:path";
 import { diskCheck, freeBytesFor } from "../utils/storage.js";
-import {
-  MAX_REPLAY_SEC,
-  MIN_REPLAY_SEC,
-  discardReplay,
-  planReplayBuffer,
-  prepareReplayDir,
-  replayEventRotateSec,
-  resetReplaySegments,
-  saveReplay,
-  segmentOutputArgs,
-} from "../utils/replay.js";
-import { editOutput, overwriteField } from "../utils/editTool.js";
-import { logMessage } from "../utils/logging.js";
-import { MAX_LABEL } from "../utils/chapters.js";
-import {
-  DEFAULT_KEY_MODE,
-  eventPaths,
-  hotkeysTaken,
-  prepareEventPaths,
-  startEventLogger,
-  stopEventLogger,
-  summarizeEvents,
-  writeEventsFile,
-  type CaptureFrame,
-  type HotkeyAction,
-  type KeyMode,
-} from "../utils/events.js";
+import { MAX_REPLAY_SEC, MIN_REPLAY_SEC, discardReplay, planReplayBuffer, prepareReplayDir, replayEventRotateSec, resetReplaySegments, segmentOutputArgs } from "../utils/replay.js";
+import { overwriteField } from "../utils/editTool.js";
+import { DEFAULT_KEY_MODE, eventPaths, hotkeysTaken, prepareEventPaths, startEventLogger, stopEventLogger, type HotkeyAction, type KeyMode } from "../utils/events.js";
 import { parseCaptureStart } from "../utils/clock.js";
 import { trackFinalizer } from "../utils/finalizers.js";
+import { hotkeyHandler, markRestores, textWatcher, trackEventLog, trackLogs, trackPerf, watchSaveWhen, watchStopWhen, windowExists } from "../utils/sessionWatchers.js";
+// Moved to utils/sessionWatchers.ts (#480); tests import them from here.
+export { hotkeyHandler, textOnTarget, textWatcher, trackLogs, trackPerf, watchSaveWhen } from "../utils/sessionWatchers.js";
 
 const inputSchema = {
   target: z
@@ -241,50 +194,6 @@ const inputSchema = {
     .optional()
     .describe(`Replay buffer: save_replay when text shows (OCR), postRollSec (${DEFAULT_POST_ROLL_SEC}) later; re-arms once it goes (maxSaves ${DEFAULT_AUTO_SAVES}).`),
 };
-
-/** True when `text` is on the target now (one OCR read). A watcher on a WGC
- * recording reads through WGC too (#388), so it sees what the video shows even
- * when the window is covered or on another desktop, not what covers it. */
-export async function textOnTarget(
-  target: string,
-  exactTitle: boolean | undefined,
-  text: string,
-  backend?: CaptureBackend,
-  gate?: ReturnType<typeof contentGate<boolean>>,
-): Promise<boolean> {
-  const wgc = backend === "wgc";
-  const resolved = await resolveCaptureTarget(target, { exactTitle, ...(wgc && { backend: "wgc" as const }) });
-  const work = mkdtempSync(join(tmpdir(), "screencast-trigger-"));
-  try {
-    const shot = join(work, "t.png");
-    await captureStill(resolved, shot, wgc ? "wgc" : "gdigrab");
-    const ocr = async () => {
-      const [frame] = await readFrames([shot], work);
-      return !!frame && findMatches(frame.lines, text).length > 0;
-    };
-    return gate ? await gate(readFileSync(shot), ocr) : await ocr();
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
-}
-
-/** A polling check for text on a target that OCRs only when the capture
- * changed since the last poll (#470): a static screen costs one still. */
-export function textWatcher(target: string, exactTitle: boolean | undefined, text: string, backend?: CaptureBackend): () => Promise<boolean> {
-  const gate = contentGate<boolean>();
-  return () => textOnTarget(target, exactTitle, text, backend, gate);
-}
-
-/** True when the window: target exists now. A minimized window exists too:
- * resolving it throws only because it cannot be captured as it is (#485). */
-async function windowExists(target: string): Promise<boolean> {
-  try {
-    await resolveCaptureTarget(target.startsWith("window:") ? target : `window:${target}`);
-    return true;
-  } catch (err) {
-    return err instanceof MinimizedWindowError;
-  }
-}
 
 /** The backend the start an arm fires will use, so its text check reads the
  * target the way the recording will (#485, as stopWhen does since #388): the
@@ -431,176 +340,6 @@ async function launchCapture(c: CapturePlan, p: EncoderPick) {
   const watch = watchStderr(child, c.id);
   const settled = await settleCapture(child, watch, c.backend);
   return { captureOpts, webcam, child, watch, spawnedAt, settled };
-}
-
-/** The event log converts when the capture ends, not at a pause; paused
- * stretches are cut out of its clock (#200). A replay session's raw log stays
- * in its buffer for save_replay to slice (#197). */
-function trackEventLog(
-  store: SessionStore,
-  id: string,
-  o: { logger: ChildProcess; evPaths: { raw: string; jsonl: string }; keyMode: KeyMode; startMs: number; frame: CaptureFrame | null; replay: unknown; child: ChildProcess },
-): void {
-  if (o.replay) {
-    const exited = new Promise<void>((resolve) => o.child.once("exit", () => resolve()));
-    trackFinalizer(id, exited.then(() => stopEventLogger(o.logger)));
-    return;
-  }
-  const frame = o.frame;
-  if (!frame) return;
-  trackFinalizer(
-    id,
-    sessionEnded(id)
-      .then(async () => {
-        await stopEventLogger(o.logger);
-        try {
-          const clock = eventClock(store.get(id)?.segments, o.startMs, Date.now());
-          const events = writeEventsFile(o.evPaths, { ...clock, frame });
-          store.tryUpdate(id, { events: { path: o.evPaths.jsonl, keys: o.keyMode, count: events.length, summary: summarizeEvents(events) } });
-        } catch (err) {
-          store.tryUpdate(id, { events: { path: o.evPaths.jsonl, keys: o.keyMode, error: errorMessage(err) } });
-        }
-      })
-      .catch((err: unknown) => {
-        process.stderr.write(`Event log for ${id} failed: ${errorMessage(err)}\n`);
-      }),
-  );
-}
-
-/** A wgc recorder restores the window when the user minimizes it;
- * each restore is marked, so the held frames before it are easy to find. */
-function markRestores(store: SessionStore, id: string, child: ChildProcess): void {
-  let buf = "";
-  child.stderr?.on("data", (d: Buffer) => {
-    buf = (buf + d.toString()).slice(-4096);
-    let i: number;
-    while ((i = buf.indexOf(WGC_RESTORED_LINE)) >= 0) {
-      buf = buf.slice(i + WGC_RESTORED_LINE.length);
-      try {
-        addSessionMarker(store, id, "Window restored from minimized");
-      } catch {
-        /* the session may be ending */
-      }
-    }
-  });
-}
-
-/** Performance track (#335): from now until the session ends. Exported for
- * tests (#484). */
-export function trackPerf(store: SessionStore, id: string, o: { output: string; startMs: number; window?: WindowBounds }): void {
-  const sampler = new PerfSampler(o.window?.pid);
-  sampler.start();
-  const path = perfPath(o.output);
-  store.tryUpdate(id, { perf: { path } });
-  trackFinalizer(
-    id,
-    sessionEnded(id).then(async () => {
-      try {
-        const samples = convertPerfSamples(sampler.stop(), eventClock(store.get(id)?.segments, o.startMs, Date.now()));
-        writeFileSync(path, formatPerfJsonl(samples));
-        const proc = o.window?.pid !== undefined ? { pid: o.window.pid, ...(o.window.exe ? { exe: o.window.exe } : {}) } : undefined;
-        store.tryUpdate(id, { perf: { path, summary: summarizePerf(samples, proc) } });
-      } catch (err) {
-        sampler.stop();
-        store.tryUpdate(id, { perf: { path, error: errorMessage(err) } });
-      }
-    }),
-  );
-}
-
-/** App logs (#334): follow from the marks until the session ends. Exported
- * for tests (#484). */
-export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<LogTailer, "follow" | "stop">; logs: Array<{ path: string; label?: string }>; output: string; startMs: number }): void {
-  o.tailer.follow();
-  const path = logsPath(o.output);
-  const sources = o.logs.map((l) => l.label ?? basename(l.path));
-  store.tryUpdate(id, { logs: { path, sources } });
-  trackFinalizer(
-    id,
-    sessionEnded(id).then(async () => {
-      try {
-        const lines = convertLogLines(await o.tailer.stop(), eventClock(store.get(id)?.segments, o.startMs, Date.now()));
-        writeFileSync(path, formatLogsJsonl(lines));
-        store.tryUpdate(id, { logs: { path, sources, count: lines.length, errors: lines.filter((l) => l.level === "error").length } });
-      } catch (err) {
-        store.tryUpdate(id, { logs: { path, sources, error: errorMessage(err) } });
-      }
-    }),
-  );
-}
-
-/** Stop a session the way stop_recording does, from a hotkey or a trigger. */
-function stopFromWatcher(store: SessionStore, id: string, why: string): void {
-  const cur = store.get(id);
-  if (!cur || (cur.status !== "recording" && cur.status !== "paused")) return;
-  const { ffprobe } = requireFfmpeg();
-  stopSession(store, cur, { reason: "stopped", probe: (path) => probeDuration(path, { ffprobe }) }).catch((err: unknown) =>
-    process.stderr.write(`${why} stop for ${id} failed: ${errorMessage(err)}\n`),
-  );
-}
-
-/** Hotkeys (#337): M adds a marker, S stops. Exported for tests (#484). */
-export function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyAction) => void {
-  return (action) => {
-    const cur = store.get(id);
-    if (!cur || (cur.status !== "recording" && cur.status !== "paused")) return;
-    if (action === "stop") return stopFromWatcher(store, id, "Hotkey");
-    try {
-      addSessionMarker(store, id, "hotkey");
-    } catch (err) {
-      process.stderr.write(`Hotkey marker for ${id} failed: ${errorMessage(err)}\n`);
-    }
-  };
-}
-
-/** stopWhen (#336): stop once the text is on target; ends with the session. */
-function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string; backend: CaptureBackend }): void {
-  const done = new AbortController();
-  void sessionEnded(id).then(() => done.abort());
-  void waitForConditions({
-    checks: [textWatcher(o.target, o.exactTitle, o.text, o.backend)],
-    timeoutMs: Number.POSITIVE_INFINITY,
-    intervalMs: ARM_POLL_MS,
-    signal: done.signal,
-  }).then((outcome) => {
-    if (outcome === "met") stopFromWatcher(store, id, "stopWhen");
-  });
-}
-
-/** saveWhen (#356): on a replay buffer, save a clip each time the text
- * shows, after a post-roll, then wait for it to go before re-arming. Each
- * save is a marker and an autoSaves entry, so subscribers hear about it.
- * Exported for tests (#484), which shorten the poll with `intervalMs`. */
-export function watchSaveWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; when: NonNullable<StartArgs["saveWhen"]>; intervalMs?: number }): void {
-  const done = new AbortController();
-  void sessionEnded(id).then(() => done.abort());
-  const save = async (): Promise<boolean> => {
-    const cur = store.get(id);
-    if (!cur?.replay || cur.status !== "recording") return false;
-    const at = new Date().toISOString();
-    try {
-      const { ffmpeg, ffprobe } = requireFfmpeg();
-      const output = editOutput(undefined, "replay", ".mp4", { dir: "recordings", anyContainer: true });
-      if (cur.replay.events) prepareEventPaths(eventPaths(output));
-      const lastSec = Math.min(o.when.lastSec ?? cur.replay.bufferSec, cur.replay.bufferSec);
-      const res = await saveReplay(cur.replay, { ffmpeg, ffprobe, lastSec, output, quality: cur.quality, live: true, signal: done.signal });
-      addSessionMarker(store, id, `saveWhen: ${o.when.text}`.slice(0, MAX_LABEL));
-      store.tryUpdate(id, { autoSaves: [...(store.get(id)?.autoSaves ?? []), { at, outputPath: output, durationSec: res.durationSec }] });
-      logMessage("info", `saveWhen saved ${res.durationSec}s of replay ${id} to ${output}.`, { sessionId: id, outputPath: output });
-    } catch (err) {
-      if (done.signal.aborted) return false;
-      store.tryUpdate(id, { autoSaves: [...(store.get(id)?.autoSaves ?? []), { at, error: errorMessage(err) }] });
-    }
-    return true;
-  };
-  void repeatOnSeen({
-    seen: textWatcher(o.target, o.exactTitle, o.when.text),
-    act: save,
-    max: o.when.maxSaves ?? DEFAULT_AUTO_SAVES,
-    postRollMs: (o.when.postRollSec ?? DEFAULT_POST_ROLL_SEC) * 1000,
-    intervalMs: o.intervalMs ?? ARM_POLL_MS,
-    signal: done.signal,
-  });
 }
 
 /** Triggered recording (#336): arm now, and start later with the same args
