@@ -133,11 +133,27 @@ export function parsePerfJsonl(text: string): PerfSample[] {
   for (const row of text.split(/\r?\n/)) {
     if (!row.trim()) continue;
     try {
-      out.push(JSON.parse(row) as PerfSample);
+      const sample = normalizePerfSample(JSON.parse(row));
+      if (sample) out.push(sample);
     } catch {
       /* a torn line */
     }
   }
+  return out;
+}
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** One sample as read from a track, which a caller may have written (#502):
+ * the time and both machine figures are required; a process figure of the
+ * wrong shape is dropped, so it cannot turn a peak into NaN. Pure. */
+export function normalizePerfSample(raw: unknown): PerfSample | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as Partial<PerfSample>;
+  if (!finite(s.t) || !finite(s.sysCpu) || !finite(s.sysMem)) return null;
+  const out = { ...(s as PerfSample) };
+  if (out.cpu !== undefined && !finite(out.cpu)) delete out.cpu;
+  if (out.rssMB !== undefined && !finite(out.rssMB)) delete out.rssMB;
   return out;
 }
 

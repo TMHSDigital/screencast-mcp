@@ -358,7 +358,27 @@ export function parseIndex(text: string): RecordingIndex | null {
   try {
     const data = JSON.parse(text) as RecordingIndex;
     if (data?.version !== INDEX_VERSION || !Array.isArray(data.segments) || !data.fingerprint) return null;
-    return data;
+    // An index is read back from a sidecar anyone may have written (#502):
+    // a segment without its time span makes the file not an index, and a
+    // list of the wrong shape inside one is emptied, so a search skips it
+    // instead of failing on it later.
+    const segments: IndexSegment[] = [];
+    for (const raw of data.segments as unknown[]) {
+      const s = raw as Partial<IndexSegment> | null;
+      if (!s || typeof s !== "object" || !Number.isFinite(s.start) || !Number.isFinite(s.end)) return null;
+      const timed = (list: unknown): TimedText[] | undefined =>
+        Array.isArray(list)
+          ? list.filter((it): it is TimedText => !!it && typeof it === "object" && Number.isFinite((it as TimedText).t) && typeof (it as TimedText).text === "string")
+          : undefined;
+      const seg: IndexSegment = { ...(s as IndexSegment), ocr: Array.isArray(s.ocr) ? s.ocr.filter((line) => typeof line === "string") : [] };
+      for (const key of ["events", "markers", "transcript", "logs"] as const) {
+        const list = timed(s[key]);
+        if (list) seg[key] = list;
+        else delete seg[key];
+      }
+      segments.push(seg);
+    }
+    return { ...data, segments };
   } catch {
     return null;
   }

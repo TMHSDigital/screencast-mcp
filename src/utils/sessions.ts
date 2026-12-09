@@ -239,8 +239,16 @@ export class SessionStore {
 
   /** Parse the registry file; throws if it is missing or unreadable. */
   private parseDisk(): Map<string, SessionRecord> {
-    const data = JSON.parse(readFileSync(this.path, "utf8")) as SessionRecord[];
-    return new Map(data.map((r) => [r.id, r]));
+    const data: unknown = JSON.parse(readFileSync(this.path, "utf8"));
+    // Not a list at all is a corrupt registry, like text that does not parse.
+    if (!Array.isArray(data)) throw new SyntaxError("The session registry is not a list.");
+    // One entry of the wrong shape is skipped, not a reason to call the whole
+    // registry corrupt (#502). The status is not checked against the known
+    // set: a record a newer version wrote must survive this one's rewrite.
+    const records = data.filter(
+      (r): r is SessionRecord => !!r && typeof r === "object" && typeof (r as SessionRecord).id === "string" && typeof (r as SessionRecord).status === "string",
+    );
+    return new Map(records.map((r) => [r.id, r]));
   }
 
   /** The registry file's identity: every write replaces it by rename, so a

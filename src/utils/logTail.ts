@@ -88,12 +88,25 @@ export function formatLogsJsonl(lines: readonly LogLine[]): string {
   return lines.map((l) => JSON.stringify(l)).join("\n") + (lines.length ? "\n" : "");
 }
 
+/** One line as read from a log sidecar, which a caller may have written
+ * (#502): a time, a source and the text are required; a level that is not
+ * one of ours is dropped. Pure. */
+export function normalizeLogLine(raw: unknown): LogLine | null {
+  if (!raw || typeof raw !== "object") return null;
+  const l = raw as Partial<LogLine>;
+  if (typeof l.t !== "number" || !Number.isFinite(l.t) || typeof l.source !== "string" || typeof l.line !== "string") return null;
+  const out = { ...(l as LogLine) };
+  if (out.level !== undefined && out.level !== "error" && out.level !== "warn") delete out.level;
+  return out;
+}
+
 export function parseLogsJsonl(text: string): LogLine[] {
   const out: LogLine[] = [];
   for (const row of text.split(/\r?\n/)) {
     if (!row.trim()) continue;
     try {
-      out.push(JSON.parse(row) as LogLine);
+      const line = normalizeLogLine(JSON.parse(row));
+      if (line) out.push(line);
     } catch {
       /* a torn line */
     }

@@ -273,12 +273,23 @@ export function normalizeEvent(raw: unknown): InputEvent | null {
   const positioned = POSITIONED.has(e.type);
   const hasXY = typeof e.x === "number" && Number.isFinite(e.x) && typeof e.y === "number" && Number.isFinite(e.y);
   if (positioned && !hasXY) return null;
-  return {
+  const out: InputEvent = {
     ...(e as InputEvent),
     x: hasXY ? e.x! : 0,
     y: hasXY ? e.y! : 0,
     inFrame: typeof e.inFrame === "boolean" ? e.inFrame : true,
   };
+  // An optional field of the wrong shape is dropped rather than passed on
+  // (#502): a durationSec of "2" would surface as NaN in a summary.
+  const fields = out as unknown as Record<string, unknown>;
+  for (const key of ["button", "keys", "reason", "app", "title"]) {
+    if (fields[key] !== undefined && typeof fields[key] !== "string") delete fields[key];
+  }
+  for (const key of ["delta", "durationSec"]) {
+    if (fields[key] !== undefined && !(typeof fields[key] === "number" && Number.isFinite(fields[key]))) delete fields[key];
+  }
+  if (out.axis !== undefined && out.axis !== "vertical" && out.axis !== "horizontal") delete out.axis;
+  return out;
 }
 
 export interface EventQuery {
