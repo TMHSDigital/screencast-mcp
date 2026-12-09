@@ -14,3 +14,11 @@ export const trimFields = {
   end: z.number().positive().optional(),
   duration: z.number().positive().optional(),
 };
+
+/** crop: a pixel rectangle. */
+export const cropFields = {
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+};

@@ -6,13 +6,11 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildCropArgs, editOutputExt } from "../utils/media.js";
+import { cropFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  x: z.number().int().nonnegative(),
-  y: z.number().int().nonnegative(),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  ...cropFields,
   output: editOutputField,
   overwrite: overwriteField,
 };

@@ -21,20 +21,14 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { trimFields } from "./stepFields.js";
+import { cropFields, trimFields } from "./stepFields.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
-  z.object({
-    op: z.literal("crop"),
-    x: z.number().int().nonnegative(),
-    y: z.number().int().nonnegative(),
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
-  }),
+  z.object({ op: z.literal("crop"), ...cropFields }),
   z.object({ op: z.literal("scale"), width: z.number().int().positive().optional(), height: z.number().int().positive().optional() }),
   z.object({
     op: z.literal("speed"),
