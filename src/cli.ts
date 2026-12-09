@@ -35,8 +35,13 @@ const VERSION = packageVersion();
 export const ARTIFACT_POLICIES = ["failure", "always", "never"] as const;
 export type ArtifactPolicy = (typeof ARTIFACT_POLICIES)[number];
 
-/** --backend values: auto leaves the choice to start_recording (#481: its own list). */
-export const RECORD_BACKENDS = ["auto", ...CAPTURE_BACKENDS] as const;
+/** --backend values: auto leaves the choice to start_recording. Listed in
+ * the order the usage and errors show; the type check below keeps them the
+ * same set as start_recording's CAPTURE_BACKENDS (#481). */
+export const RECORD_BACKENDS = ["auto", "gdigrab", "ddagrab", "wgc"] as const;
+type SameSet<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const _backendsMatch: SameSet<Exclude<(typeof RECORD_BACKENDS)[number], "auto">, (typeof CAPTURE_BACKENDS)[number]> = true;
+void _backendsMatch;
 export type RecordBackend = (typeof RECORD_BACKENDS)[number];
 
 /** --quality values: start_recording's encoder presets. */
