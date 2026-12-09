@@ -11,7 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { probeMedia, hasFilter, runCapture, scriptLongFilters } from "./ffmpeg.js";
+import { probeMedia, hasFilter, runCapture, scriptLongFilters, runFailure } from "./ffmpeg.js";
 import { jobTimeoutMs, runAuxJob, type ToolExtra } from "./jobs.js";
 import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
@@ -608,7 +608,7 @@ export async function resolvePending(
       const sc = scriptLongFilters(probeArgs(base, p));
       try {
         const r = await runCapture(ffmpeg, sc.args, req.timeoutMs, { signal });
-        if (r.code !== 0) throw new ScreencastError(`step ${p.step + 1} ${p.kind} scan failed (exit ${r.code}): ${r.stderr.trim().slice(-400)}`);
+        if (r.code !== 0) throw runFailure(`step ${p.step + 1} ${p.kind} scan`, r);
         return r;
       } finally {
         sc.cleanup();

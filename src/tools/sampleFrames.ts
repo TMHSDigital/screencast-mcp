@@ -5,7 +5,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
+import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
 import {
   buildSampleByFpsArgs,
@@ -170,7 +170,7 @@ export function register(server: McpServer): void {
             { signal: extra.signal },
           );
           if (scan.code !== 0) {
-            throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
+            throw runFailure("Scene scan", scan);
           }
           scenes = parseSceneScan(scan.stdout);
           sceneTimes = pickSceneFrames(scenes, maxFrames).map((t) => Math.round((t + (win?.start ?? 0)) * 1000) / 1000);

@@ -139,6 +139,18 @@ export interface RunCaptureOptions {
   progressed?: (stdoutChunk: string) => boolean;
 }
 
+/** The end of a failed run's stderr for an error message: its last `lines`
+ * lines, joined by `sep`. One place for it (#501). */
+export function stderrTail(stderr: string, lines = 6, sep = "\n"): string {
+  return stderr.trim().split("\n").slice(-lines).join(sep);
+}
+
+/** The error for a helper run (a scan, a probe) that exited non-zero:
+ * "<what> failed (exit N): " and the last 400 characters of its stderr. */
+export function runFailure(what: string, res: { code: number | null; stderr: string }): ScreencastError {
+  return new ScreencastError(`${what} failed (exit ${res.code}): ${res.stderr.trim().slice(-400)}`);
+}
+
 /** A child that went silent for RunCaptureOptions.stallMs and was killed. */
 export class StallError extends ScreencastError {}
 
@@ -362,7 +374,7 @@ function streamFfmpeg(
       settle();
       if (killError) reject(killError);
       else if (code === 0) resolve();
-      else reject(new ScreencastError(`ffmpeg failed (exit ${code}):\n${stderr.trim().split("\n").slice(-6).join("\n")}`));
+      else reject(new ScreencastError(`ffmpeg failed (exit ${code}):\n${stderrTail(stderr)}`));
     });
   }).finally(cleanup);
 }
@@ -378,7 +390,7 @@ export async function runFfmpeg(
   try {
     const res = await runCapture(ffmpeg, scripted.args, timeoutMs, opts);
     if (res.code !== 0) {
-      const tail = res.stderr.trim().split("\n").slice(-6).join("\n");
+      const tail = stderrTail(res.stderr);
       throw new ScreencastError(`ffmpeg failed (exit ${res.code}):\n${tail}`);
     }
     // A job that succeeds can still warn (a dropped frame, a guessed layout);
@@ -405,14 +417,13 @@ export async function probeDuration(path: string, opts: { ffprobe?: string } = {
 }
 
 /** Probe a media file with ffprobe and return its flattened MediaInfo. Shared by
- * tools that need source dimensions or stream presence before building an edit. */
-export async function probeMedia(input: string): Promise<MediaInfo> {
-  const { ffprobe } = requireFfmpeg();
-  const res = await runCapture(ffprobe, buildProbeArgs(input), 30_000);
+ * tools that need source dimensions or stream presence before building an edit.
+ * `ffprobe` overrides the detected binary, and `signal` cancels the probe. */
+export async function probeMedia(input: string, opts: { ffprobe?: string; signal?: AbortSignal } = {}): Promise<MediaInfo> {
+  const ffprobe = opts.ffprobe ?? requireFfmpeg().ffprobe;
+  const res = await runCapture(ffprobe, buildProbeArgs(input), 30_000, { signal: opts.signal });
   if (res.code !== 0) {
-    throw new ScreencastError(
-      `ffprobe failed (exit ${res.code}): ${res.stderr.trim().slice(-400)}`,
-    );
+    throw runFailure("ffprobe", res);
   }
   return parseMediaInfo(JSON.parse(res.stdout));
 }

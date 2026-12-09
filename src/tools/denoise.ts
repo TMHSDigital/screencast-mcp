@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
+import { requireFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { runEditJob, jobTimeoutMs } from "../utils/jobs.js";
 import { buildDenoiseArgs, buildNoiseFloorArgs, parseNoiseFloor, type DenoiseStrength, DENOISE_STRENGTHS } from "../utils/audio.js";
 import { editOutputExt } from "../utils/media.js";
@@ -46,7 +46,7 @@ export function register(server: McpServer): void {
         });
         // A failed scan is an error, as chapters' and contact_sheet's are,
         // not a silent fall back to the default setting (#489).
-        if (scan.code !== 0) throw new ScreencastError(`Noise-floor scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
+        if (scan.code !== 0) throw runFailure("Noise-floor scan", scan);
         const floor = parseNoiseFloor(scan.stdout);
         await runEditJob(buildDenoiseArgs(args.input, output, strength, floor), {
           output,

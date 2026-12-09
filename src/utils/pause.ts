@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { extname, join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
-import { runCapture } from "./ffmpeg.js";
+import { runCapture, stderrTail } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
 import { buildConcatArgs, concatListContent } from "./media.js";
 import type { ClockSpan } from "./clock.js";
@@ -288,7 +288,7 @@ export async function finishSegments(
       }
     } else {
       keepDir = true;
-      result.error = `Joining the ${video.length} segments failed; they are kept in ${dir}: ${res.stderr.trim().split("\n").slice(-3).join(" ")}`;
+      result.error = `Joining the ${video.length} segments failed; they are kept in ${dir}: ${stderrTail(res.stderr, 3, " ")}`;
     }
   }
   const cams = video.filter((p) => p.webcamPath && existsSync(p.webcamPath));
@@ -307,7 +307,7 @@ export async function finishSegments(
       result.webcamPath = opts.webcamOutput;
     } else {
       keepDir = true;
-      result.webcamError = `Aligning the webcam failed; its raw parts are kept in ${dir}: ${res.stderr.trim().split("\n").slice(-3).join(" ")}`;
+      result.webcamError = `Aligning the webcam failed; its raw parts are kept in ${dir}: ${stderrTail(res.stderr, 3, " ")}`;
     }
   }
   if (!keepDir) rmSync(dir, { recursive: true, force: true });

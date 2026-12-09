@@ -23,9 +23,9 @@ import { stat, writeFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { runCapture } from "./ffmpeg.js";
+import { probeMedia, runCapture, stderrTail } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
-import { buildConcatArgs, buildProbeArgs, concatListContent, parseMediaInfo } from "./media.js";
+import { buildConcatArgs, concatListContent } from "./media.js";
 import { homeRoot, rand, sequencePattern, stamp } from "./paths.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, FASTSTART } from "./encode.js";
@@ -311,10 +311,13 @@ export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Pr
     const timeout = jobTimeoutMs(opts.lastSec + 2 * buf.segmentSec);
     const join1 = await runCapture(opts.ffmpeg, buildConcatArgs(listFile, joined, { quiet: true }), timeout, { signal: opts.signal });
     if (join1.code !== 0) {
-      throw new ScreencastError(`Joining the replay segments failed:\n${join1.stderr.trim().split("\n").slice(-4).join("\n")}`);
+      throw new ScreencastError(`Joining the replay segments failed:\n${stderrTail(join1.stderr, 4)}`);
     }
-    const probe = await runCapture(opts.ffprobe, buildProbeArgs(joined), 30_000, { signal: opts.signal });
-    const info = probe.code === 0 ? parseMediaInfo(JSON.parse(probe.stdout)) : null;
+    // A probe that fails means damaged segments (reported below); a cancel is a cancel.
+    const info = await probeMedia(joined, { ffprobe: opts.ffprobe, signal: opts.signal }).catch((err: unknown) => {
+      if (opts.signal?.aborted) throw err;
+      return null;
+    });
     const total = info?.durationSec ?? null;
     if (!total || !(total > 0)) throw new ScreencastError("The joined replay has no duration; the segments may be damaged.");
     const startSec = Math.max(0, total - opts.lastSec);
@@ -330,7 +333,7 @@ export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Pr
       { signal: opts.signal },
     );
     if (cut.code !== 0) {
-      throw new ScreencastError(`Writing the replay failed:\n${cut.stderr.trim().split("\n").slice(-4).join("\n")}`);
+      throw new ScreencastError(`Writing the replay failed:\n${stderrTail(cut.stderr, 4)}`);
     }
     // The first file's place on the recording clock: its list entry, or (for
     // a live-only save) the end of the newest completed segment.

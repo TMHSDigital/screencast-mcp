@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
-import { runCapture } from "./ffmpeg.js";
+import { runCapture, runFailure } from "./ffmpeg.js";
 import { eventPaths, parseEventsJsonl } from "./events.js";
 import { buildIdleScanArgs, eventIdle, intersect, parseFreezes, parseSilences, type IdleBasis, type IdleScanOptions, type Interval } from "./idle.js";
 
@@ -30,7 +30,7 @@ export async function findIdle(ffmpeg: string, input: string, o: FindIdleOptions
     if (basis === "events") return { idle: fromEvents, rule: "no clicks, wheel or typing" };
   }
   const scan = await runCapture(ffmpeg, buildIdleScanArgs(input, o.minIdleSec, o.useAudio, o), o.timeoutMs, { signal: o.signal });
-  if (scan.code !== 0) throw new ScreencastError(`Idle scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
+  if (scan.code !== 0) throw runFailure("Idle scan", scan);
   const freezes = parseFreezes(scan.stderr, o.duration);
   let idle = o.useAudio ? intersect(freezes, parseSilences(scan.stderr, o.duration)) : freezes;
   let rule = o.useAudio ? "frozen video and silent audio" : "frozen video";

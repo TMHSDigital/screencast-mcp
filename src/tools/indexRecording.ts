@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, hasFilter } from "../utils/ffmpeg.js";
+import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, hasFilter, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, progressReporter, runAuxJob, type ToolExtra } from "../utils/jobs.js";
 import { buildSceneScanArgs, parseSceneScan, buildSampleAtTimestampArgs } from "../utils/media.js";
 import { readFrames } from "../utils/ocrScan.js";
@@ -122,7 +122,7 @@ export function register(server: McpServer): void {
           const scan = await runCapture(ffmpeg, buildSceneScanArgs(source.path, threshold), jobTimeoutMs(duration), {
             signal: extra.signal,
           });
-          if (scan.code !== 0) throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
+          if (scan.code !== 0) throw runFailure("Scene scan", scan);
           report?.(0.1 * scanShare);
           const spans = segmentsFrom(planKeyframes(parseSceneScan(scan.stdout), duration, maxFrames), duration);
           const texts: string[][] = spans.map(() => []);

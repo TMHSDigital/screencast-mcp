@@ -6,7 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, probeMedia, runCapture } from "../utils/ffmpeg.js";
+import { requireFfmpeg, probeMedia, runCapture, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
 import { buildSceneScanArgs, parseSceneScan, editOutputExt, DEFAULT_SCENE_THRESHOLD } from "../utils/media.js";
 import { parseSrt } from "../utils/captions.js";
@@ -117,7 +117,7 @@ export function register(server: McpServer): void {
             { signal: extra.signal },
           );
           if (scan.code !== 0) {
-            throw new ScreencastError(`Scene scan failed (exit ${scan.code}): ${scan.stderr.trim().slice(-400)}`);
+            throw runFailure("Scene scan", scan);
           }
           points = scenePoints(parseSceneScan(scan.stdout), args.minChapterSec ?? minDefault, MAX_SCENE_CHAPTERS);
         } else if (from === "transcript") {
