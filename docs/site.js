@@ -111,7 +111,8 @@
       rail.appendChild(list);
       main.insertBefore(rail, main.firstChild);
     }
-    if (main && nav) {
+    // A page with no chapters (the 404) has one layout, so no switch.
+    if (main && nav && !main.classList.contains("plain")) {
       var aspect = document.createElement("button");
       aspect.type = "button";
       aspect.className = "aspect";
