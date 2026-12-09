@@ -83,6 +83,9 @@ export function register(server: McpServer): void {
       inputSchema,
       outputSchema: looseOutput({
         imageSize: looseOutput({ width: z.number(), height: z.number() }),
+        // Declared because `screencast-mcp record` reads them (#501).
+        matches: z.array(z.unknown()).optional(),
+        redactRegions: z.array(z.unknown()).optional(),
       }),
       annotations: READ_ONLY,
     },

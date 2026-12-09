@@ -24,6 +24,8 @@ export const OUTPUT_DOCS = {
       "`stopped`; a session that had already ended keeps its status (`failed`, `orphaned`); an arm id gives `cancelled`, `timeout` or `failed`.",
     outputPath: "Path of the recording; empty when an armed start never recorded.",
     durationSec: "Length of the recording in seconds; null when nothing was recorded or it could not be read.",
+    endReason:
+      "For a session that had already ended, why: `max_duration`, `window_closed`, `crashed`, `shutdown` or `stopped`; null when unknown.",
   },
   pause_recording: {
     status: "Always `paused`.",
@@ -100,6 +102,8 @@ export const OUTPUT_DOCS = {
     imageSize: "Size of the image or frame that was read; match boxes are in its pixels.",
     "imageSize.width": "Width in pixels.",
     "imageSize.height": "Height in pixels.",
+    matches: "With `query`: what matched, each with its text and its box in image pixels.",
+    redactRegions: "With `redact`: one padded rectangle per match, ready to pass to redact_region.",
   },
   index_recording: {
     indexPath: "Path of the index file written (`.index.json`).",

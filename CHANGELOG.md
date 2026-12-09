@@ -14,6 +14,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `find_text` declares `matches` and `redactRegions` in its output schema, and `stop_recording` declares `endReason`. The tools already returned them and `screencast-mcp record` reads them; now a client can rely on them too (#501).
 - A pipeline redact step with `secrets` reports "Covered N on-screen secret region(s)" instead of "Blurred N": the default style is a solid box, not a blur.
 
 ## [0.66.1] - 2026-12-09

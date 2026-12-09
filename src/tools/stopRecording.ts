@@ -113,6 +113,8 @@ export function register(server: McpServer): void {
         status: z.string(),
         outputPath: z.string(),
         durationSec: z.number().nullable(),
+        // Declared because `screencast-mcp record` reads it (#501).
+        endReason: z.string().nullable().optional(),
       }),
       annotations: STOPS_SESSION,
     },

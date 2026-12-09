@@ -90,6 +90,8 @@
           <tr id="out-imageSize"><td><a class="param-link" href="#out-imageSize"><code>imageSize</code></a> <span class="req">always</span></td><td><code class="type">object</code></td><td>Size of the image or frame that was read; match boxes are in its pixels.</td></tr>
           <tr id="out-imageSize.width" class="nested d1"><td><a class="param-link" href="#out-imageSize.width"><code>imageSize.width</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Width in pixels.</td></tr>
           <tr id="out-imageSize.height" class="nested d1"><td><a class="param-link" href="#out-imageSize.height"><code>imageSize.height</code></a> <span class="req">always</span></td><td><code class="type">number</code></td><td>Height in pixels.</td></tr>
+          <tr id="out-matches"><td><a class="param-link" href="#out-matches"><code>matches</code></a></td><td><code class="type">any[]</code></td><td>With <code>query</code>: what matched, each with its text and its box in image pixels.</td></tr>
+          <tr id="out-redactRegions"><td><a class="param-link" href="#out-redactRegions"><code>redactRegions</code></a></td><td><code class="type">any[]</code></td><td>With <code>redact</code>: one padded rectangle per match, ready to pass to redact_region.</td></tr>
         </tbody>
       </table>
       </div>
