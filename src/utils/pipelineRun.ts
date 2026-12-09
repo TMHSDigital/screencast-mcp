@@ -45,6 +45,7 @@ import { buildWordAss, isWordStyle } from "./wordCaptions.js";
 import { isStillPath, type LayerMedia } from "./layers.js";
 import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./export.js";
 import { sharesSidecars, sidecarPath } from "./sidecars.js";
+import { movesContent, retimes } from "./stepEffects.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -292,7 +293,7 @@ export function secretsFrame(before: PipelineStepInput[], at: number, src: { wid
       g = { sx: (g.sx * next.width) / W, sy: (g.sy * next.height) / H, ox: (g.ox * next.width) / W, oy: (g.oy * next.height) / H };
       W = next.width;
       H = next.height;
-    } else if (s.op === "reframe" || s.op === "zoom" || s.op === "backdrop" || s.op === "transform") {
+    } else if (movesContent(s)) {
       throw new ScreencastError(`step ${at}: put a redact with secrets before ${s.op}; it finds boxes in the source's pixels.`);
     }
   }
@@ -371,7 +372,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
       // Tracked regions (#427) follow their content on the source's clock
       // and pixels, then come back onto this step's.
       const before = req.steps.slice(0, i);
-      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
+      if (before.some(retimes)) {
         throw new ScreencastError(`step ${i + 1}: put a redact with track before speed, cut_idle, freeze and reverse; it tracks on the source's clock.`);
       }
       // Trims and cuts before this step (#442): its times go back to the
@@ -405,7 +406,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     }
     if (s.secrets) {
       const before = req.steps.slice(0, i);
-      if (before.some((x) => x.op === "speed" || x.op === "cut_idle" || x.op === "freeze" || x.op === "reverse")) {
+      if (before.some(retimes)) {
         throw new ScreencastError(`step ${i + 1}: put a redact with secrets before speed, cut_idle, freeze and reverse; it scans the source's clock.`);
       }
       // The trims before the first cut pick the window to scan; the cuts (and

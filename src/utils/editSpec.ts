@@ -10,6 +10,7 @@ import type { ExportSpec } from "./export.js";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import type { PipelineStepInput } from "./pipelineStep.js";
+import { stepEffect } from "./stepEffects.js";
 
 export const EDIT_SPEC_VERSION = 1;
 
@@ -117,10 +118,6 @@ function timeBound(s: PipelineStepInput): boolean {
   }
 }
 
-/** Steps that change the clock or the frame, after which a step's numbers
- * no longer refer to the source's seconds or pixels. */
-const CLOCK_OPS = new Set(["speed", "freeze", "reverse", "cut_idle", "title_card", "fps"]);
-const FRAME_OPS = new Set(["crop", "scale", "reframe", "zoom", "backdrop", "transform", "export_preset", "export_gif"]);
 
 /** The spec's steps for a new source: all of them, checked against its
  * length and size, or the style ones only. Pure. */
@@ -167,8 +164,12 @@ export function retargetSteps(
       Object.values(o).forEach(walk);
     };
     walk(s);
-    if (CLOCK_OPS.has(s.op)) clock = false;
-    if (FRAME_OPS.has(s.op)) frame = false;
+    // After a step that moves time or pixels, a step's numbers no longer
+    // refer to the source's seconds or pixels (#479). Trims and cuts only
+    // shorten, so a later time still has to fit the source.
+    const effect = stepEffect(s);
+    if (effect.clock === "other") clock = false;
+    if (effect.frame !== "none") frame = false;
   });
   const warnings = steps.some(timeBound) ? ["retarget copied the steps' times and positions as they are; check that they fit the new take."] : [];
   return { steps: [...steps], warnings };

@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- Which pipeline steps change the clock or move the picture now comes from one table, where five hand-kept lists used to disagree (#479). Visible effects:
+  - After `enhance` with `stabilize`, a `cursor` step or a `zoom` with `follow: "clicks"` is refused, as after a zoom, and the input's event log is not carried over. Stabilizing shifts each frame by its own amount, so logged positions no longer match.
+  - Retargeting an edit spec (`fromEdit`) keeps checking step times against the new take after an `fps` step, which doesn't move time. It stops checking boxes after a stabilize, as it already did after a zoom.
+
 ## [0.65.0] - 2026-12-08
 
 ### Added

@@ -18,6 +18,7 @@ import { readMarkers, writeMarkers, type Marker } from "../utils/chapters.js";
 import { executePipeline } from "../utils/pipelineExec.js";
 import { assertArgPaths } from "../utils/argPaths.js";
 import { sidecarPath } from "../utils/sidecars.js";
+import { STILL_OPS } from "../utils/stepEffects.js";
 
 const clipSchema = z.object({
   file: z.string().min(1),
@@ -71,7 +72,8 @@ const specPath = (output: string) => sidecarPath(output, "timeline.json");
 
 /** Steps that make sense on a still image clip (#438): drawing, framing and
  * look, but nothing that needs motion, sound or a recording's event log. */
-export const STILL_STEP_OPS = new Set(["text", "callout", "overlay", "color", "fade", "crop", "scale", "reframe", "backdrop", "zoom", "transform", "enhance", "redact", "title_card"]);
+/** The steps a still image takes (#479: from the step effects table). */
+export const STILL_STEP_OPS = STILL_OPS;
 
 /** A still image as a silent video of `len` seconds, with even dimensions
  * for libx264. Pure. */

@@ -30,6 +30,7 @@ import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCard
 import { keyframesToViews, planClickZoom, zoomFilter, DEFAULT_TRANSITION_SEC, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
+import { movesContent } from "./stepEffects.js";
 import type { AnimExportOptions } from "./animExport.js";
 import type { TimeOp } from "./chapters.js";
 import { backdropSteps } from "./backdrop.js";
@@ -458,7 +459,7 @@ export function planPipeline(
           if (kfs) throw new ScreencastError(`step ${at}: zoom takes keyframes or follow, not both.`);
           if (!geo) {
             throw new ScreencastError(
-              `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform or another zoom; the logged click positions no longer match the frame.`,
+              `step ${at}: zoom follow "clicks" must come before reframe, backdrop, transform, stabilize or another zoom; the logged click positions no longer match the frame.`,
             );
           }
           const g = geo;
@@ -657,7 +658,7 @@ export function planPipeline(
         // the zoom then moves the drawn cursor with everything else.
         if (!geo) {
           throw new ScreencastError(
-            `step ${at}: cursor must come before zoom, reframe, backdrop or transform; the logged positions no longer match the frame after them.`,
+            `step ${at}: cursor must come before zoom, reframe, backdrop, transform or stabilize; the logged positions no longer match the frame after them.`,
           );
         }
         const c = opts.cursor?.[i];
@@ -735,6 +736,9 @@ export function planPipeline(
             args: ["-y", ...inputArgs, "-i", input, ...extraInputs, "-filter_complex", detectGraph, "-map", `[${tag}d]`, "-an", "-f", "null", "-"],
           });
         } else if (e.stabilize) stabilize.push({ step: i, method: e.stabilize });
+        // Stabilizing shifts (and zooms) each frame by its own amount, so
+        // logged positions stop matching the frame, as after a zoom (#479).
+        if (movesContent(s)) geo = null;
         chain(e.video);
         summary.push(e.summary);
         break;

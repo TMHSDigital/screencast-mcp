@@ -64,7 +64,7 @@ describe("writeRetimedSidecars (#352)", () => {
   it("leaves the event log out once the content moved, and says why", () => {
     const res = writeRetimedSidecars(join(dir, "rec.mp4"), join(dir, "zoomed.mp4"), { timeOps: [], geometry: null, width: 640, height: 360, durationSec: 8 });
     expect(res.eventsPath).toBeUndefined();
-    expect(res.note).toMatch(/zoom, reframe or backdrop/);
+    expect(res.note).toMatch(/zoom, reframe, backdrop, transform or stabilize/);
     expect(existsSync(join(dir, "zoomed.events.jsonl"))).toBe(false);
     expect(existsSync(join(dir, "zoomed.mp4.events.jsonl"))).toBe(false);
   });

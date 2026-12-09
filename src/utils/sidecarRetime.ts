@@ -96,7 +96,7 @@ export function writeRetimedSidecars(
   if (existsSync(evIn)) {
     const path = sidecarPath(output, "events.jsonl");
     if (!plan.geometry) {
-      notes.push("The input's event log was not carried over: a zoom, reframe or backdrop moved the content, so logged positions no longer match.");
+      notes.push("The input's event log was not carried over: a zoom, reframe, backdrop, transform or stabilize moved the content, so logged positions no longer match.");
     } else if (!samePath(path, evIn)) {
       try {
         const events = retimeEvents(parseEventsJsonl(readFileSync(evIn, "utf8")), plan.timeOps, plan.geometry, plan);
