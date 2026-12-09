@@ -25,19 +25,22 @@ import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "./ut
 import { defaultSetupDeps, parseSetupArgs, runSetup, SETUP_USAGE, type SetupOptions } from "./setup.js";
 import { errorMessage } from "./utils/errors.js";
 import { packageVersion } from "./utils/packageRoot.js";
+import { QUALITIES } from "./utils/encode.js";
+import { CAPTURE_BACKENDS } from "./utils/startPlan.js";
 
 const VERSION = packageVersion();
 
 /** When record makes the GIF and contact sheet: only after a failing
  * command (the default), after every run, or never. */
-export type ArtifactPolicy = "failure" | "always" | "never";
+export const ARTIFACT_POLICIES = ["failure", "always", "never"] as const;
+export type ArtifactPolicy = (typeof ARTIFACT_POLICIES)[number];
 
-/** --backend values: auto leaves the choice to start_recording. */
-export const RECORD_BACKENDS = ["auto", "gdigrab", "ddagrab", "wgc"] as const;
+/** --backend values: auto leaves the choice to start_recording (#481: its own list). */
+export const RECORD_BACKENDS = ["auto", ...CAPTURE_BACKENDS] as const;
 export type RecordBackend = (typeof RECORD_BACKENDS)[number];
 
 /** --quality values: start_recording's encoder presets. */
-export const RECORD_QUALITIES = ["draft", "standard", "high"] as const;
+export const RECORD_QUALITIES = QUALITIES;
 export type RecordQuality = (typeof RECORD_QUALITIES)[number];
 
 export interface RecordOptions {
@@ -102,6 +105,159 @@ export function isCliInvocation(argv: readonly string[]): boolean {
   return argv.length > 0 && SUBCOMMANDS.has(argv[0] ?? "");
 }
 
+/** What a record flag sets: the options, or the command's env var name. */
+interface RecordState {
+  options: RecordOptions;
+  commandEnv?: string;
+}
+
+/**
+ * Every record flag in one place (#481): the parser, the usage text and the
+ * Action's flag list all read it. `arg` names a flag's value (none for an
+ * on/off flag); `help` is its usage text, a line per entry; `actionInput` is
+ * the action.yml input that passes it.
+ */
+export interface RecordFlag {
+  flag: string;
+  arg?: string;
+  help: readonly string[];
+  actionInput?: string;
+  set: (state: RecordState, value: string, flag: string) => void;
+}
+
+const on = (key: "audio" | "elements" | "discardOnSuccess" | "redactSecrets" | "ocrErrors" | "events" | "perf" | "bugReport") =>
+  (s: RecordState) => {
+    s.options[key] = true;
+  };
+
+export const RECORD_FLAGS: readonly RecordFlag[] = [
+  {
+    flag: "--target",
+    arg: "<target>",
+    help: ["full | monitor:<i> | window:<title> | window:exe=<app.exe> |", "window:hwnd=<n> | region:x,y,w,h (default full)"],
+    actionInput: "target",
+    set: (s, v) => (s.options.target = v),
+  },
+  { flag: "--fps", arg: "<n>", help: ["capture frame rate, 1-120 (default 15)"], actionInput: "fps", set: (s, v, f) => (s.options.fps = number(v, f, 1, 120, true)) },
+  { flag: "--out", arg: "<dir>", help: ["output folder (default screencast-evidence)"], actionInput: "output-dir", set: (s, v) => (s.options.outDir = v) },
+  {
+    flag: "--artifacts",
+    arg: "<when>",
+    help: ["make the GIF and contact sheet on: failure | always | never (default failure)"],
+    actionInput: "artifacts",
+    set: (s, v, f) => (s.options.artifacts = oneOf(v, f, ARTIFACT_POLICIES)),
+  },
+  {
+    flag: "--last",
+    arg: "<sec>",
+    help: ["the GIF covers the last <sec> seconds; 0 = all (default 30)"],
+    actionInput: "last-seconds",
+    set: (s, v, f) => (s.options.lastSec = number(v, f, 0)),
+  },
+  { flag: "--no-gif", help: ["skip the GIF"], set: (s) => (s.options.gif = false) },
+  { flag: "--no-contact-sheet", help: ["skip the contact sheet"], set: (s) => (s.options.contactSheet = false) },
+  { flag: "--discard-on-success", help: ["delete the recording when the command exits 0"], actionInput: "discard-on-success", set: on("discardOnSuccess") },
+  { flag: "--ocr-errors", help: ["on failure, OCR the last <sec> seconds for error lines (Windows OCR)"], actionInput: "ocr-errors", set: on("ocrErrors") },
+  {
+    flag: "--redact-secrets",
+    help: ["OCR the recording and blur on-screen secrets (API keys, tokens,", "password: values) in the GIF and contact sheet (Windows OCR)"],
+    actionInput: "redact-secrets",
+    set: on("redactSecrets"),
+  },
+  {
+    flag: "--secret-pattern",
+    arg: "<re>",
+    help: ["with --redact-secrets, the regex to blur instead of the default"],
+    actionInput: "secret-pattern",
+    set: (s, v) => (s.options.secretPattern = v),
+  },
+  {
+    flag: "--max-duration",
+    arg: "<sec>",
+    help: [`stop recording after <sec> seconds, an integer 0-${MAX_RECORDING_CAP_SEC}`, "(0 = no cap; default SCREENCAST_MAX_RECORDING_SEC, else 3600)"],
+    actionInput: "max-duration",
+    // The same bounds start_recording enforces, so a bad value fails here
+    // instead of leaving the run unrecorded (#257).
+    set: (s, v, f) => (s.options.maxDurationSec = number(v, f, 0, MAX_RECORDING_CAP_SEC, true)),
+  },
+  {
+    flag: "--replay",
+    arg: "<sec>",
+    help: [
+      `keep only the last <sec> seconds (an integer ${MIN_REPLAY_SEC}-${MAX_REPLAY_SEC}, at least`,
+      "--last) in a rolling buffer with no cap, and save them to",
+      "recording.mp4 when the command fails (or on every run with",
+      "--artifacts always): bounded disk for long runs. Needs backend",
+      "gdigrab or ddagrab, not wgc; not with --perf or --log",
+    ],
+    actionInput: "replay-seconds",
+    // start_recording's replayBufferSec bounds, for the same reason.
+    set: (s, v, f) => (s.options.replaySec = number(v, f, MIN_REPLAY_SEC, MAX_REPLAY_SEC, true)),
+  },
+  {
+    flag: "--backend",
+    arg: "<name>",
+    help: ["auto | gdigrab | ddagrab | wgc (default auto: wgc for a window,", "else gdigrab)"],
+    actionInput: "backend",
+    set: (s, v, f) => {
+      const b = oneOf(v, f, RECORD_BACKENDS);
+      if (b === "auto") delete s.options.backend;
+      else s.options.backend = b;
+    },
+  },
+  {
+    flag: "--quality",
+    arg: "<preset>",
+    help: ["encoder preset: draft | standard | high (default standard)"],
+    actionInput: "quality",
+    set: (s, v, f) => (s.options.quality = oneOf(v, f, RECORD_QUALITIES)),
+  },
+  { flag: "--audio", help: ["also record what the machine plays (needs a loopback device)"], actionInput: "audio", set: on("audio") },
+  {
+    flag: "--elements",
+    help: ["name the UI element each click hits in recording.mp4.events.jsonl", "(implies --events)"],
+    actionInput: "elements",
+    set: on("elements"),
+  },
+  { flag: "--events", help: ["also log clicks, scrolls and typing bursts to recording.mp4.events.jsonl"], actionInput: "events", set: on("events") },
+  { flag: "--perf", help: ["also sample CPU and memory to recording.mp4.perf.jsonl"], actionInput: "perf", set: on("perf") },
+  {
+    flag: "--log",
+    arg: "<path>",
+    help: ["follow an app log into recording.mp4.logs.jsonl (repeatable)"],
+    actionInput: "logs",
+    set: (s, v) => (s.options.logs = [...(s.options.logs ?? []), v]),
+  },
+  {
+    flag: "--bug-report",
+    help: [
+      "on failure, write a redacted bug_report package (clip, GIF, steps,",
+      "errors, report.md) to <out>/bug-report/; its clip is the",
+      `last <sec> of --last, at most ${MAX_CLIP_SEC}`,
+    ],
+    actionInput: "bug-report",
+    set: on("bugReport"),
+  },
+  {
+    flag: "--command-env",
+    arg: "<NAME>",
+    help: ["run the command line in environment variable NAME instead of", "the arguments after --, so quotes and & survive any shell"],
+    actionInput: "command",
+    set: (s, v) => (s.commandEnv = v),
+  },
+];
+
+/** The "record options" block of the usage text, from RECORD_FLAGS. */
+const RECORD_FLAG_BY_NAME = new Map(RECORD_FLAGS.map((f) => [f.flag, f]));
+
+function recordFlagsUsage(): string {
+  return RECORD_FLAGS.map((f) => {
+    const head = `  ${f.flag}${f.arg ? ` ${f.arg}` : ""}`;
+    const [first, ...rest] = f.help;
+    return [`${head.padEnd(26)}${first}`, ...rest.map((l) => `${" ".repeat(26)}${l}`)].join("\n");
+  }).join("\n");
+}
+
 export const USAGE = `screencast-mcp: an MCP server for Windows screen recording.
 
 Usage:
@@ -119,40 +275,7 @@ Usage:
   screencast-mcp --version | --help
 
 record options:
-  --target <target>       full | monitor:<i> | window:<title> | window:exe=<app.exe> |
-                          window:hwnd=<n> | region:x,y,w,h (default full)
-  --fps <n>               capture frame rate, 1-120 (default 15)
-  --out <dir>             output folder (default screencast-evidence)
-  --artifacts <when>      make the GIF and contact sheet on: failure | always | never (default failure)
-  --last <sec>            the GIF covers the last <sec> seconds; 0 = all (default 30)
-  --no-gif                skip the GIF
-  --no-contact-sheet      skip the contact sheet
-  --discard-on-success    delete the recording when the command exits 0
-  --ocr-errors            on failure, OCR the last <sec> seconds for error lines (Windows OCR)
-  --redact-secrets        OCR the recording and blur on-screen secrets (API keys, tokens,
-                          password: values) in the GIF and contact sheet (Windows OCR)
-  --secret-pattern <re>   with --redact-secrets, the regex to blur instead of the default
-  --max-duration <sec>    stop recording after <sec> seconds, an integer 0-${MAX_RECORDING_CAP_SEC}
-                          (0 = no cap; default SCREENCAST_MAX_RECORDING_SEC, else 3600)
-  --replay <sec>          keep only the last <sec> seconds (an integer ${MIN_REPLAY_SEC}-${MAX_REPLAY_SEC}, at least
-                          --last) in a rolling buffer with no cap, and save them to
-                          recording.mp4 when the command fails (or on every run with
-                          --artifacts always): bounded disk for long runs. Needs backend
-                          gdigrab or ddagrab, not wgc; not with --perf or --log
-  --backend <name>        auto | gdigrab | ddagrab | wgc (default auto: wgc for a window,
-                          else gdigrab)
-  --quality <preset>      encoder preset: draft | standard | high (default standard)
-  --audio                 also record what the machine plays (needs a loopback device)
-  --elements              name the UI element each click hits in recording.mp4.events.jsonl
-                          (implies --events)
-  --events                also log clicks, scrolls and typing bursts to recording.mp4.events.jsonl
-  --perf                  also sample CPU and memory to recording.mp4.perf.jsonl
-  --log <path>            follow an app log into recording.mp4.logs.jsonl (repeatable)
-  --bug-report            on failure, write a redacted bug_report package (clip, GIF, steps,
-                          errors, report.md) to <out>/bug-report/; its clip is the
-                          last <sec> of --last, at most ${MAX_CLIP_SEC}
-  --command-env <NAME>    run the command line in environment variable NAME instead of
-                          the arguments after --, so quotes and & survive any shell
+${recordFlagsUsage()}
 
 record exits with the command's exit code and writes <out>/evidence.json.
 
@@ -195,7 +318,7 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     redactSecrets: false,
     command: dash === -1 ? [] : argv.slice(dash + 1),
   };
-  let commandEnv: string | undefined;
+  const state: RecordState = { options };
   const flags = dash === -1 ? argv : argv.slice(0, dash);
   for (let i = 0; i < flags.length; i++) {
     const raw = flags[i] ?? "";
@@ -209,88 +332,9 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
       i++;
       return v;
     };
-    switch (flag) {
-      case "--target":
-        options.target = value();
-        break;
-      case "--fps":
-        options.fps = number(value(), flag, 1, 120, true);
-        break;
-      case "--out":
-        options.outDir = value();
-        break;
-      case "--artifacts": {
-        const v = value();
-        if (v !== "failure" && v !== "always" && v !== "never") {
-          throw new CliUsageError(`--artifacts must be failure, always, or never, got "${v}".`);
-        }
-        options.artifacts = v;
-        break;
-      }
-      case "--last":
-        options.lastSec = number(value(), flag, 0);
-        break;
-      case "--max-duration":
-        // The same bounds start_recording enforces, so a bad value fails here
-        // instead of leaving the run unrecorded (#257).
-        options.maxDurationSec = number(value(), flag, 0, MAX_RECORDING_CAP_SEC, true);
-        break;
-      case "--replay":
-        // start_recording's replayBufferSec bounds, checked here for the same
-        // reason as --max-duration: a bad value must not cost the recording.
-        options.replaySec = number(value(), flag, MIN_REPLAY_SEC, MAX_REPLAY_SEC, true);
-        break;
-      case "--backend": {
-        const v = oneOf(value(), flag, RECORD_BACKENDS);
-        if (v === "auto") delete options.backend;
-        else options.backend = v;
-        break;
-      }
-      case "--quality":
-        options.quality = oneOf(value(), flag, RECORD_QUALITIES);
-        break;
-      case "--audio":
-        options.audio = true;
-        break;
-      case "--elements":
-        options.elements = true;
-        break;
-      case "--command-env":
-        commandEnv = value();
-        break;
-      case "--no-gif":
-        options.gif = false;
-        break;
-      case "--no-contact-sheet":
-        options.contactSheet = false;
-        break;
-      case "--discard-on-success":
-        options.discardOnSuccess = true;
-        break;
-      case "--redact-secrets":
-        options.redactSecrets = true;
-        break;
-      case "--secret-pattern":
-        options.secretPattern = value();
-        break;
-      case "--ocr-errors":
-        options.ocrErrors = true;
-        break;
-      case "--events":
-        options.events = true;
-        break;
-      case "--perf":
-        options.perf = true;
-        break;
-      case "--log":
-        options.logs = [...(options.logs ?? []), value()];
-        break;
-      case "--bug-report":
-        options.bugReport = true;
-        break;
-      default:
-        throw new CliUsageError(`Unknown record option "${raw}". Run screencast-mcp --help.`);
-    }
+    const def = RECORD_FLAG_BY_NAME.get(flag);
+    if (!def) throw new CliUsageError(`Unknown record option "${raw}". Run screencast-mcp --help.`);
+    def.set(state, def.arg ? value() : "", flag);
   }
   if (options.replaySec !== undefined) {
     // Checked after the loop, so the flags can come in any order.
@@ -306,6 +350,7 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
       throw new CliUsageError("--replay cannot be combined with --perf or --log: start_recording keeps no perf or log sidecars for a replay buffer.");
     }
   }
+  const { commandEnv } = state;
   if (commandEnv !== undefined) {
     if (options.command.length > 0) {
       throw new CliUsageError("Give the command either after -- or with --command-env, not both.");

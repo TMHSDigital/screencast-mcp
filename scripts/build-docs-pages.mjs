@@ -11,6 +11,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { esc, page } from "./site-shell.mjs";
 
+// The record flags' bounds, from the compiled server (#481), so the CI page
+// cannot state other numbers than the CLI enforces. Run after a build, as
+// build-tool-docs.mjs is.
+const dist = (p) => pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", "dist", p)).href;
+const { MAX_RECORDING_CAP_SEC } = await import(dist("utils/targets.js"));
+const { MIN_REPLAY_SEC, MAX_REPLAY_SEC } = await import(dist("utils/replay.js"));
+
 const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const unquote = (s) => s.trim().replace(/^"(.*)"$/, "$1");
 
@@ -465,8 +472,8 @@ ${pre("npx -y @tmhs/screencast-mcp record --target full -- npm run test:e2e")}
         <li><code>--artifacts failure|always|never</code>: when to make <code>evidence.gif</code> and <code>contact-sheet.png</code> (default <code>failure</code>).</li>
         <li><code>--last 30</code>: the GIF covers the last 30 s, where the failure usually is; <code>0</code> keeps it all.</li>
         <li><code>--out</code>, <code>--fps</code>, <code>--no-gif</code>, <code>--no-contact-sheet</code>, <code>--discard-on-success</code>.</li>
-        <li><code>--max-duration</code>: whole seconds, 0 to 604800 (0 = no cap; default 3600).</li>
-        <li><code>--replay &lt;sec&gt;</code> (Action input <code>replay-seconds</code>): for long suites, keep only the last 4 to 3600 s in a rolling buffer with no cap instead of recording the whole run, and save them as <code>recording.mp4</code> when the command fails (or on every run with <code>--artifacts always</code>). Must be at least <code>--last</code>. Needs backend gdigrab or ddagrab, not wgc, and cannot be combined with <code>--perf</code> or <code>--log</code>.</li>
+        <li><code>--max-duration</code>: whole seconds, 0 to ${MAX_RECORDING_CAP_SEC} (0 = no cap; default 3600).</li>
+        <li><code>--replay &lt;sec&gt;</code> (Action input <code>replay-seconds</code>): for long suites, keep only the last ${MIN_REPLAY_SEC} to ${MAX_REPLAY_SEC} s in a rolling buffer with no cap instead of recording the whole run, and save them as <code>recording.mp4</code> when the command fails (or on every run with <code>--artifacts always</code>). Must be at least <code>--last</code>. Needs backend gdigrab or ddagrab, not wgc, and cannot be combined with <code>--perf</code> or <code>--log</code>.</li>
         <li><code>--backend auto|gdigrab|ddagrab|wgc</code>, <code>--quality draft|standard|high</code>, <code>--audio</code>, <code>--elements</code> (Action inputs of the same names): passed to <code>start_recording</code>. <code>--audio</code> records what the machine plays and needs a loopback device; <code>--elements</code> names the UI element each click hits in the event log.</li>
         <li><code>--command-env NAME</code>: run the command line stored in an environment variable, so quotes and <code>&amp;</code> reach the shell unchanged.</li>
         <li><code>--events</code>, <code>--perf</code>, <code>--log &lt;path&gt;</code> (Action inputs <code>events</code>, <code>perf</code>, <code>logs</code>): also keep the input-event log, CPU and memory samples, and app log lines on the recording&apos;s clock (<code>recording.mp4.events.jsonl</code>, <code>.perf.jsonl</code>, <code>.logs.jsonl</code>), so a failure can be lined up with what the app logged.</li>

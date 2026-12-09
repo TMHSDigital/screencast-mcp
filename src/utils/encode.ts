@@ -5,7 +5,9 @@
  */
 import { ScreencastError } from "./errors.js";
 
-export type Quality = "draft" | "standard" | "high";
+/** The encoder presets, in the order tools list them. */
+export const QUALITIES = ["draft", "standard", "high"] as const;
+export type Quality = (typeof QUALITIES)[number];
 
 export const QUALITY_PRESETS: Record<Quality, { preset: string; crf: number }> =
   {

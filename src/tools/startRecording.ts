@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
-import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, type CaptureBackend } from "../utils/startPlan.js";
+import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, CAPTURE_BACKENDS, type CaptureBackend } from "../utils/startPlan.js";
 import { MinimizedWindowError, NoWindowMatch, type WindowBounds } from "../utils/windows.js";
 import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
@@ -23,6 +23,7 @@ import {
   parseTarget,
   type Quality,
 } from "../utils/targets.js";
+import { QUALITIES } from "../utils/encode.js";
 import { captureReport, holdPin, minimizeRestored, prepareCapture, resolveCaptureTarget, RESTORE_NOTE, type PreparedCapture } from "../utils/resolveTarget.js";
 import { chooseBackend, type WindowPin } from "../utils/windowControl.js";
 import { WGC_RESTORED_LINE } from "../utils/wgc.js";
@@ -131,7 +132,7 @@ const inputSchema = {
     .optional()
     .describe(`Frames per second (default ${DEFAULT_FPS}).`),
   quality: z
-    .enum(["draft", "standard", "high"])
+    .enum(QUALITIES)
     .optional()
     .describe(`Encoder preset (default ${DEFAULT_QUALITY}).`),
   audio: z
@@ -194,7 +195,7 @@ const inputSchema = {
     .optional()
     .describe('events: leave the OS cursor out and log it (implies events) for the cursor tool to redraw.'),
   backend: z
-    .enum(["gdigrab", "wgc", "ddagrab"])
+    .enum(CAPTURE_BACKENDS)
     .optional()
     .describe(
       "Unset: windows use wgc, else gdigrab pinned on top. gdigrab: the screen rectangle. wgc (window:, FFmpeg 8+): " +

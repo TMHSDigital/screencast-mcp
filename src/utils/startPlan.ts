@@ -12,7 +12,9 @@ import { windowMatchReport, type WindowBounds } from "./windows.js";
 import type { ReplayBuffer } from "./replay.js";
 import type { SessionRecord } from "./sessions.js";
 
-export type CaptureBackend = "gdigrab" | "wgc" | "ddagrab";
+/** The capture backends, in the order start_recording lists them. */
+export const CAPTURE_BACKENDS = ["gdigrab", "wgc", "ddagrab"] as const;
+export type CaptureBackend = (typeof CAPTURE_BACKENDS)[number];
 
 /** The options whose combinations are checked before anything starts. */
 export interface StartChoices {
