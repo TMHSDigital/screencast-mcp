@@ -6,6 +6,7 @@
  * at most SUM_GROUP terms has neither problem, so long timelines (zoom
  * keyframes, idle cuts) are built as grouped sums rather than nested if()s.
  */
+import { ScreencastError } from "./errors.js";
 
 /** Terms per parenthesised group; ffmpeg rejects a flat sum of 100. */
 export const SUM_GROUP = 50;
@@ -18,4 +19,15 @@ export function sumExpr(terms: string[]): string {
   const groups: string[] = [];
   for (let i = 0; i < terms.length; i += SUM_GROUP) groups.push(`(${terms.slice(i, i + SUM_GROUP).join("+")})`);
   return sumExpr(groups);
+}
+
+/** Build a libavfilter `enable=` timeline expression, or "" for always-on. */
+export function enableExpr(start?: number, end?: number): string {
+  if (start !== undefined && end !== undefined) {
+    if (end <= start) throw new ScreencastError("end must be greater than start.");
+    return `between(t,${start},${end})`;
+  }
+  if (start !== undefined) return `gte(t,${start})`;
+  if (end !== undefined) return `lte(t,${end})`;
+  return "";
 }

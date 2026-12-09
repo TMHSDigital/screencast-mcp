@@ -52,3 +52,27 @@ export function validateColor(value: string, label = "color"): string {
   }
   return value;
 }
+
+/** A finite number above zero, or an error naming `label`. */
+export function validatePositive(value: number, label: string): number {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new ScreencastError(`${label} must be a positive number.`);
+  }
+  return value;
+}
+
+/** A whole number, zero or more. */
+export function requireNonNegativeInt(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new ScreencastError(`${label} must be a non-negative integer.`);
+  }
+  return value;
+}
+
+/** A whole number above zero. */
+export function requirePositiveInt(value: number, label: string): number {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new ScreencastError(`${label} must be a positive integer.`);
+  }
+  return value;
+}
