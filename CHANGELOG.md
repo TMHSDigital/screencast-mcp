@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.66.0] - 2026-12-09
+
 ### Added
 
 - `screencast-mcp review <video|session>` opens the review player in your browser, for clients that cannot show MCP Apps: scrub, trim, draw redaction boxes, scan for secrets, leave notes and export, as in an Apps client. When you close the tab, the command prints the notes and the export for your agent. It is the project's only listener, and you start it yourself: 127.0.0.1 only, a one-time token in the link, the exact Host and Origin checked, only the four tools the player uses, and it exits when the page closes. `review_recording` points to it in clients without Apps (#467).
