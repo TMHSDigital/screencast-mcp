@@ -26,7 +26,7 @@ vi.mock("../utils/sessions.js", async (orig) => {
     ...real,
     isAlive: (pid: number | null) =>
       pid !== null && pids.alive.has(pid) && !(pids.stopFile !== null && exists(pids.stopFile)),
-    isOwnRecorder: () => pids.own,
+    isOwnRecorderAsync: async () => pids.own,
     killPid: (pid: number) => {
       pids.killed.push(pid);
       if (!pids.stubborn.has(pid)) pids.alive.delete(pid);
@@ -34,7 +34,7 @@ vi.mock("../utils/sessions.js", async (orig) => {
   };
 });
 
-import { SessionStore, isRecorderProcess, type SessionRecord } from "../utils/sessions.js";
+import { SessionStore, isRecorderProcess, isRecorderProcessAsync, type SessionRecord } from "../utils/sessions.js";
 import { stopSession } from "../utils/lifecycle.js";
 import { wgcStopFile } from "../utils/wgc.js";
 
@@ -196,5 +196,11 @@ describe.skipIf(process.platform !== "win32")("isRecorderProcess on Windows (#29
     expect(isRecorderProcess(null, image)).toBe(false);
     // Two synchronous process lookups; a cold or busy runner can take well over
     // vitest's 5 s default, as the other process tests allow for (#373).
+  }, 30_000);
+  it("isRecorderProcessAsync gives the same answers without blocking (#497)", async () => {
+    const image = process.execPath.split(/[\\/]/).pop()!;
+    await expect(isRecorderProcessAsync(process.pid, image)).resolves.toBe(true);
+    await expect(isRecorderProcessAsync(process.pid, "ffmpeg.exe")).resolves.toBe(false);
+    await expect(isRecorderProcessAsync(null, image)).resolves.toBe(false);
   }, 30_000);
 });

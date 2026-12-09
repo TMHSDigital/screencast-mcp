@@ -3,7 +3,7 @@
  * alive, its image and start time, and a tree kill for orphan reaping. Split
  * out of sessions.ts (#360).
  */
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { powerShellArgs, runPowerShell } from "./powershell.js";
 
 /** Parse `<image>|<start ms>` from processInfo's PowerShell. Pure. */
@@ -82,6 +82,16 @@ export function isRecorderProcess(pid: number | null, image: string): boolean {
   );
   if (res.status !== 0 || !res.stdout) return false;
   return tasklistHasImage(res.stdout, image);
+}
+
+/** isRecorderProcess without blocking the event loop (#497). */
+export function isRecorderProcessAsync(pid: number | null, image: string): Promise<boolean> {
+  if (pid === null || process.platform !== "win32") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: PROCESS_INFO_TIMEOUT_MS }, (err, stdout) => {
+      resolve(!err && !!stdout && tasklistHasImage(stdout, image));
+    });
+  });
 }
 
 /** Forcefully terminate a pid tree (used only for orphan reaping). */

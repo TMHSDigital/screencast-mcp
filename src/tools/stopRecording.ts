@@ -10,7 +10,7 @@ import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { stopSession } from "../utils/lifecycle.js";
 import { getStore } from "../context.js";
-import { foreignStopRefusal, ownerAlive } from "../utils/sessions.js";
+import { foreignStopRefusal, ownerAliveAsync } from "../utils/sessions.js";
 import { disarm, getArm, isArmId, whenStarted } from "../utils/triggers.js";
 import { finishReplay, replayEventsPatch, type ReplayStopResult } from "../utils/replay.js";
 import { segmentsPending, webcamPlacement, type WebcamInfo } from "../utils/pause.js";
@@ -185,7 +185,7 @@ export function register(server: McpServer): void {
         }
 
         // Only the owning instance finalizes a live gdigrab/ddagrab capture (#286).
-        const refusal = foreignStopRefusal(record, process.pid, ownerAlive(record));
+        const refusal = foreignStopRefusal(record, process.pid, await ownerAliveAsync(record));
         if (refusal) throw new ScreencastError(refusal);
 
         const { ffprobe } = requireFfmpeg();

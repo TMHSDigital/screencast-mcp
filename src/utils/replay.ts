@@ -29,6 +29,7 @@ import { buildConcatArgs, buildProbeArgs, concatListContent, parseMediaInfo } fr
 import { homeRoot, rand, sequencePattern, stamp } from "./paths.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, FASTSTART } from "./encode.js";
+import { mapPool } from "./pool.js";
 import {
   convertEvents,
   eventPaths,
@@ -275,12 +276,13 @@ export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Pr
   // slot next, within a couple of seconds.
   const snap = mkdtempSync(join(buf.dir, "save-"));
   try {
-    const files: string[] = [];
-    for (const [i, e] of picked.entries()) {
+    // A few copies at a time (#497); the pool starts them oldest first, so the
+    // slot ffmpeg reopens next is still copied before the others.
+    const files = await mapPool(picked, async (e, i) => {
       const dst = join(snap, `${String(i).padStart(5, "0")}.ts`);
       await copyShared(join(buf.dir, e.file), dst, opts.signal);
-      files.push(dst);
-    }
+      return dst;
+    }, 4);
     let includesLive = false;
     if (opts.live !== false) {
       const src = join(buf.dir, liveSegmentFile(entries, buf.wrap));

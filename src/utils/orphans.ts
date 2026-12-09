@@ -6,7 +6,7 @@
  */
 import { basename } from "node:path";
 import { isLive, type SessionRecord, type SessionStatus } from "./sessions.js";
-import { isAlive, isRecorderProcess, processInfo } from "./processes.js";
+import { isAlive, isRecorderProcess, isRecorderProcessAsync, processInfo, processInfoAsync } from "./processes.js";
 
 /** Decide what an in-progress session becomes at boot, given liveness.
  * Pure: a still-alive pid is an orphan to be reaped; a dead one simply ended. */
@@ -78,6 +78,14 @@ export function ownerAlive(
   return isSameServer(record, cache.get(pid) ?? null);
 }
 
+/** ownerAlive without blocking the event loop (#497): the identity check
+ * runs PowerShell, which a tool handler should not wait on synchronously. */
+export async function ownerAliveAsync(record: SessionRecord): Promise<boolean> {
+  const pid = record.serverPid;
+  if (pid === undefined || pid === process.pid || !isAlive(pid)) return false;
+  return isSameServer(record, await processInfoAsync(pid));
+}
+
 /** This server process's identity, stamped on the records it creates. */
 export function serverIdentity(): Pick<SessionRecord, "serverPid" | "serverStartedAt" | "serverImage"> {
   return {
@@ -134,4 +142,12 @@ export function isOwnRecorder(
 ): boolean {
   if (record.pid === null || !isRecorderProcess(record.pid, expectedImage(record))) return false;
   return record.pidSpawnedAt === undefined || isSameRecorder(record, processInfo(record.pid));
+}
+
+/** isOwnRecorder without blocking the event loop (#497). */
+export async function isOwnRecorderAsync(
+  record: Pick<SessionRecord, "pid" | "pidSpawnedAt" | "processImage" | "backend">,
+): Promise<boolean> {
+  if (record.pid === null || !(await isRecorderProcessAsync(record.pid, expectedImage(record)))) return false;
+  return record.pidSpawnedAt === undefined || isSameRecorder(record, await processInfoAsync(record.pid));
 }

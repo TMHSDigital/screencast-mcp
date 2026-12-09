@@ -13,7 +13,7 @@ import type { SessionRecord } from "../utils/sessions.js";
 
 const spawned: string[][] = [];
 const killed: number[] = [];
-/** ownerAlive's answer, for the foreign-owner case. */
+/** ownerAliveAsync's answer, for the foreign-owner case. */
 let ownerIsAlive = false;
 let resumeCap = 0;
 
@@ -32,7 +32,7 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 }));
 vi.mock("../utils/sessions.js", async (orig) => ({
   ...(await orig<typeof import("../utils/sessions.js")>()),
-  ownerAlive: () => ownerIsAlive,
+  ownerAliveAsync: async () => ownerIsAlive,
   killPid: (pid: number) => void killed.push(pid),
 }));
 vi.mock("../utils/recorder.js", async (orig) => ({
