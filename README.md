@@ -12,6 +12,8 @@ Local ffmpeg over stdio. No cloud service, no telemetry. Free for non-commercial
 [![CI](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/TMHSDigital/screencast-mcp/actions/workflows/ci.yml)
 [![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/license-CC--BY--NC--ND--4.0-green)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-TMHSDigital-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/TMHSDigital)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-install-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=screencast&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40tmhs%2Fscreencast-mcp%22%5D%7D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-add-000000?logo=cursor&logoColor=white)](https://cursor.com/en/install-mcp?name=screencast&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB0bWhzL3NjcmVlbmNhc3QtbWNwIl19)
 
 [**Quick start**](#quick-start) · [Workflows](#workflows) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [**Docs site**](https://tmhsdigital.github.io/screencast-mcp/)
 

@@ -5,6 +5,7 @@
 // docs test fail when a committed page differs from what this produces.
 // docs/index.html and docs/404.html are written by hand; the page shell is
 // shared with the tool reference in site-shell.mjs.
+import { Buffer } from "node:buffer";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -376,6 +377,10 @@ const ADD_MCP = JSON.stringify({ name: "screencast", ...NPX });
 const cmdQuote = (s) => `"${s.replace(/"/g, '\\"')}"`;
 const VSCODE_INSTALL = "https://insiders.vscode.dev/redirect/mcp/install?name=screencast&config=" +
   encodeURIComponent(JSON.stringify(NPX));
+// Cursor reads a base64 config (#178); the https form works where a
+// cursor:// link would be stripped, as in the README.
+const CURSOR_INSTALL = "https://cursor.com/en/install-mcp?name=screencast&config=" +
+  encodeURIComponent(Buffer.from(JSON.stringify(NPX)).toString("base64"));
 const CLIENTS = [
   { id: "claude-code", name: "Claude Code", body: `      <p>One command. On native Windows, <code>npx</code> needs the <code>cmd /c</code> wrapper:</p>
 ${pre("claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp")}
@@ -386,7 +391,8 @@ ${pre("/plugin marketplace add TMHSDigital/screencast-mcp\n/plugin install scree
       <p>Or by hand: <strong>Settings &rsaquo; Developer &rsaquo; Edit Config</strong> opens <code>%APPDATA%\\Claude\\claude_desktop_config.json</code>. Add:</p>
 ${pre(json({ mcpServers: { screencast: NPX } }))}
       <p>Restart Claude Desktop after saving.</p>` },
-  { id: "cursor", name: "Cursor", body: `      <p>Add to <code>~/.cursor/mcp.json</code> for every project, or <code>.cursor/mcp.json</code> in one project:</p>
+  { id: "cursor", name: "Cursor", body: `      <p><strong>One click:</strong> <a href="${CURSOR_INSTALL}">Add to Cursor</a> (it asks before adding the server).</p>
+      <p>Or add to <code>~/.cursor/mcp.json</code> for every project, or <code>.cursor/mcp.json</code> in one project:</p>
 ${pre(json({ mcpServers: { screencast: NPX } }))}
       <p>Then check that it is enabled in Cursor's MCP settings. The inline images that <code>screenshot</code> and <code>sample_frames</code> return show up in the chat.</p>` },
   { id: "vs-code", name: "VS Code", body: `      <p><strong>One click:</strong> <a href="${VSCODE_INSTALL}">Install in VS Code</a> (it asks before adding the server).</p>
