@@ -15,7 +15,6 @@ import {
   DEFAULT_TRANSITION_SEC,
   DEFAULT_AUTO_MAX_ZOOM,
   DEFAULT_RING_COLOR,
-  MAX_ZOOM,
   type ZoomKeyframe,
   readClicks,
   zoomKeyframeSchema,
@@ -27,6 +26,7 @@ import { validateColor } from "../utils/validate.js";
 export const MAX_RINGS = 200;
 
 import { editOutputExt } from "../utils/media.js";
+import { zoomFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -57,19 +57,9 @@ const inputSchema = {
     .optional()
     .describe("Ring each logged click (default false)."),
   highlightColor: z.string().optional().describe("Ring color (default #FF4545)."),
-  transitionSec: z
-    .number()
-    .positive()
-    .max(5)
-    .optional()
-    .describe(`How long each zoom/pan eases (default ${DEFAULT_TRANSITION_SEC}).`),
-  maxZoom: z
-    .number()
-    .min(1)
-    .max(MAX_ZOOM)
-    .optional()
-    .describe(`Auto mode: the furthest it zooms in (default ${DEFAULT_AUTO_MAX_ZOOM}).`),
-  holdSec: z.number().positive().max(30).optional().describe("Auto mode: stay zoomed this long after activity (default 2)."),
+  transitionSec: zoomFields.transitionSec.describe(`How long each zoom/pan eases (default ${DEFAULT_TRANSITION_SEC}).`),
+  maxZoom: zoomFields.maxZoom.describe(`Auto mode: the furthest it zooms in (default ${DEFAULT_AUTO_MAX_ZOOM}).`),
+  holdSec: zoomFields.holdSec.describe("Auto mode: stay zoomed this long after activity (default 2)."),
   dryRun: z.boolean().optional().describe("Return the planned keyframes only (editable, pass back)."),
   output: editOutputField,
   overwrite: overwriteField,

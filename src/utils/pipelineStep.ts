@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
-import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
+import { zoomKeyframeSchema } from "./zoom.js";
 import { idleOptionFields, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
 import { DENOISE_STRENGTHS, loudnessTargetSchema } from "./audio.js";
 import { BURN_STYLE_NAMES } from "./captions.js";
@@ -20,7 +20,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
+import { cropFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields, zoomFields } from "./stepFields.js";
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
@@ -42,9 +42,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     op: z.literal("zoom"),
     keyframes: z.array(zoomKeyframeSchema).min(1).max(100).optional(),
     follow: z.literal("clicks").optional(),
-    maxZoom: z.number().min(1).max(MAX_ZOOM).optional(),
-    holdSec: z.number().positive().max(30).optional(),
-    transitionSec: z.number().positive().max(5).optional(),
+    ...zoomFields,
   }),
   z.object({
     op: z.literal("cut"),

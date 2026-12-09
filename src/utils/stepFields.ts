@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { speedRangeSchema } from "./idle.js";
 import { ASPECTS, PLATFORMS, REFRAME_FITS } from "./produce.js";
+import { MAX_ZOOM } from "./zoom.js";
 
 /** trim. The step always starts somewhere; the tool may start at a marker,
  * so it takes `start` as optional. */
@@ -63,3 +64,11 @@ export const reframeFields = { aspect: z.enum(ASPECTS), fit };
 
 /** export_preset. */
 export const exportPresetFields = { platform: z.enum(PLATFORMS), fit };
+
+/** zoom: how a planned zoom behaves. `keyframes` and `follow` are not here:
+ * the step takes a narrower form of each (see schemaParity.test.ts). */
+export const zoomFields = {
+  maxZoom: z.number().min(1).max(MAX_ZOOM).optional(),
+  holdSec: z.number().positive().max(30).optional(),
+  transitionSec: z.number().positive().max(5).optional(),
+};
