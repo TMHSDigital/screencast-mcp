@@ -24,12 +24,14 @@ const inputSchema = {
         "zoom follow:\"clicks\" plans from the event log; burn_subtitles takes subtitles or transcribe:true.",
     ),
   recipe: z
-    .enum(RECIPES)
+    .string()
+    .min(1)
+    .max(64)
     .optional()
     .describe(
-      "Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = " +
-        "+ audio, captions, 1080p mp4; social_reel = 9:16, big captions. Given steps replace its same-op step; " +
-        "trim, redact, crop and cursor go first (source pixels and time).",
+      `Polish preset expanded to steps (see dryRun): ${RECIPES[0]} = cut_idle, click zoom, GIF <=10 MB; tutorial = ` +
+        "+ audio, captions, 1080p mp4; social_reel = 9:16, big captions; or a saved one (SCREENCAST_HOME/recipes/<name>.json, " +
+        "screencast://recipes). Given steps replace its same-op step; trim, redact, crop and cursor go first (source pixels and time).",
     ),
   quality: z.enum(["draft", "standard", "high"]).optional().describe("Encoder preset for an mp4 result (default standard)."),
   dryRun: z.boolean().optional().describe("Return the plan (ffmpeg command, output size) without running it."),

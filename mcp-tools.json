@@ -5831,13 +5831,10 @@
           }
         },
         "recipe": {
-          "description": "Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = + audio, captions, 1080p mp4; social_reel = 9:16, big captions. Given steps replace its same-op step; trim, redact, crop and cursor go first (source pixels and time).",
+          "description": "Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = + audio, captions, 1080p mp4; social_reel = 9:16, big captions; or a saved one (SCREENCAST_HOME/recipes/<name>.json, screencast://recipes). Given steps replace its same-op step; trim, redact, crop and cursor go first (source pixels and time).",
           "type": "string",
-          "enum": [
-            "pr_demo",
-            "tutorial",
-            "social_reel"
-          ]
+          "minLength": 1,
+          "maxLength": 64
         },
         "quality": {
           "description": "Encoder preset for an mp4 result (default standard).",

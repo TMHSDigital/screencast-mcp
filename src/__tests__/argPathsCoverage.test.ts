@@ -16,7 +16,8 @@ const { createServer } = await import("../server.js");
 const { INPUT_KEYS, LOCAL_ONLY_KEYS } = await import("../utils/argPaths.js");
 
 /** String fields that mention a file in their description but hold no path. */
-const NOT_PATHS = new Set<string>([]);
+// pipeline.recipe is a recipe name; its description says where saved ones live (#496).
+const NOT_PATHS = new Set<string>(["recipe"]);
 
 const PATHISH = /\b(path|file|folder|directory)\b|\.(mp4|json|jsonl|srt|vtt|png|ttf|bin|log|edit\.json)\b/i;
 /** Names that read as a path even with no description (compose `inputs[].path`). */

@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Saved pipeline recipes, so a team's demos look the same: put `{ "description": "...", "steps": [...] }` in `SCREENCAST_HOME/recipes/<name>.json` and call `pipeline { recipe: "<name>" }`. Steps are checked against the pipeline's schema; the call's own steps are laid over them as for a built-in recipe, which wins a name clash. The new `screencast://recipes` resource lists the built-in and saved recipes, and says what is wrong with any file it skipped (#496).
 - `delete_recording` cleans up in bulk. Without `sessionId` or `input`, `olderThanDays` and/or `keepLast` pick finished recordings from the registry (with their sidecars), and `include` adds old files in `edits`, `frames` and `screenshots` under SCREENCAST_HOME, by the same rules retention uses. It is a dry run unless `dryRun: false`, listing what would go and the bytes it would free; a real run asks once, naming the totals. Live recordings are never touched (#465).
 
 ## [0.65.3] - 2026-12-09

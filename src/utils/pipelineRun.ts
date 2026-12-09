@@ -30,7 +30,7 @@ import { TRANSCRIBE_SPAN, buildTranscribeArgs, formatSrt, normalizeCues, parseSr
 import { eventPaths } from "./events.js";
 import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } from "./fonts.js";
 import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
-import { applyOverrides, recipeSteps, type Recipe } from "./recipes.js";
+import { applyOverrides, isBuiltinRecipe, recipeSteps, savedRecipe } from "./recipes.js";
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
 import { samePath } from "./recordingIndex.js";
 import { assertArgPaths } from "./argPaths.js";
@@ -54,7 +54,8 @@ export interface PipelineArgs {
   /** Apply fromEdit to `input`, a different take (#403). */
   retarget?: RetargetMode;
   steps?: PipelineStepInput[];
-  recipe?: Recipe;
+  /** A built-in recipe, or a saved one by name (#496). */
+  recipe?: string;
   quality?: Quality;
   dryRun?: boolean;
   output?: string;
@@ -141,7 +142,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     steps = checked.steps;
     warnings.push(...base.warnings, ...(args.retarget === "all" ? checked.warnings : []));
   } else if (spec) steps = applyOverrides(spec.steps, steps);
-  if (args.recipe) {
+  if (args.recipe && isBuiltinRecipe(args.recipe)) {
     const logged = readClicks(eventPaths(input).jsonl);
     const r = recipeSteps(args.recipe, {
       hasAudio,
@@ -150,6 +151,10 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     });
     steps = applyOverrides(r.steps, steps);
     warnings.push(...r.notes);
+  } else if (args.recipe) {
+    // A team's saved recipe (#496): its steps, with the call's laid over them
+    // the same way as a built-in's.
+    steps = applyOverrides(savedRecipe(args.recipe).steps, steps);
   }
   if (args.preview && steps.some((s) => s.op === "export_gif" || s.op === "export_preset")) {
     // A preview is a plain small mp4 of the edits (#430).

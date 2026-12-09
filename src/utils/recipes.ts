@@ -6,11 +6,96 @@
  * clicks for zoom, audio for loudness and captions, whisper for a transcript)
  * are left out with a note rather than failing. Pure.
  */
-import { ScreencastError } from "./errors.js";
-import type { PipelineStepInput } from "./pipelineStep.js";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { z } from "zod";
+import { errorMessage, ScreencastError } from "./errors.js";
+import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
+import { homeRoot } from "./paths.js";
 
 export const RECIPES = ["pr_demo", "tutorial", "social_reel"] as const;
 export type Recipe = (typeof RECIPES)[number];
+
+export function isBuiltinRecipe(name: string): name is Recipe {
+  return (RECIPES as readonly string[]).includes(name);
+}
+
+/** A team's own recipe (#496): SCREENCAST_HOME/recipes/<name>.json holding
+ * { "description": "...", "steps": [ ...pipeline steps ] }. Its steps are
+ * checked against the pipeline's step schema when it is loaded. */
+export interface SavedRecipe {
+  name: string;
+  description?: string;
+  steps: PipelineStepInput[];
+  path: string;
+}
+
+const savedRecipeSchema = z.object({
+  description: z.string().max(500).optional(),
+  steps: z.array(pipelineStepSchema).min(1).max(100),
+});
+
+/** A recipe file's name, without .json: letters, digits, _ and -. */
+const RECIPE_NAME = /^[A-Za-z0-9][\w-]{0,63}$/;
+
+/** Where saved recipes live. */
+export function recipesDir(root: string = homeRoot()): string {
+  return join(root, "recipes");
+}
+
+/**
+ * The saved recipes, by name, and what was wrong with any file that was
+ * skipped (bad JSON, a step the schema refuses, or a built-in's name, since
+ * built-ins win a clash). Read on each call, so an edited file applies at
+ * once.
+ */
+export function loadSavedRecipes(dir: string = recipesDir()): { recipes: Map<string, SavedRecipe>; problems: string[] } {
+  const recipes = new Map<string, SavedRecipe>();
+  const problems: string[] = [];
+  if (!existsSync(dir)) return { recipes, problems };
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".json")).sort();
+  } catch (err) {
+    return { recipes, problems: [`${dir}: ${errorMessage(err)}`] };
+  }
+  for (const file of names) {
+    const name = basename(file, file.slice(-5));
+    const path = join(dir, file);
+    if (!RECIPE_NAME.test(name)) {
+      problems.push(`${file}: a recipe name is letters, digits, _ and - only.`);
+      continue;
+    }
+    if (isBuiltinRecipe(name)) {
+      problems.push(`${file}: "${name}" is a built-in recipe, which wins; rename the file.`);
+      continue;
+    }
+    try {
+      const parsed = savedRecipeSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        problems.push(`${file}: ${issue ? `${issue.path.join(".") || "(file)"}: ${issue.message}` : "not a recipe"}`);
+        continue;
+      }
+      recipes.set(name, { name, ...(parsed.data.description ? { description: parsed.data.description } : {}), steps: parsed.data.steps, path });
+    } catch (err) {
+      problems.push(`${file}: ${errorMessage(err)}`);
+    }
+  }
+  return { recipes, problems };
+}
+
+/** A saved recipe by name, or a ScreencastError listing what there is. */
+export function savedRecipe(name: string, dir: string = recipesDir()): SavedRecipe {
+  const { recipes, problems } = loadSavedRecipes(dir);
+  const found = recipes.get(name);
+  if (found) return found;
+  const bad = problems.find((p) => p.startsWith(`${name}.json:`));
+  throw new ScreencastError(
+    bad ? `Recipe "${name}" could not be used: ${bad}` : `Unknown recipe "${name}".`,
+    `Built-in: ${RECIPES.join(", ")}.` + (recipes.size > 0 ? ` Saved: ${[...recipes.keys()].join(", ")}.` : ` Save your own as ${join(dir, "<name>.json")}.`),
+  );
+}
 
 /** The largest GIF pr_demo aims for: GitHub shows inline images up to 10 MB. */
 export const PR_DEMO_MAX_BYTES = 10_000_000;

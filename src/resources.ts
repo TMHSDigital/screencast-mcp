@@ -5,6 +5,7 @@
  *   screencast://sessions               every session (JSON)
  *   screencast://sessions/{id}          one session's record (JSON)
  *   screencast://sessions/{id}/poster   a JPEG preview frame of its recording
+ *   screencast://recipes                the pipeline recipes: built-in and saved (#496)
  *
  * Clients are told when the list changes (a recording starts or stops), and
  * a client that subscribes to the list or one session gets resources/updated
@@ -18,6 +19,7 @@ import { errorMessage, ScreencastError } from "./utils/errors.js";
 import { runFfmpeg, probeMedia } from "./utils/ffmpeg.js";
 import { encodeInlineImages } from "./utils/images.js";
 import { tempPath } from "./utils/paths.js";
+import { loadSavedRecipes, recipesDir, RECIPES } from "./utils/recipes.js";
 
 const json = (uri: string, value: unknown) => ({
   contents: [{ uri, mimeType: "application/json", text: JSON.stringify(value, null, 2) }],
@@ -30,6 +32,27 @@ function sessionOrThrow(id: string) {
 }
 
 export function registerResources(server: McpServer): void {
+  server.registerResource(
+    "recipes",
+    "screencast://recipes",
+    {
+      title: "Pipeline recipes",
+      description: "The recipes pipeline { recipe } accepts: the built-in ones, and the team's own saved in SCREENCAST_HOME/recipes/<name>.json.",
+      mimeType: "application/json",
+    },
+    (uri) => {
+      const dir = recipesDir();
+      const { recipes, problems } = loadSavedRecipes(dir);
+      return json(uri.href, {
+        builtIn: [...RECIPES],
+        saved: [...recipes.values()].map((r) => ({ name: r.name, ...(r.description ? { description: r.description } : {}), steps: r.steps, path: r.path })),
+        folder: dir,
+        ...(problems.length > 0 ? { problems } : {}),
+        format: '{ "description": "...", "steps": [ { "op": "...", ... } ] }, the pipeline\'s steps',
+      });
+    },
+  );
+
   server.registerResource(
     "sessions",
     "screencast://sessions",

@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RECIPES } from "../utils/recipes.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (...p: string[]) => readFileSync(join(root, ...p), "utf8");
@@ -18,7 +19,8 @@ interface ManifestTool {
 }
 const tools = JSON.parse(read("mcp-tools.json")) as ManifestTool[];
 const toolNames = new Set(tools.map((t) => t.name));
-const recipes = tools.find((t) => t.name === "pipeline")?.inputSchema?.properties?.recipe?.enum ?? [];
+// The built-in recipes (the schema takes any name since saved ones exist, #496).
+const recipes: readonly string[] = RECIPES;
 const pkg = JSON.parse(read("package.json")) as { name: string };
 
 const marketplace = JSON.parse(read(".claude-plugin", "marketplace.json")) as {
