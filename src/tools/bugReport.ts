@@ -15,7 +15,7 @@ import { markersOrChapters } from "../utils/chapters.js";
 import { evenTimes, DEFAULT_SHEET_COUNT, DEFAULT_TILE_WIDTH, renderContactSheet } from "../utils/sheet.js";
 import { scanVideoFrames, scanMatches, type VideoScan, DEFAULT_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
 import { parseEventsJsonl } from "../utils/events.js";
-import { ocrStatus, parseFfmpegVersion, versionText } from "../utils/capabilities.js";
+import { ocrStatus, parseFfmpegVersion, versionTextAsync } from "../utils/capabilities.js";
 import { getMonitors } from "../utils/monitors.js";
 import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
@@ -207,9 +207,11 @@ export function register(server: McpServer): void {
 
           // 4. Steps from the event log.
           // Window titles from focus events (#323) can show a secret: mask steps like error text.
-          const allSteps = (source.eventsPath ? reconstructSteps(parseEventsJsonl(readFileSync(source.eventsPath, "utf8"))) : []).map(
-            (s) => (redact ? { ...s, text: maskSecrets([s.text], secretPattern)[0] ?? s.text } : s),
-          );
+          // One masking pass for all the steps (#497): a custom pattern runs in
+          // its own V8 context, which costs one setup per call, not per text.
+          const rawSteps = source.eventsPath ? reconstructSteps(parseEventsJsonl(readFileSync(source.eventsPath, "utf8"))) : [];
+          const maskedTexts = redact ? maskSecrets(rawSteps.map((s) => s.text), secretPattern) : null;
+          const allSteps = maskedTexts ? rawSteps.map((s, k) => ({ ...s, text: maskedTexts[k] ?? s.text })) : rawSteps;
           const stepsNote = source.eventsPath
             ? allSteps.length === 0
               ? "The event log has no clicks, shortcuts, typing, or scrolls."
@@ -227,7 +229,7 @@ export function register(server: McpServer): void {
           const perf = existsSync(perfFile) ? perfLines(parsePerfJsonl(readFileSync(perfFile, "utf8")), window, source.record?.perf?.summary?.process) : [];
 
           // 5. Environment.
-          const ff = parseFfmpegVersion(versionText(ffmpeg) ?? "");
+          const ff = parseFfmpegVersion((await versionTextAsync(ffmpeg)) ?? "");
           const displays = await displayRows();
           const record = source.record;
           const mask = (s: string) => (redact ? (maskSecrets([s], secretPattern)[0] ?? s) : s);

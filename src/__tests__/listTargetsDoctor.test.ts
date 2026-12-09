@@ -52,10 +52,10 @@ vi.mock("../utils/ffmpeg.js", async (importOriginal) => ({
 }));
 vi.mock("../utils/capabilities.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/capabilities.js")>()),
-  versionText: (bin: string) =>
+  versionTextAsync: async (bin: string) =>
     `${bin.startsWith("ffprobe") ? "ffprobe" : "ffmpeg"} version 7.1.1-essentials_build Copyright\n  libavutil      59. 39.100 / 59. 39.100\n`,
-  devicesText: () => "Devices:\n ---\n D  dshow           DirectShow\n D  gdigrab         GDI\n D  lavfi           lavfi\n",
-  locate: (bin: string) => `C:\\ffmpeg\\bin\\${bin}.exe`,
+  devicesTextAsync: async () => "Devices:\n ---\n D  dshow           DirectShow\n D  gdigrab         GDI\n D  lavfi           lavfi\n",
+  locateAsync: async (bin: string) => `C:\\ffmpeg\\bin\\${bin}.exe`,
   ocrStatus: async () => ({ available: true, language: "en-US", languages: ["en-US"] }),
 }));
 const captured: Array<{ resolved: ResolvedTarget; backend: string }> = [];

@@ -210,21 +210,23 @@ export function register(server: McpServer): void {
               await runFfmpeg(buildHtmlImageArgs(join(imageDir, file), rung, out), 60_000, { signal: extra.signal });
               return base64Bytes(statSync(out).size);
             };
+            // Every image has its own file, so a rung encodes them a few at a
+            // time (#497), as the frame grabs above do.
+            const encodeAll = async (list: string[], rung: (typeof HTML_IMAGE_LADDER)[number]) =>
+              (await mapPool(list, (f) => encode(f, rung))).reduce((a, b) => a + b, 0);
             // Start at the rung a few sample images say will fit (with a
             // margin for the page around them), so a long guide is not
             // re-encoded at every rung.
             const sample = files.length > HTML_SAMPLE ? files.filter((_, k) => k % Math.ceil(files.length / HTML_SAMPLE) === 0) : [];
             let start = 0;
             for (; sample.length > 0 && start < HTML_IMAGE_LADDER.length - 1; start++) {
-              let bytes = 0;
-              for (const f of sample) bytes += await encode(f, HTML_IMAGE_LADDER[start]!);
+              const bytes = await encodeAll(sample, HTML_IMAGE_LADDER[start]!);
               if ((bytes / sample.length) * files.length <= HTML_MAX_BYTES * 0.9) break;
             }
             let page = "";
             for (let r: number | null = start; r !== null; ) {
               const rung = HTML_IMAGE_LADDER[r]!;
-              let images = 0;
-              for (const file of files) images += await encode(file, rung);
+              const images = await encodeAll(files, rung);
               // Weigh the images before building the page from them.
               page = images <= HTML_MAX_BYTES ? buildGuideHtml(data, src) : "";
               const bytes = page ? Buffer.byteLength(page) : images;

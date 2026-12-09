@@ -23,6 +23,7 @@ import {
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { buildThumbnailArgs, frameScore, jpegFallbackPath, thumbnailAss, thumbnailCandidates, thumbnailSchema, SCORE_H, SCORE_W, THUMB_MAX_BYTES, THUMB_SIZES, type ThumbnailOptions } from "../utils/thumbnail.js";
+import { mapPool } from "../utils/pool.js";
 import { bundledFontPath } from "../utils/fonts.js";
 import { runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { dirname, join } from "node:path";
@@ -47,16 +48,23 @@ async function makeThumbnail(
     const win = lookWindow(args.start, args.end, durationSec);
     const base = win?.start ?? 0;
     const times = thumbnailCandidates(win?.duration ?? durationSec).map((t) => Math.round((t + base) * 1000) / 1000);
+    // Score the candidates a few at a time (#497): each ffmpeg run spends most
+    // of its time starting up and seeking, so a serial loop idles the CPU.
+    const scores = await mapPool(times, async (t) =>
+      frameScore(
+        await runFfmpegBuffer(
+          ["-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", `scale=${SCORE_W}:${SCORE_H},format=gray`, "-f", "rawvideo", "-"],
+          30_000,
+          { signal },
+        ),
+      ),
+    );
+    // The first of the best scores wins, as the serial loop picked it.
     let best = { t: times[0] ?? 0, score: -1 };
-    for (const t of times) {
-      const gray = await runFfmpegBuffer(
-        ["-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", `scale=${SCORE_W}:${SCORE_H},format=gray`, "-f", "rawvideo", "-"],
-        30_000,
-        { signal },
-      );
-      const score = frameScore(gray);
+    times.forEach((t, k) => {
+      const score = scores[k]!;
       if (score > best.score) best = { t, score };
-    }
+    });
     at = best.t;
   }
   const [W, H] = THUMB_SIZES[o.size ?? "youtube"];

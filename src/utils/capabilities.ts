@@ -5,7 +5,7 @@
  *
  * Parsing is pure; the probes (spawning ffmpeg, PowerShell) are thin wrappers.
  */
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import { errorMessage } from "./errors.js";
@@ -53,6 +53,37 @@ function run(bin: string, args: string[]): string | null {
   } catch {
     return null;
   }
+}
+
+/** As run, without blocking the event loop (#497): doctor and bug_report
+ * probe several binaries at once while other tool calls keep going. */
+function runAsync(bin: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      execFile(bin, args, { encoding: "utf8", windowsHide: true, timeout: 10_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+        resolve(err ? null : `${stdout ?? ""}${stderr ?? ""}`);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/** `bin -version` output, or null when it does not run. */
+export function versionTextAsync(bin: string): Promise<string | null> {
+  return runAsync(bin, ["-version"]);
+}
+
+/** `ffmpeg -devices` output, or null when it does not run. */
+export function devicesTextAsync(ffmpeg: string): Promise<string | null> {
+  return runAsync(ffmpeg, ["-hide_banner", "-devices"]);
+}
+
+/** Where a binary name resolves on PATH (an absolute path is returned as is). */
+export async function locateAsync(bin: string): Promise<string | null> {
+  if (isAbsolute(bin)) return bin;
+  const out = await runAsync(process.platform === "win32" ? "where" : "which", [bin]);
+  return out?.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? null;
 }
 
 /** `bin -version` output, or null when it does not run. */

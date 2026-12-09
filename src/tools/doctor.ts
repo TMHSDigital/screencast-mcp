@@ -10,15 +10,15 @@ import { allowedOutputDirs, envAllowedDirs, homeRoot } from "../utils/paths.js";
 import {
   FFMPEG_FEATURE_MAJOR,
   KEY_FILTERS,
-  devicesText,
+  devicesTextAsync,
   envSettings,
   settingProblems,
-  locate,
+  locateAsync,
   ocrStatus,
   parseDevices,
   parseFfmpegVersion,
   stabilizerFor,
-  versionText,
+  versionTextAsync,
 } from "../utils/capabilities.js";
 import { parseToolsets, SELECTABLE_TOOLSETS } from "../utils/toolsets.js";
 import { formatBytes, freeBytes, LOW_FREE_BYTES, storageUsage } from "../utils/storage.js";
@@ -56,12 +56,12 @@ function errorText(err: unknown): string {
   return first?.type === "text" ? first.text.replace(/\s*\n+\s*/g, " ") : String(err);
 }
 
-function describeBinary(bin: string) {
-  const text = versionText(bin);
+async function describeBinary(bin: string) {
+  const [text, path] = await Promise.all([versionTextAsync(bin), locateAsync(bin)]);
   const parsed = parseFfmpegVersion(text ?? "");
   return {
     found: text !== null,
-    path: text !== null ? locate(bin) : null,
+    path: text !== null ? path : null,
     version: parsed.version,
     major: parsed.major,
     ...(parsed.inferred ? { majorInferred: true } : {}),
@@ -91,8 +91,13 @@ export function register(server: McpServer): void {
           // Names the missing binary and carries the install hint.
           problems.push(errorText(err));
         }
-        const ffmpeg = describeBinary(tools?.ffmpeg ?? (process.env.FFMPEG_PATH?.trim() || "ffmpeg"));
-        const ffprobe = describeBinary(tools?.ffprobe ?? (process.env.FFPROBE_PATH?.trim() || "ffprobe"));
+        // The version, where and devices probes run at once and off the event
+        // loop (#497), so a doctor call does not stall other tools' progress.
+        const [ffmpeg, ffprobe, devicesOut] = await Promise.all([
+          describeBinary(tools?.ffmpeg ?? (process.env.FFMPEG_PATH?.trim() || "ffmpeg")),
+          describeBinary(tools?.ffprobe ?? (process.env.FFPROBE_PATH?.trim() || "ffprobe")),
+          tools ? devicesTextAsync(tools.ffmpeg) : Promise.resolve(null),
+        ]);
         const meetsFfmpeg8 = ffmpeg.major === null ? null : ffmpeg.major >= FFMPEG_FEATURE_MAJOR;
         if (tools && meetsFfmpeg8 === false) {
           problems.push(
@@ -110,7 +115,7 @@ export function register(server: McpServer): void {
               problems.push(`No ${f.filter} filter: ${f.tools} unavailable (needs ${f.why}).`);
             }
           }
-          const names = parseDevices(devicesText(tools.ffmpeg) ?? "");
+          const names = parseDevices(devicesOut ?? "");
           devices = { gdigrab: names.includes("gdigrab"), dshow: names.includes("dshow") };
           if (process.platform === "win32" && !devices.gdigrab) {
             problems.push("This ffmpeg has no gdigrab device: screenshot and start_recording cannot capture the screen.");
