@@ -7,20 +7,8 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
-import {
-  buildSampleByFpsArgs,
-  pickFramePrefix,
-  buildSampleAtTimestampArgs,
-  planFpsSampling,
-  buildSceneScanArgs,
-  lookWindow,
-  parseSceneScan,
-  pickSceneFrames,
-  DEFAULT_SCENE_THRESHOLD,
-  type SceneChange,
-  DEFAULT_MAX_FRAMES,
-  MAX_FRAMES_CEILING,
-} from "../utils/media.js";
+import { lookWindow } from "../utils/media.js";
+import { buildSampleByFpsArgs, pickFramePrefix, buildSampleAtTimestampArgs, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD, type SceneChange, DEFAULT_MAX_FRAMES, MAX_FRAMES_CEILING } from "../utils/sampling.js";
 import { subdir, stamp, rand, sequencePattern, resolveOutputDir } from "../utils/paths.js";
 import {
   encodeInlineImages,

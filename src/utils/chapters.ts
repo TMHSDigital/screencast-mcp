@@ -15,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { renameWithRetry } from "./fileLock.js";
 import { requireFfmpeg, runCapture } from "./ffmpeg.js";
-import type { SceneChange } from "./media.js";
+import type { SceneChange } from "./sampling.js";
 import type { Cue } from "./captions.js";
 import { cutShift } from "./timeline.js";
 import { existingSidecarPath } from "./sidecars.js";

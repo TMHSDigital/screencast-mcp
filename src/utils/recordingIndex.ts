@@ -22,7 +22,7 @@ import { closeSync, existsSync, openSync, readFileSync, readdirSync, readSync, s
 import { basename, dirname, join, resolve } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { renameWithRetry } from "./fileLock.js";
-import { pickSceneFrames, type SceneChange } from "./media.js";
+import { pickSceneFrames, type SceneChange } from "./sampling.js";
 import { normalizeForMatch, regexRanges, MAX_QUERY_LENGTH } from "./ocr.js";
 import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import type { InputEvent } from "./events.js";

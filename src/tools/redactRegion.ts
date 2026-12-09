@@ -5,7 +5,7 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildRedactArgs, stillEdit, redactRegionSchema, REDACT_STYLES, type RedactRegion } from "../utils/media.js";
+import { buildRedactArgs, stillEdit, redactRegionSchema, REDACT_STYLES, type RedactRegion } from "../utils/redact.js";
 import { trackRegions } from "../utils/track.js";
 
 const inputSchema = {

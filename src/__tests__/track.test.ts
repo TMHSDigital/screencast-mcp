@@ -1,7 +1,7 @@
 /** #427: motion-tracked redaction. */
 import { describe, it, expect } from "vitest";
 import { maxGrow, pathExpr, simplifyPath, trackRegion } from "../utils/track.js";
-import { buildRedactArgs } from "../utils/media.js";
+import { buildRedactArgs } from "../utils/redact.js";
 
 const W = 120;
 const H = 80;

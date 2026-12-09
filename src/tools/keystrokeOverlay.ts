@@ -17,7 +17,7 @@ import {
   loadBadges,
   prepareKeystrokeAssets,
 } from "../utils/keystrokes.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { fontFileSchema } from "../utils/callout.js";
 
 const o = keystrokeOptionsSchema;

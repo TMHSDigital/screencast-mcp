@@ -2,13 +2,13 @@ import { z } from "zod";
 import { extname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
-import { buildTrimArgs, editOutputExt, trimSpan } from "../utils/media.js";
+import { buildTrimArgs, trimSpan } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { markerSpan } from "../utils/chapters.js";
-import { ScreencastError } from "../utils/errors.js";
 import { trimFields } from "../utils/stepFields.js";
 
 const inputSchema = {

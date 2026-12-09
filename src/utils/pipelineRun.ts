@@ -17,7 +17,8 @@ import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMea
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
 import type { CalloutAssets } from "./callout.js";
-import type { MediaInfo, RedactRegion } from "./media.js";
+import type { MediaInfo } from "./probe.js";
+import type { RedactRegion } from "./redact.js";
 import { trackRegions } from "./track.js";
 import type { Quality } from "./targets.js";
 import { buildChapters, ffmetadata, markerPoints, markersOrChapters, retimeMarkers, writeMarkers, type Chapter, type Marker, type TimeOp } from "./chapters.js";

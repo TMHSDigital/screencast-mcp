@@ -7,7 +7,7 @@ import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildBackdropArgs, type BackdropOptions, backdropOptionsSchema } from "../utils/backdrop.js";
-import { editOutputExt, assertEditContainer } from "../utils/media.js";
+import { editOutputExt, assertEditContainer } from "../utils/container.js";
 import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 
 const STILL = /\.(png|jpe?g|bmp|tiff?|webp)$/i;

@@ -5,7 +5,8 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
-import { buildOverlayArgs, editOutputExt } from "../utils/media.js";
+import { buildOverlayArgs } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the base video."),

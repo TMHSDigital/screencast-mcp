@@ -25,7 +25,8 @@
  */
 import { ScreencastError } from "./errors.js";
 import { validateColor } from "./validate.js";
-import { atempoChain, cropFilter, redactSteps, scaleFilter, scaledSize, trimSpan } from "./media.js";
+import { atempoChain, cropFilter, scaleFilter, scaledSize, trimSpan } from "./media.js";
+import { redactSteps } from "./redact.js";
 import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
 import { keyframesToViews, planClickZoom, ringFilters, zoomFilter, DEFAULT_RING_COLOR, DEFAULT_TRANSITION_SEC, MAX_RINGS, type ClickPoint } from "./zoom.js";

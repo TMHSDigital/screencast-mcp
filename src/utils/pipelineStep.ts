@@ -4,7 +4,7 @@
  * drift apart.
  */
 import { z } from "zod";
-import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js";
+import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./redact.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { zoomKeyframeSchema } from "./zoom.js";
 import { idleOptionFields, MAX_CUTS } from "./idle.js";

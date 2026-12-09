@@ -8,7 +8,7 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { resolveTextFont } from "../utils/fonts.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
 import { buildPerfOverlayArgs, chartValues, METRIC_LABELS, PERF_CORNERS, PERF_METRICS } from "../utils/perfOverlay.js";

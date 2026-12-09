@@ -13,7 +13,7 @@ import {
   type LoudnessPreset,
   loudnessTargetSchema,
 } from "../utils/audio.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the source video or audio file."),

@@ -7,7 +7,8 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildConcatArgs, buildConcatListContent, concatCopyBlocker, editOutputExt } from "../utils/media.js";
+import { buildConcatArgs, buildConcatListContent, concatCopyBlocker } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { buildAssembleArgs, clipLength, requireClipLengths } from "../utils/produce.js";
 import { tempPath } from "../utils/paths.js";
 

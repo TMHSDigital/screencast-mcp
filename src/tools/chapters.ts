@@ -8,7 +8,8 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runCapture, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
-import { buildSceneScanArgs, parseSceneScan, editOutputExt, DEFAULT_SCENE_THRESHOLD } from "../utils/media.js";
+import { buildSceneScanArgs, parseSceneScan, DEFAULT_SCENE_THRESHOLD } from "../utils/sampling.js";
+import { editOutputExt } from "../utils/container.js";
 import { parseSrt } from "../utils/captions.js";
 import {
   buildChapters,

@@ -8,7 +8,7 @@
  */
 import { extname } from "node:path";
 import { ScreencastError } from "./errors.js";
-import { isAudioOnlyPath } from "./media.js";
+import { isAudioOnlyPath } from "./container.js";
 import { z } from "zod";
 
 export const LOUDNESS_PRESET_NAMES = ["youtube", "podcast", "broadcast"] as const;

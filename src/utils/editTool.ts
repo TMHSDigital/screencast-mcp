@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
-import { assertEditContainer } from "./media.js";
+import { assertEditContainer } from "./container.js";
 import { resolveOutput, subdir, stamp, rand } from "./paths.js";
 
 /** The `overwrite` field every file-writing tool takes (#360): one copy, so

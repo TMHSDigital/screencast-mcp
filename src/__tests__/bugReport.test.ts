@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { InputEvent } from "../utils/events.js";
 import type { OcrLine } from "../utils/ocr.js";
-import { buildSampleByFpsArgs } from "../utils/media.js";
+import { buildSampleByFpsArgs } from "../utils/sampling.js";
 import { sampleWindow, scanMatches } from "../utils/ocrScan.js";
 import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, MASK, maskSecrets } from "../utils/secrets.js";
 import {

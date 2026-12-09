@@ -19,26 +19,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { binaryWorks, runCapture, runFfmpeg, runFfmpegBuffer, probeMedia } from "../../utils/ffmpeg.js";
 import { sequencePattern } from "../../utils/paths.js";
-import {
-  buildTrimArgs,
-  buildClipArgs,
-  buildCompressArgs,
-  buildSampleAtTimestampArgs,
-  buildOverlayArgs,
-  concatCopyBlocker,
-  hasHiddenFrames,
-  editOutputExt,
-  buildSpeedArgs,
-  buildCropArgs,
-  buildScaleArgs,
-  buildExtractAudioArgs,
-  buildRedactArgs,
-  buildSampleByFpsArgs,
-  planFpsSampling,
-  buildSceneScanArgs,
-  parseSceneScan,
-  pickSceneFrames,
-} from "../../utils/media.js";
+import { buildTrimArgs, buildClipArgs, buildCompressArgs, buildOverlayArgs, concatCopyBlocker, hasHiddenFrames, buildSpeedArgs, buildCropArgs, buildScaleArgs, buildExtractAudioArgs } from "../../utils/media.js";
+import { buildSampleAtTimestampArgs, buildSampleByFpsArgs, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames } from "../../utils/sampling.js";
+import { editOutputExt } from "../../utils/container.js";
+import { buildRedactArgs } from "../../utils/redact.js";
 import {
   buildXfadeArgs,
   buildAssembleArgs,

@@ -1,43 +1,10 @@
 import { describe, it, expect } from "vitest";
-import {
-  parseFrameRate,
-  parseMediaInfo,
-  buildProbeArgs,
-  buildSampleByFpsArgs,
-  pickFramePrefix,
-  buildRedactArgs,
-  stillEdit,
-  planFpsSampling,
-  buildSceneScanArgs,
-  lookWindow,
-  parseSceneScan,
-  pickSceneFrames,
-  DEFAULT_MAX_FRAMES,
-  buildSampleAtTimestampArgs,
-  buildTrimArgs,
-  trimSpan,
-  buildConcatListContent,
-  buildConcatArgs,
-  buildConvertArgs, buildConvertPaletteArgs,
-  enableExpr,
-  buildCropArgs,
-  buildScaleArgs,
-  atempoChain,
-  buildSpeedArgs,
-  buildOverlayArgs,
-  blurRadius,
-  pixelateFilter,
-  editOutputExt,
-  assertEditContainer,
-  isAudioOnlyPath,
-  hasHiddenFrames,
-  concatCopyBlocker,
-  type MediaInfo,
-  buildCompressArgs,
-  buildExtractAudioArgs,
-  buildClipArgs,
-  copyAudioExtension,
-} from "../utils/media.js";
+import { lookWindow, buildTrimArgs, trimSpan, buildConcatListContent, buildConcatArgs, buildConvertArgs, buildConvertPaletteArgs, buildCropArgs, buildScaleArgs, atempoChain, buildSpeedArgs, buildOverlayArgs, hasHiddenFrames, concatCopyBlocker, buildCompressArgs, buildExtractAudioArgs, buildClipArgs, copyAudioExtension } from "../utils/media.js";
+import { parseFrameRate, parseMediaInfo, buildProbeArgs, type MediaInfo } from "../utils/probe.js";
+import { buildSampleByFpsArgs, pickFramePrefix, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_MAX_FRAMES, buildSampleAtTimestampArgs } from "../utils/sampling.js";
+import { buildRedactArgs, stillEdit, blurRadius, pixelateFilter } from "../utils/redact.js";
+import { enableExpr } from "../utils/expr.js";
+import { editOutputExt, assertEditContainer, isAudioOnlyPath } from "../utils/container.js";
 import { planPipeline } from "../utils/pipeline.js";
 
 describe("parseFrameRate", () => {

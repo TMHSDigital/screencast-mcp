@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
-import { buildProbeArgs, parseMediaInfo, type MediaInfo } from "./media.js";
+import { buildProbeArgs, parseMediaInfo, type MediaInfo } from "./probe.js";
 import { logFfmpegWarnings } from "./logging.js";
 
 const INSTALL_HINT =

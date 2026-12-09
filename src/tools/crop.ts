@@ -5,7 +5,8 @@ import { errorResponse, okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildCropArgs, editOutputExt } from "../utils/media.js";
+import { buildCropArgs } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { cropFields } from "../utils/stepFields.js";
 
 const inputSchema = {

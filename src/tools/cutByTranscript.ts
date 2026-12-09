@@ -9,7 +9,7 @@ import { runEditJob } from "../utils/jobs.js";
 import { parseSrt, normalizeCues, formatSrt } from "../utils/captions.js";
 import { buildCutIdleArgs, MAX_CUTS } from "../utils/idle.js";
 import { planTranscriptCuts, retimeCues } from "../utils/transcriptCut.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { sidecarPath } from "../utils/sidecars.js";
 
 const inputSchema = {

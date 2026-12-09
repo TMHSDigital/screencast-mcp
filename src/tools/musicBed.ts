@@ -6,7 +6,7 @@ import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildMusicBedArgs } from "../utils/produce.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { musicFields } from "../utils/stepFields.js";
 
 const inputSchema = {

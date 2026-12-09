@@ -7,7 +7,7 @@ import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
 import { buildReframeArgs, type ReframeFit } from "../utils/produce.js";
 import { reframeFields } from "../utils/stepFields.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),

@@ -7,7 +7,7 @@
  */
 import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
-import { enableExpr } from "./media.js";
+import { enableExpr } from "./expr.js";
 import { type Quality } from "./targets.js";
 import { encodeTail } from "./encode.js";
 import { validateColor } from "./validate.js";

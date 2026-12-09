@@ -11,7 +11,7 @@ import { runEditJob } from "../utils/jobs.js";
 import { buildBurnSubtitlesArgs, BURN_STYLE_NAMES, parseSrt, wordCues } from "../utils/captions.js";
 import { buildWordAss, isWordStyle, wordCaptionFields } from "../utils/wordCaptions.js";
 import { bundledFontPath } from "../utils/fonts.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),

@@ -11,7 +11,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { probeMedia, runFfmpeg } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
-import { buildSampleAtTimestampArgs, buildSampleByFpsArgs, planFpsSampling } from "./media.js";
+import { buildSampleAtTimestampArgs, buildSampleByFpsArgs, planFpsSampling } from "./sampling.js";
 import { recognize, mergePasses, findLineMatches, redactionRects, passScales, type OcrLine, type TextMatch } from "./ocr.js";
 import type { Rect } from "./diff.js";
 import { mapPool } from "./pool.js";

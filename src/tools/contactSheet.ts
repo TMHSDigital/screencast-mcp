@@ -3,15 +3,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
+import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure, runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
-import {
-  buildSceneScanArgs,
-  lookWindow,
-  parseSceneScan,
-  pickSceneFrames,
-  DEFAULT_SCENE_THRESHOLD,
-} from "../utils/media.js";
+import { lookWindow } from "../utils/media.js";
+import { buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD } from "../utils/sampling.js";
 import {
   evenTimes,
   buildPosterArgs,
@@ -25,11 +20,10 @@ import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js"
 import { buildThumbnailArgs, frameScore, jpegFallbackPath, thumbnailAss, thumbnailCandidates, thumbnailSchema, SCORE_H, SCORE_W, THUMB_MAX_BYTES, THUMB_SIZES, type ThumbnailOptions } from "../utils/thumbnail.js";
 import { mapPool } from "../utils/pool.js";
 import { bundledFontPath } from "../utils/fonts.js";
-import { runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { dirname, join } from "node:path";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type { MediaInfo } from "../utils/media.js";
+import type { MediaInfo } from "../utils/probe.js";
 
 /** A titled thumbnail (#429): the given second, or the best-scoring of
  * candidates across the video (or the start-end window); under 2 MB. */

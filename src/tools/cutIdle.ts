@@ -16,7 +16,7 @@ import {
   DEFAULT_KEEP_SEC,
   describedIdleOptionFields,
 } from "../utils/idle.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { cutIdleFields } from "../utils/stepFields.js";
 
 const inputSchema = {

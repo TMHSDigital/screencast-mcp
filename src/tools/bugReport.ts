@@ -41,7 +41,7 @@ import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "../u
 import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
-import { redactRegionSchema } from "../utils/media.js";
+import { redactRegionSchema } from "../utils/redact.js";
 import { r3 } from "../utils/num.js";
 
 const serverVersion = packageVersion();

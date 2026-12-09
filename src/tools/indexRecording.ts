@@ -7,7 +7,7 @@ import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, hasFilter, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, progressReporter, runAuxJob, type ToolExtra } from "../utils/jobs.js";
-import { buildSceneScanArgs, parseSceneScan, buildSampleAtTimestampArgs } from "../utils/media.js";
+import { buildSceneScanArgs, parseSceneScan, buildSampleAtTimestampArgs } from "../utils/sampling.js";
 import { readFrames } from "../utils/ocrScan.js";
 import { ocrStatus } from "../utils/capabilities.js";
 import { parseEventsJsonl } from "../utils/events.js";

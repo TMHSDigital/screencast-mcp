@@ -5,7 +5,8 @@ import { errorMessage, errorResponse, okResponse, ScreencastError } from "../uti
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { probeDuration, requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
-import { buildClipArgs, editOutputExt, assertEditContainer, trimSpan } from "../utils/media.js";
+import { buildClipArgs, trimSpan } from "../utils/media.js";
+import { editOutputExt, assertEditContainer } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),

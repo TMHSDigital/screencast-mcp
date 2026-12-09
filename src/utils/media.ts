@@ -4,8 +4,8 @@
  *
  * All functions here are pure (string in, args/strings out) so the edit
  * surface is unit-tested without ffmpeg present. Probing, frame sampling,
- * container rules and redaction used to live here too; they are re-exported
- * below so existing importers keep working (#501).
+ * container rules and redaction used to live here too; they are in probe.ts,
+ * sampling.ts, container.ts and redact.ts (#501).
  */
 import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
@@ -13,12 +13,6 @@ import { encodeTail, aacArgs, DROP_CHAPTERS } from "./encode.js";
 import { requireNonNegativeInt, requirePositiveInt, validateEvenDimension, validatePositive } from "./validate.js";
 import { enableExpr } from "./expr.js";
 import type { MediaInfo } from "./probe.js";
-
-export * from "./probe.js";
-export * from "./sampling.js";
-export * from "./container.js";
-export * from "./redact.js";
-export { enableExpr } from "./expr.js";
 
 /** Edit re-encodes default to the same preset as a standard capture. */
 const DEFAULT_EDIT_QUALITY: Quality = "standard";

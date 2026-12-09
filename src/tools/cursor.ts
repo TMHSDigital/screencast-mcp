@@ -17,7 +17,7 @@ import {
   cursorOptionsSchema,
   loadCursor,
 } from "../utils/cursor.js";
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 
 const o = cursorOptionsSchema;
 

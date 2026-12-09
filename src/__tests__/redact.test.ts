@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildRedactArgs } from "../utils/media.js";
+import { buildRedactArgs } from "../utils/redact.js";
 
 const dims = { width: 1920, height: 1080 };
 

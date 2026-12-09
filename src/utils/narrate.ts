@@ -15,7 +15,7 @@
 import { errorMessage, ScreencastError } from "./errors.js";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import { audioCodecFor } from "./audio.js";
-import { isAudioOnlyPath } from "./media.js";
+import { isAudioOnlyPath } from "./container.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { r3 } from "./num.js";

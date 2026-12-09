@@ -24,7 +24,7 @@ import { eventPaths } from "../utils/events.js";
 import { validateColor } from "../utils/validate.js";
 
 
-import { editOutputExt } from "../utils/media.js";
+import { editOutputExt } from "../utils/container.js";
 import { zoomFields } from "../utils/stepFields.js";
 
 const inputSchema = {
