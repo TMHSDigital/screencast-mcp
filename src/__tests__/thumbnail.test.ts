@@ -39,6 +39,11 @@ describe("thumbnail builders", () => {
     expect(buildThumbnailArgs("in.mp4", 3, "t.jpg", { size: "square" }, { width: 1920, height: 1080 }, null, "f")).toContain("-q:v");
     expect(() => buildThumbnailArgs("in.mp4", 3, "t.png", { focus: { x: 1800, y: 0, width: 400, height: 100 } }, { width: 1920, height: 1080 }, null, "f")).toThrow(/outside/);
   });
+  it("keeps a % in the file name literal, like every other still (#238, #501)", () => {
+    const args = buildThumbnailArgs("in.mp4", 3, "50%done.png", {}, { width: 1920, height: 1080 }, null, "f");
+    expect(args.slice(-3)).toEqual(["-update", "1", "50%done.png"]);
+    expect(buildThumbnailArgs("in.mp4", 3, "t.jpg", {}, { width: 1920, height: 1080 }, null, "f").slice(-5)).toEqual(["-q:v", "3", "-update", "1", "t.jpg"]);
+  });
 });
 
 describe("jpegFallbackPath (#448)", () => {

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { assText } from "./textScene.js";
 import { escapeFilterPath } from "./fonts.js";
+import { stillOutput } from "./paths.js";
 
 export const THUMB_SIZES = { youtube: [1280, 720], square: [1080, 1080], vertical: [1080, 1920] } as const;
 export const THUMB_STYLES = ["bold", "clean", "split"] as const;
@@ -123,7 +124,7 @@ export function buildThumbnailArgs(
   if (assFile && style === "split") f.push(`drawbox=x=0:y=0:w=iw*0.5:h=ih:color=black@0.65:t=fill`);
   if (assFile) f.push(`subtitles=filename=${escapeFilterPath(assFile)}:fontsdir=${escapeFilterPath(fontsDir)}`);
   const jpg = /\.jpe?g$/i.test(output);
-  return ["-y", "-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", f.join(","), ...(jpg ? ["-q:v", "3"] : []), output];
+  return ["-y", "-v", "error", "-ss", String(t), "-i", input, "-frames:v", "1", "-vf", f.join(","), ...(jpg ? ["-q:v", "3"] : []), ...stillOutput(output)];
 }
 
 /** Where the JPEG fallback of an over-size thumbnail goes: `output` with its

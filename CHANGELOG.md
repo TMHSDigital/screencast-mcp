@@ -12,6 +12,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A `pipeline` zoom step can ring the logged clicks, as the `zoom` tool does: `highlightClicks: true`, with `highlightColor` for the ring (default `#FF4545`). It works with `follow: "clicks"` and with your own `keyframes`, reads the input's event log, and moves the clicks through earlier trims, crops and speed changes first; like `follow`, it must come before a reframe, backdrop, transform, stabilize or another zoom (#499).
 - A `pipeline` title_card step takes `bold` (default true), as the `title_card` tool does; `bold: false` sets the card in the regular weight (#499).
 
+### Fixed
+
+- A thumbnail (`contact_sheet` with `thumbnail`) whose output name has a `%` in it is written under that name. ffmpeg read the `%` as a sequence pattern, so `50%done.png` came out under another name or failed; the other still-image tools already guarded against this (#238, #501).
+
 ### Changed
 
 - `find_text` declares `matches` and `redactRegions` in its output schema, and `stop_recording` declares `endReason`. The tools already returned them and `screencast-mcp record` reads them; now a client can rely on them too (#501).

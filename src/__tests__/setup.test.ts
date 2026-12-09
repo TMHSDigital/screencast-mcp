@@ -360,3 +360,27 @@ describe("runSetup", () => {
     expect(dry.clips()).toBe(0);
   });
 });
+
+// setup.ts writes the client entries; scripts/build-docs-pages.mjs types the
+// same ones out for docs/connect.html. Nothing shared them, so this holds the
+// page to what the wizard would write (#501).
+describe("docs/connect.html shows the entries setup writes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { jsonClients, SERVER_NAME } = await import("../setup.js");
+  const page = readFileSync(fileURLToPath(new URL("../../docs/connect.html", import.meta.url)), "utf8")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+
+  it("has each JSON client's config block, key and entry", () => {
+    for (const c of jsonClients({ env: {}, home: "C:\\Users\\me" })) {
+      expect(page, c.name).toContain(JSON.stringify({ [c.key]: { [SERVER_NAME]: c.entry } }, null, 2));
+    }
+  });
+  it("has the Claude Code command, without the wizard's --scope", () => {
+    const args = claudeCodeArgs("win32").filter((a, i, all) => a !== "--scope" && all[i - 1] !== "--scope");
+    expect(page).toContain(`claude ${args.join(" ")}`);
+  });
+});
