@@ -29,6 +29,7 @@ export * from "./orphans.js";
 export { LOCK_STALE_MS, LOCK_WAIT_MS, isLockStale, breakStaleLock, withRegistryLock } from "./fileLock.js";
 import { isAlive, killPid, processInfo, processInfoAsync } from "./processes.js";
 import { classifyOrphan, isForeignLiveRecording, isOwnRecorder, ownerAlive } from "./orphans.js";
+import { isLive, type SessionStatus } from "./sessionTypes.js";
 import { LOCK_WAIT_MS, renameWithRetry, withRegistryLock } from "./fileLock.js";
 
 /** gdigrab (screen rectangle), wgc (one window, #113), or ddagrab (Desktop
@@ -45,13 +46,7 @@ export const MAX_FINISHED_RECORDS = 100;
 /** Why this instance is quitting a session's capture (#483). */
 export type QuitReason = "pause" | "stop";
 
-export type SessionStatus = "recording" | "paused" | "stopped" | "failed" | "orphaned";
-
-/** Statuses of a session that has not ended: recording, or paused between
- * segments (#200). */
-export function isLive(status: SessionStatus): boolean {
-  return status === "recording" || status === "paused";
-}
+export { isLive, type SessionStatus };
 
 /** Why a recording ended: an explicit stop_recording, the maxDurationSec cap,
  * an ffmpeg crash, the server shutting down (client disconnect / signal), or

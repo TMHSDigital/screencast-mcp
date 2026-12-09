@@ -5,7 +5,8 @@
  * (#360).
  */
 import { basename } from "node:path";
-import { isLive, type SessionRecord, type SessionStatus } from "./sessions.js";
+import { isLive, type SessionStatus } from "./sessionTypes.js";
+import type { SessionRecord } from "./sessions.js";
 import { isAlive, isRecorderProcess, isRecorderProcessAsync, processInfo, processInfoAsync } from "./processes.js";
 
 /** Decide what an in-progress session becomes at boot, given liveness.
