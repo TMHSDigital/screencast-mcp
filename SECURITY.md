@@ -36,6 +36,21 @@ detect secrets on its own, so it cannot redact a secret nobody pointed it at.
   `sample_frames`) before sharing, and delete the unredacted original if it is no
   longer needed.
 
+## The review command
+
+`screencast-mcp review <video|session>` is the only part of the project that
+listens on a network socket, and only when you run it. It serves the review
+player to your browser and relays the player's calls to the server:
+
+- It binds `127.0.0.1` on a random port, never another interface.
+- Every request must carry the one-time token in the link and the exact
+  `Host: 127.0.0.1:<port>`, so a page on another site, or a DNS-rebinding
+  name that resolves to 127.0.0.1, gets nothing.
+- A write (a tool call, a note) must also come with the page's own `Origin`.
+- The page can call only the four tools the player uses (`player_frames`,
+  `find_text`, `add_marker`, `pipeline`), and they keep the path rules below.
+- It exits when the page closes, or if it is not opened within 10 minutes.
+
 ## File access
 
 Tool arguments come from the model, so a prompt injection (text on screen, a

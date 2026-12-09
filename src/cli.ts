@@ -12,7 +12,7 @@
  * index.ts only hands over when the first argument is a subcommand here.
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -27,6 +27,8 @@ import { errorMessage } from "./utils/errors.js";
 import { packageVersion } from "./utils/packageRoot.js";
 import { QUALITIES } from "./utils/encode.js";
 import { CAPTURE_BACKENDS } from "./utils/startPlan.js";
+import { MCP_APP_MIME, MCP_APPS_EXTENSION, PLAYER_URI } from "./utils/player.js";
+import { startReviewServer, type ToolResult as McpToolResult } from "./review.js";
 
 const VERSION = packageVersion();
 
@@ -96,6 +98,7 @@ export type CliCommand =
   | { kind: "record"; options: RecordOptions }
   | { kind: "call"; tool: string; args: string | undefined }
   | { kind: "tool-help"; tool: string }
+  | { kind: "review"; target: string; open: boolean }
   | { kind: "tools" }
   | { kind: "doctor"; json: boolean }
   | { kind: "setup"; options: SetupOptions };
@@ -103,7 +106,7 @@ export type CliCommand =
 /** A command line the CLI cannot run; the message says what to fix. */
 export class CliUsageError extends Error {}
 
-const SUBCOMMANDS = new Set(["record", "call", "tools", "doctor", "setup", "help", "--help", "-h", "--version", "-v"]);
+const SUBCOMMANDS = new Set(["record", "call", "review", "tools", "doctor", "setup", "help", "--help", "-h", "--version", "-v"]);
 
 /** Whether these arguments are a CLI invocation rather than a server start. */
 export function isCliInvocation(argv: readonly string[]): boolean {
@@ -274,6 +277,8 @@ Usage:
   screencast-mcp call <tool> [json|@file] call one tool and print its result
                                           (not start_recording: use record)
   screencast-mcp call <tool> --help       list the tool's arguments
+  screencast-mcp review <video|session>   open the review player in your browser (127.0.0.1 only);
+                                          --no-open prints the link instead
   screencast-mcp tools                    list the tools, one line each
   screencast-mcp doctor [--json]          check this machine; exits 1 on a problem
   screencast-mcp setup [options]          check this machine and wire up MCP clients
@@ -400,6 +405,12 @@ export function parseCliArgs(argv: readonly string[], env: NodeJS.ProcessEnv = p
         );
       }
       return { kind: "call", tool, args };
+    }
+    case "review": {
+      const open = !rest.includes("--no-open");
+      const targets = rest.filter((a) => a !== "--no-open");
+      if (targets.length !== 1 || targets[0]!.startsWith("-")) throw new CliUsageError("review needs one video path or session id, e.g. screencast-mcp review rec.mp4");
+      return { kind: "review", target: targets[0]!, open };
     }
     case "tools":
       if (rest.length > 0) throw new CliUsageError("tools takes no arguments.");
@@ -1018,6 +1029,70 @@ async function call(tool: string, rawArgs: string | undefined, io: CliIo): Promi
   }
 }
 
+/** Open a URL in the default browser, without a shell. */
+function openInBrowser(url: string): void {
+  const [cmd, args] =
+    process.platform === "win32"
+      ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]];
+  try {
+    spawn(cmd as string, args as string[], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  } catch {
+    // The link is printed too.
+  }
+}
+
+/**
+ * The review player in a browser (#467), for clients without MCP Apps: the
+ * server runs here as an Apps-capable client, and src/review.ts serves the
+ * player on 127.0.0.1 and relays its calls. Ends when the page closes, then
+ * prints what the player shared (notes, the export) for the agent.
+ */
+async function runReview(target: string, open: boolean, io: CliIo): Promise<number> {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await createServer({ toolsets: "all" }).connect(serverSide);
+  const client = new Client(
+    { name: "screencast-mcp-review", version: VERSION },
+    { capabilities: { experimental: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } },
+  );
+  await client.connect(clientSide);
+  try {
+    // A path, or a session id when no file by that name exists.
+    const asSession = /^rec-/.test(target) && !existsSync(target);
+    const toolInput = asSession ? { sessionId: target } : { input: resolve(target) };
+    const result = (await client.callTool({ name: "review_recording", arguments: toolInput })) as McpToolResult;
+    if (result.isError) {
+      io.err(`screencast-mcp: ${(result.content as Array<{ text?: string }>).map((c) => c.text ?? "").join(" ")}\n`);
+      return 1;
+    }
+    const resource = await client.readResource({ uri: PLAYER_URI });
+    const playerHtml = (resource.contents[0] as { text?: string } | undefined)?.text;
+    if (!playerHtml) throw new Error("The player resource is empty.");
+    let shared: { text: string; structured?: unknown } | null = null;
+    const server = await startReviewServer({
+      callTool: async (name, args) => (await client.callTool({ name, arguments: args }, undefined, { timeout: 600_000 })) as McpToolResult,
+      playerHtml,
+      toolInput,
+      toolResult: result,
+      onContext: (c) => (shared = c),
+    });
+    const stop = () => server.close();
+    process.once("SIGINT", stop);
+    io.out(`Review player: ${server.url}\nIt runs on this computer only (127.0.0.1). Close the tab, or press Ctrl+C, when you are done.\n`);
+    if (open) openInBrowser(server.url);
+    const why = await server.closed;
+    process.off("SIGINT", stop);
+    if (why === "never opened") io.err("The review page was not opened within 10 minutes.\n");
+    const last = shared as { text: string } | null;
+    if (last && last.text) io.out(`\nWhat the review shared, for your agent:\n${last.text}\n`);
+    return 0;
+  } finally {
+    await client.close();
+  }
+}
+
 /** Runs a CLI invocation and resolves with the process exit code. */
 export async function runCli(argv: readonly string[], io: CliIo = defaultIo): Promise<number> {
   let command: CliCommand;
@@ -1045,6 +1120,8 @@ export async function runCli(argv: readonly string[], io: CliIo = defaultIo): Pr
       return listTools(null, io);
     case "tool-help":
       return listTools(command.tool, io);
+    case "review":
+      return runReview(command.target, command.open, io);
     case "doctor": {
       const client = await connect();
       try {

@@ -317,7 +317,7 @@ Supported ([#246](https://github.com/TMHSDigital/screencast-mcp/issues/246)): CI
 ## More docs
 
 - **Reference:** each tool's parameters, an example call, and what it returns are on its [reference page](https://tmhsdigital.github.io/screencast-mcp/tools/).
-- **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure. See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
+- **Command line and CI:** the same package is a headless CLI (`npx -y @tmhs/screencast-mcp record -- npm run test:e2e`, `... call doctor`, and `... review rec.mp4`, which opens the review player in your browser when your client cannot show it), and a GitHub Action records your test run on `windows-latest` and uploads the evidence on failure. See the [CI page](https://tmhsdigital.github.io/screencast-mcp/ci.html):
 
   ```yaml
   - uses: TMHSDigital/screencast-mcp@v0
@@ -329,7 +329,7 @@ Supported ([#246](https://github.com/TMHSDigital/screencast-mcp/issues/246)): CI
 
 ## Privacy
 
-- **No network requests, no telemetry.** The server runs ffmpeg, ffprobe, and PowerShell locally and talks to your client over stdio. OCR (`find_text`) and speech (`narrate`) use the engines built into Windows.
+- **No network requests, no telemetry.** The server runs ffmpeg, ffprobe, and PowerShell locally and talks to your client over stdio. OCR (`find_text`) and speech (`narrate`) use the engines built into Windows. The one listener is `screencast-mcp review`, which you run yourself to open the review player in a browser: it answers only on 127.0.0.1, only to its own page (a one-time token in the link, the exact Host and Origin checked), relays only the four tools the player uses, and exits when the page closes.
 - **What a tool returns goes to your model provider.** Inline frames, OCR text, and event summaries reach your agent like any tool result; files on disk stay on disk unless a tool returns them or you share them.
 - **Everything is stored under `SCREENCAST_HOME`** (`recordings/`, `screenshots/`, `frames/`, `edits/`, `sessions.json`) unless a call names another path. `find_text` and `wait_for_change` delete their captures after the call by default (`keep: true` keeps them); `screen_diff` compares existing images and captures nothing.
 - **You confirm captures.** By default, every recording, screenshot, live `find_text`, and `wait_for_change` first asks you, through your client, what will be captured. The model cannot answer that prompt for you. Clients without MCP elicitation get no prompt unless `SCREENCAST_CONFIRM_CAPTURE=1`, which refuses captures there instead.

@@ -123,6 +123,12 @@ describe("parseCliArgs other commands", () => {
     expect(parseCliArgs(["record", "--help"])).toEqual({ kind: "help" });
     expect(parseCliArgs(["-v"])).toEqual({ kind: "version" });
   });
+  it("parses review with a path or session, and --no-open (#467)", () => {
+    expect(parseCliArgs(["review", "rec.mp4"])).toEqual({ kind: "review", target: "rec.mp4", open: true });
+    expect(parseCliArgs(["review", "--no-open", "rec-1"])).toEqual({ kind: "review", target: "rec-1", open: false });
+    expect(() => parseCliArgs(["review"])).toThrow(/one video path or session id/);
+    expect(() => parseCliArgs(["review", "a.mp4", "b.mp4"])).toThrow(/one video path or session id/);
+  });
   it("rejects call without a tool or with stray arguments", () => {
     expect(() => parseCliArgs(["call"])).toThrow(/needs a tool name/);
     // #447: one call and exit would leave the capture running with no owner.

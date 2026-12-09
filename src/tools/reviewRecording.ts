@@ -125,8 +125,9 @@ export function register(server: McpServer): void {
           hasAudio: info.audioCodec !== null,
           ...markersField(markers),
           note:
-            "Clients with MCP Apps show an inline review player for this result. Without it, " +
-            "look with contact_sheet or sample_frames, then trim and redact with pipeline.",
+            "Clients with MCP Apps show an inline review player for this result. Without it, a person can open the same " +
+            `player in a browser with: npx -y @tmhs/screencast-mcp review "${input}" (127.0.0.1 only); or look with ` +
+            "contact_sheet or sample_frames, then trim and redact with pipeline.",
         });
       } catch (error) {
         return errorResponse(error);
