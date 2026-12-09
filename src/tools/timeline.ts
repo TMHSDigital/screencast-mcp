@@ -159,7 +159,7 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
         }
         const steps = [...(!still && (start > 0 || c.out !== undefined) ? [{ op: "trim" as const, start, end: start + len }] : []), ...parsed.data];
         const part = editOutput(undefined, "timeline-part", ".mp4", {});
-        const res = await executePipeline({ input, steps, quality: "high", output: part, overwrite: true, dryRun, chapters: source.length > 0 }, extra);
+        const res = await executePipeline({ input, steps, quality: "high", intermediate: true, output: part, overwrite: true, dryRun, chapters: source.length > 0 }, extra);
         const d = Number(res.value.durationSec);
         if (!(d > 0)) throw new ScreencastError(`clip ${k + 1}: its steps leave no video.`);
         if (dryRun) {

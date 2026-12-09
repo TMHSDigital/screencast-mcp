@@ -22,6 +22,13 @@ export function resolveQuality(quality: Quality): string[] {
     "-pix_fmt", "yuv420p"];
 }
 
+/** Video args for a file the next stage reads once and deletes: a timeline
+ * part, the mp4 before an export_gif (#498). Fast, at a low CRF so the
+ * generation loss stays below what the final encode adds: on 60 s of
+ * 1080p60 this took 16 s where "high" (medium, CRF 18) took 37 s, and the
+ * final output matched the source as closely (SSIM 0.987 either way). */
+export const INTERMEDIATE_VIDEO: readonly string[] = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
+
 /** House AAC bitrate for re-encoded audio (#312). */
 export const AAC_BITRATE = "160k";
 

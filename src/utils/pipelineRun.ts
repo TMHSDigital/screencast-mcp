@@ -61,6 +61,8 @@ export interface PipelineArgs {
   encode?: ExportSpec;
   preview?: boolean | "frames";
   previewRange?: { start: number; end: number };
+  /** Internal (timeline parts): the result is read once and deleted (#498). */
+  intermediate?: boolean;
 }
 
 /** What a call asks for, once args, a recipe and an edit spec are merged. */
@@ -84,6 +86,7 @@ export interface PipelineRequest {
   warnings: string[];
   /** A quick low-resolution look instead of the full render (#430). */
   preview?: { frames: boolean; range?: { start: number; end: number } };
+  intermediate?: boolean;
   /** Codec and rate control for the result (#428), and the encoder picked for it. */
   encode?: { spec: ExportSpec; encoder: string; passlog?: string };
 }
@@ -197,6 +200,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     warnings,
     ...(encode && { encode }),
     ...(args.preview && { preview: { frames: args.preview === "frames", ...(args.previewRange && { range: args.previewRange }) } }),
+    ...(args.intermediate && { intermediate: true }),
   };
 }
 
@@ -585,6 +589,7 @@ export function makePlanner(
       textFonts: assets.textFonts,
       ...(req.encode && { export: req.encode }),
       ...(req.preview && { preview: { ...(req.preview.range && { range: req.preview.range }) } }),
+      ...(req.intermediate && { intermediate: true }),
       idle: measured.idle,
       clicks: measured.clicks,
       audio: measured.audio,

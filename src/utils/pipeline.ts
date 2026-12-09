@@ -29,7 +29,7 @@ import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
 import { keyframesToViews, planClickZoom, zoomFilter, DEFAULT_TRANSITION_SEC, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
-import { encodeTail, DROP_CHAPTERS } from "./encode.js";
+import { encodeTail, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
 import type { AnimExportOptions } from "./animExport.js";
 import type { TimeOp } from "./chapters.js";
 import { backdropSteps } from "./backdrop.js";
@@ -126,6 +126,9 @@ export interface PipelineOptions {
   /** A quick look (#430): at most 480 px tall and 15 fps, draft quality,
    * optionally only part of the result. */
   preview?: { range?: { start: number; end: number } };
+  /** The result is a throwaway the next stage reads once (a timeline part):
+   * encode it fast and near-lossless (#498). */
+  intermediate?: boolean;
   /** Where each text step's .ass goes (#423). */
   texts?: Record<number, string>;
   /** Text steps with their own font: its family and a fonts folder (#439). */
@@ -920,10 +923,12 @@ export function planPipeline(
   } else if (finalEncode) {
     args.push(...finalEncode);
   } else {
-    // An export_gif tail reads this file once, so give it more quality; a
-    // redaction gets it too, like redact_region, so its edges stay crisp (#204).
+    // An export_gif tail and a timeline part are read once and deleted, so
+    // they get the fast near-lossless intermediate encode (#498); a
+    // redaction gets "high", like redact_region, so its edges stay crisp (#204).
     const audio = !hasAudioOut ? "omit" : audioReencode ? "aac" : "copy";
-    args.push(...encodeTail({ quality: opts.preview ? "draft" : gif || redacts ? "high" : quality, audio: opts.preview && hasAudioOut ? "aac" : audio, faststart: true }));
+    const video = opts.preview ? { quality: "draft" as const } : gif || opts.intermediate ? { video: INTERMEDIATE_VIDEO } : { quality: redacts ? ("high" as const) : quality };
+    args.push(...encodeTail({ ...video, audio: opts.preview && hasAudioOut ? "aac" : audio, faststart: true }));
   }
   if (range && !rangeSeek) {
     // Output-side: decode from the start (so every edit's timing holds) but write only the range.

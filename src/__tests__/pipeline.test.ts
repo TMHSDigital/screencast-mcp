@@ -102,10 +102,17 @@ describe("planPipeline", () => {
     expect([reel.width, reel.height]).toEqual([1080, 1920]);
   });
 
-  it("an export_gif tail plans a high-quality first stage", () => {
+  const x264 = (args: string[]) => [args[args.indexOf("-preset") + 1], args[args.indexOf("-crf") + 1]];
+  it("an export_gif tail plans a fast near-lossless first stage (#498)", () => {
     const p = plan([{ op: "scale", width: 640 }, { op: "export_gif", format: "webp", maxBytes: 3_000_000 }]);
     expect(p.gif).toEqual({ format: "webp", maxBytes: 3_000_000 });
-    expect(p.args).toContain("18"); // the "high" CRF
+    expect(x264(p.args)).toEqual(["veryfast", "14"]);
+  });
+  it("a timeline part (intermediate) gets the same encode, even with a redaction (#498)", () => {
+    const steps: PipelineStep[] = [{ op: "redact", regions: [{ x: 10, y: 10, width: 100, height: 20 }] }];
+    expect(x264(planPipeline("in.mp4", "out.mp4", steps, SRC, undefined, "high", { intermediate: true }).args)).toEqual(["veryfast", "14"]);
+    // A final output with a redaction keeps "high" (#204).
+    expect(x264(plan(steps).args)).toEqual(["medium", "18"]);
   });
 });
 
