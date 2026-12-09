@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.66.1] - 2026-12-09
+
 ### Fixed
 
 - Sidecar files of the wrong shape no longer break the tool that reads them (#502). A recording index whose segment has no `ocr` list made `search_recording` fail with "s.ocr is not iterable"; now the list reads as empty. One non-record entry in `sessions.json` made the whole registry count as corrupt; now only that entry is skipped. Rows of the wrong shape in a perf track, a log sidecar, or a caller-written event log are skipped or trimmed at the read, as a torn line already was, instead of showing up later as `NaN` in a summary.
