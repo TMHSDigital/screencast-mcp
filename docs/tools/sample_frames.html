@@ -67,7 +67,7 @@
           <tr id="p-maxFrames"><td><a class="param-link" href="#p-maxFrames"><code>maxFrames</code></a></td><td><code class="type">integer</code></td><td>Frame cap (default 100); fps is lowered to fit while still spanning the video. <span class="bounds">≥ 1, ≤ 1000</span></td></tr>
           <tr id="p-returnImages"><td><a class="param-link" href="#p-returnImages"><code>returnImages</code></a></td><td><code class="type">boolean</code></td><td>Return the first maxInlineImages frames inline (default true).</td></tr>
           <tr id="p-maxInlineImages"><td><a class="param-link" href="#p-maxInlineImages"><code>maxInlineImages</code></a></td><td><code class="type">integer</code></td><td>Frames to embed inline (default 8); all are listed by path. <span class="bounds">≥ 0, ≤ 20</span></td></tr>
-          <tr id="p-maxImageWidth"><td><a class="param-link" href="#p-maxImageWidth"><code>maxImageWidth</code></a></td><td><code class="type">integer</code></td><td>Max inline image width (default 1280). <span class="bounds">≥ 16, ≤ 9007199254740991</span></td></tr>
+          <tr id="p-maxImageWidth"><td><a class="param-link" href="#p-maxImageWidth"><code>maxImageWidth</code></a></td><td><code class="type">integer</code></td><td>Max inline image width (default 1280). <span class="bounds">≥ 16</span></td></tr>
         </tbody>
       </table>
       </div>
@@ -84,12 +84,12 @@
       <p>Structured content (<code>structuredContent</code>), alongside a text summary and any inline images:</p>
       <div class="table-scroll">
       <table class="params">
-        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+        <thead><tr><th>Field</th><th>Type</th></tr></thead>
         <tbody>
-          <tr id="out-frameDir"><td><a class="param-link" href="#out-frameDir"><code>frameDir</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td></td></tr>
-          <tr id="out-frameCount"><td><a class="param-link" href="#out-frameCount"><code>frameCount</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td><td> <span class="bounds">≥ -9007199254740991, ≤ 9007199254740991</span></td></tr>
-          <tr id="out-frames"><td><a class="param-link" href="#out-frames"><code>frames</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td><td></td></tr>
-          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="out-frameDir"><td><a class="param-link" href="#out-frameDir"><code>frameDir</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
+          <tr id="out-frameCount"><td><a class="param-link" href="#out-frameCount"><code>frameCount</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td></tr>
+          <tr id="out-frames"><td><a class="param-link" href="#out-frames"><code>frames</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td></tr>
+          <tr id="out-mode"><td><a class="param-link" href="#out-mode"><code>mode</code></a> <span class="req">always</span></td><td><code class="type">string</code></td></tr>
         </tbody>
       </table>
       </div>

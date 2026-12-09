@@ -128,9 +128,12 @@ export function typeLabel(schema, root = schema) {
 /** Bounds and defaults, as short phrases. */
 export function constraints(schema) {
   const out = [];
-  if (schema.minimum !== undefined) out.push(`≥ ${schema.minimum}`);
+  // zod's .int() emits the safe-integer range as bounds; that is the number
+  // type, not a limit anyone set, so it is not worth a reader's time.
+  const real = (n) => n !== undefined && Math.abs(n) < Number.MAX_SAFE_INTEGER;
+  if (real(schema.minimum)) out.push(`≥ ${schema.minimum}`);
   if (schema.exclusiveMinimum !== undefined) out.push(`> ${schema.exclusiveMinimum}`);
-  if (schema.maximum !== undefined) out.push(`≤ ${schema.maximum}`);
+  if (real(schema.maximum)) out.push(`≤ ${schema.maximum}`);
   if (schema.exclusiveMaximum !== undefined) out.push(`< ${schema.exclusiveMaximum}`);
   if (schema.minLength !== undefined && schema.minLength > 1) out.push(`at least ${schema.minLength} characters`);
   if (schema.maxLength !== undefined) out.push(`at most ${schema.maxLength} characters`);

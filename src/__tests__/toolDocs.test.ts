@@ -89,6 +89,9 @@ describe("schema rendering", () => {
   it("states bounds and defaults", () => {
     expect(g.constraints({ minimum: 1, maximum: 120 })).toEqual(["≥ 1", "≤ 120"]);
     expect(g.constraints({ exclusiveMinimum: 0, default: 3, minItems: 2 })).toEqual(["> 0", "at least 2 items", "default 3"]);
+    // .int() bounds at the safe-integer range are the type, not a limit.
+    expect(g.constraints({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })).toEqual(["≥ 0"]);
+    expect(g.constraints({ minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER })).toEqual([]);
   });
   it("flattens nested objects, object arrays, and tagged unions", () => {
     const rows = g.paramRows(schema);

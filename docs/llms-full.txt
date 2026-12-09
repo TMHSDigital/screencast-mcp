@@ -125,7 +125,7 @@ Parameters:
 - `sessionId` (string): Session id of the recording to delete.
 - `input` (string): Or the recording's path.
 - `olderThanDays` (number; ≥ 0): Bulk: only what is older than this.
-- `keepLast` (integer; ≥ 0, ≤ 9007199254740991): Bulk: keep the newest N recordings.
+- `keepLast` (integer; ≥ 0): Bulk: keep the newest N recordings.
 - `include` (("recordings" | "edits" | "frames" | "screenshots")[]; at least 1 items): Bulk: what to clear (default recordings).
 - `dryRun` (boolean): Bulk: list what would go (default true).
 
@@ -257,7 +257,7 @@ Parameters:
 - `sessionId` (string): Recording to mark (a stopped one needs at).
 - `input` (string): Or a video path (needs at).
 - `at` (number; ≥ 0): Video second (default: now, while recording); the new time for move.
-- `index` (integer; ≥ 1, ≤ 9007199254740991): Marker to change, as list numbers them.
+- `index` (integer; ≥ 1): Marker to change, as list numbers them.
 
 Minimal call:
 
@@ -280,7 +280,7 @@ Parameters:
 - `output` (string): Optional output .png path. Defaults to a file under SCREENCAST_HOME/screenshots.
 - `overwrite` (boolean): Replace an existing output.
 - `returnImage` (boolean): Return the image inline (default true; the PNG on disk stays full size).
-- `maxImageWidth` (integer; ≥ 16, ≤ 9007199254740991): Max inline image width (default 1280).
+- `maxImageWidth` (integer; ≥ 16): Max inline image width (default 1280).
 
 Minimal call:
 
@@ -389,7 +389,7 @@ Parameters:
 - `maxFrames` (integer; ≥ 1, ≤ 1000): Frame cap (default 100); fps is lowered to fit while still spanning the video.
 - `returnImages` (boolean): Return the first maxInlineImages frames inline (default true).
 - `maxInlineImages` (integer; ≥ 0, ≤ 20): Frames to embed inline (default 8); all are listed by path.
-- `maxImageWidth` (integer; ≥ 16, ≤ 9007199254740991): Max inline image width (default 1280).
+- `maxImageWidth` (integer; ≥ 16): Max inline image width (default 1280).
 
 Minimal call:
 
@@ -428,7 +428,7 @@ Parameters:
 - `output` (string): Optional output .png path. Defaults under SCREENCAST_HOME/frames.
 - `overwrite` (boolean): Replace an existing output.
 - `returnImage` (boolean): Return the sheet inline (default true).
-- `maxImageWidth` (integer; ≥ 16, ≤ 9007199254740991): Max inline image width (default 1280).
+- `maxImageWidth` (integer; ≥ 16): Max inline image width (default 1280).
 
 Minimal call:
 
@@ -629,7 +629,7 @@ Parameters:
 - `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
 - `encode.crf` (integer; ≥ 0, ≤ 63)
 - `encode.bitrate` (string)
-- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.maxBytes` (integer; ≥ 100000): Size target; sets the bitrate.
 - `encode.container` ("mp4" | "mov" | "mkv" | "webm")
 - `encode.audioCodec` ("aac" | "opus" | "pcm")
 - `encode.audioBitrate` (string)
@@ -653,7 +653,7 @@ Parameters:
 
 - `input` (string; required): Source video path.
 - `format` ("gif" | "webp"): gif (default) or webp (usually much smaller).
-- `maxBytes` (integer; ≥ 10000, ≤ 9007199254740991): Size budget in bytes (default 10000000, under GitHub's 10 MB image limit).
+- `maxBytes` (integer; ≥ 10000): Size budget in bytes (default 10000000, under GitHub's 10 MB image limit).
 - `fps` (number; > 0, ≤ 30): Starting frame rate (default 12).
 - `width` (integer; ≥ 64, ≤ 1920): Starting width in px (default 960).
 - `start` (number; ≥ 0): Start second.
@@ -678,10 +678,10 @@ Crop a video to a pixel rectangle; one running off the frame is rejected.
 Parameters:
 
 - `input` (string; required): Source video path.
-- `x` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `y` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `width` (integer; required, > 0, ≤ 9007199254740991)
-- `height` (integer; required, > 0, ≤ 9007199254740991)
+- `x` (integer; required, ≥ 0)
+- `y` (integer; required, ≥ 0)
+- `width` (integer; required, > 0)
+- `height` (integer; required, > 0)
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -700,8 +700,8 @@ Resize a video to a target width and/or height and re-encode. Provide one side t
 Parameters:
 
 - `input` (string; required): Source video path.
-- `width` (integer; > 0, ≤ 9007199254740991): Target width in px. Omit to derive from height (keeps aspect).
-- `height` (integer; > 0, ≤ 9007199254740991): Target height in px. Omit to derive from width (keeps aspect).
+- `width` (integer; > 0): Target width in px. Omit to derive from height (keeps aspect).
+- `height` (integer; > 0): Target height in px. Omit to derive from width (keeps aspect).
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -746,7 +746,7 @@ Parameters:
 
 - `input` (string; required): Source video path.
 - `level` ("light" | "medium" | "heavy"): CRF 23 / 28 / 32 (default medium).
-- `maxWidth` (integer; > 0, ≤ 9007199254740991): Width cap in px (only downscales).
+- `maxWidth` (integer; > 0): Width cap in px (only downscales).
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -840,15 +840,15 @@ Parameters:
 
 - `input` (string; required): Path to the source video or image (png/jpg; time ranges are ignored for an image).
 - `regions` (object[]; required, at least 1 items): Pixel rectangles (x, y, width, height), each optionally limited to start..end seconds.
-- `regions[].x` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `regions[].y` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `regions[].width` (integer; required, > 0, ≤ 9007199254740991)
-- `regions[].height` (integer; required, > 0, ≤ 9007199254740991)
+- `regions[].x` (integer; required, ≥ 0)
+- `regions[].y` (integer; required, ≥ 0)
+- `regions[].width` (integer; required, > 0)
+- `regions[].height` (integer; required, > 0)
 - `regions[].start` (number; ≥ 0)
 - `regions[].end` (number; > 0)
 - `regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `style` ("box" | "blur" | "pixelate"): box (default): irreversible fill; blur/pixelate are partially recoverable.
-- `pad` (integer; ≥ 0, ≤ 9007199254740991): Grow each region by this many px (default 0).
+- `pad` (integer; ≥ 0): Grow each region by this many px (default 0).
 - `color` (string): Box fill color (default black).
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
@@ -874,12 +874,12 @@ Parameters:
 - `steps[trim].start` (number; required, ≥ 0)
 - `steps[trim].end` (number; > 0)
 - `steps[trim].duration` (number; > 0)
-- `steps[crop].x` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `steps[crop].y` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `steps[crop].width` (integer; required, > 0, ≤ 9007199254740991)
-- `steps[crop].height` (integer; required, > 0, ≤ 9007199254740991)
-- `steps[scale].width` (integer; > 0, ≤ 9007199254740991)
-- `steps[scale].height` (integer; > 0, ≤ 9007199254740991)
+- `steps[crop].x` (integer; required, ≥ 0)
+- `steps[crop].y` (integer; required, ≥ 0)
+- `steps[crop].width` (integer; required, > 0)
+- `steps[crop].height` (integer; required, > 0)
+- `steps[scale].width` (integer; > 0)
+- `steps[scale].height` (integer; > 0)
 - `steps[speed].factor` (number; > 0)
 - `steps[speed].segments` (object[]; at least 1 items)
 - `steps[speed].segments[].start` (number; required, ≥ 0)
@@ -890,16 +890,16 @@ Parameters:
 - `steps[fps].fps` (number; required, > 0, ≤ 240)
 - `steps[fps].method` ("drop" | "blend" | "motion")
 - `steps[redact].regions` (object[]; at least 1 items)
-- `steps[redact].regions[].x` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `steps[redact].regions[].y` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `steps[redact].regions[].width` (integer; required, > 0, ≤ 9007199254740991)
-- `steps[redact].regions[].height` (integer; required, > 0, ≤ 9007199254740991)
+- `steps[redact].regions[].x` (integer; required, ≥ 0)
+- `steps[redact].regions[].y` (integer; required, ≥ 0)
+- `steps[redact].regions[].width` (integer; required, > 0)
+- `steps[redact].regions[].height` (integer; required, > 0)
 - `steps[redact].regions[].start` (number; ≥ 0)
 - `steps[redact].regions[].end` (number; > 0)
 - `steps[redact].regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `steps[redact].secrets` (boolean | string): OCR for on-screen secrets: true or a regex.
 - `steps[redact].style` ("box" | "blur" | "pixelate")
-- `steps[redact].pad` (integer; ≥ 0, ≤ 9007199254740991)
+- `steps[redact].pad` (integer; ≥ 0)
 - `steps[redact].color` (string)
 - `steps[callout].items` (object[]; required, at least 1 items, at most 50 items)
 - `steps[callout].items[box].x` (number; required)
@@ -1009,7 +1009,7 @@ Parameters:
 - `steps[title_card].duration` (number; > 0)
 - `steps[title_card].bg` (string)
 - `steps[title_card].fontColor` (string)
-- `steps[title_card].fontSize` (integer; > 0, ≤ 9007199254740991)
+- `steps[title_card].fontSize` (integer; > 0)
 - `steps[title_card].fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `steps[title_card].subtitle` (string; at most 300 characters)
 - `steps[title_card].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
@@ -1017,7 +1017,7 @@ Parameters:
 - `steps[title_card].bgImage` (string): Background image file, filling the card.
 - `steps[title_card].qr` (object): QR code on the card; size in px.
 - `steps[title_card].qr.text` (string; required, at most 1000 characters)
-- `steps[title_card].qr.size` (integer; > 0, ≤ 9007199254740991)
+- `steps[title_card].qr.size` (integer; > 0)
 - `steps[title_card].qr.position` ("bottom-right" | "bottom-left" | "bottom" | "top-right" | "top-left" | "top" | "left" | "right")
 - `steps[text].items` (object[]; required, at least 1 items, at most 30 items)
 - `steps[text].items[].text` (string; required, at most 500 characters)
@@ -1030,7 +1030,7 @@ Parameters:
 - `steps[text].items[].animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
 - `steps[text].items[].color` (string)
 - `steps[text].items[].bg` (string): Box color, #rrggbb or #rrggbbaa; none for no box.
-- `steps[text].items[].size` (integer; > 0, ≤ 9007199254740991)
+- `steps[text].items[].size` (integer; > 0)
 - `steps[text].fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `steps[music].music` (string; required)
 - `steps[music].musicVolume` (number; ≥ 0)
@@ -1053,10 +1053,10 @@ Parameters:
 - `steps[overlay].layers[].file` (string; required)
 - `steps[overlay].layers[].x` (number)
 - `steps[overlay].layers[].y` (number)
-- `steps[overlay].layers[].width` (integer; > 0, ≤ 9007199254740991)
-- `steps[overlay].layers[].height` (integer; > 0, ≤ 9007199254740991)
+- `steps[overlay].layers[].width` (integer; > 0)
+- `steps[overlay].layers[].height` (integer; > 0)
 - `steps[overlay].layers[].shape` ("rect" | "circle" | "rounded")
-- `steps[overlay].layers[].radius` (integer; ≥ 0, ≤ 9007199254740991)
+- `steps[overlay].layers[].radius` (integer; ≥ 0)
 - `steps[overlay].layers[].border` (object)
 - `steps[overlay].layers[].border.width` (integer; required, > 0, ≤ 64)
 - `steps[overlay].layers[].border.color` (string)
@@ -1076,7 +1076,7 @@ Parameters:
 - `steps[overlay].layers[].keyframes[].t` (number; required, ≥ 0)
 - `steps[overlay].layers[].keyframes[].x` (number)
 - `steps[overlay].layers[].keyframes[].y` (number)
-- `steps[overlay].layers[].keyframes[].width` (integer; > 0, ≤ 9007199254740991)
+- `steps[overlay].layers[].keyframes[].width` (integer; > 0)
 - `steps[overlay].layers[].keyframes[].opacity` (number; ≥ 0, ≤ 1)
 - `steps[overlay].layers[].keyframes[].ease` ("linear" | "in" | "out" | "inOut")
 - `steps[overlay].layers[].kenBurns` (object): Still images: pan/zoom between two crops of it.
@@ -1106,7 +1106,7 @@ Parameters:
 - `steps[export_preset].platform` ("youtube" | "instagram_reel" | "tiktok" | "x" | "square" | "steam_trailer" | "vertical_reel"; required)
 - `steps[export_preset].fit` ("pad" | "crop")
 - `steps[export_gif].format` ("gif" | "webp")
-- `steps[export_gif].maxBytes` (integer; ≥ 10000, ≤ 9007199254740991)
+- `steps[export_gif].maxBytes` (integer; ≥ 10000)
 - `steps[export_gif].fps` (number; > 0, ≤ 30)
 - `steps[export_gif].width` (integer; ≥ 64, ≤ 1920)
 - `recipe` (string; at most 64 characters): Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = + audio, captions, 1080p mp4; social_reel = 9:16, big captions; or a saved one (SCREENCAST_HOME/recipes/<name>.json, screencast://recipes). Given steps replace its same-op step; trim, redact, crop and cursor go first (source pixels and time).
@@ -1120,7 +1120,7 @@ Parameters:
 - `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
 - `encode.crf` (integer; ≥ 0, ≤ 63)
 - `encode.bitrate` (string)
-- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.maxBytes` (integer; ≥ 100000): Size target; sets the bitrate.
 - `encode.container` ("mp4" | "mov" | "mkv" | "webm")
 - `encode.audioCodec` ("aac" | "opus" | "pcm")
 - `encode.audioBitrate` (string)
@@ -1163,8 +1163,8 @@ Parameters:
 - `audio[].out` (number; > 0)
 - `audio[].gain` (number; ≥ -60, ≤ 24)
 - `audio[].duck` (boolean): Dip under the main audio.
-- `width` (integer; > 0, ≤ 9007199254740991)
-- `height` (integer; > 0, ≤ 9007199254740991)
+- `width` (integer; > 0)
+- `height` (integer; > 0)
 - `fps` (number; > 0, ≤ 120)
 - `quality` ("draft" | "standard" | "high")
 - `encode` (object): Codec, encoder, rate control and container for the result.
@@ -1172,7 +1172,7 @@ Parameters:
 - `encode.encoder` ("auto" | "cpu" | "nvenc" | "qsv" | "amf")
 - `encode.crf` (integer; ≥ 0, ≤ 63)
 - `encode.bitrate` (string)
-- `encode.maxBytes` (integer; ≥ 100000, ≤ 9007199254740991): Size target; sets the bitrate.
+- `encode.maxBytes` (integer; ≥ 100000): Size target; sets the bitrate.
 - `encode.container` ("mp4" | "mov" | "mkv" | "webm")
 - `encode.audioCodec` ("aac" | "opus" | "pcm")
 - `encode.audioBitrate` (string)
@@ -1202,10 +1202,10 @@ Parameters:
 
 - `input` (string; required): Path to the base video.
 - `overlay` (string; required): Overlay image or video path.
-- `x` (integer; required, ≥ 0, ≤ 9007199254740991): Left, px.
-- `y` (integer; required, ≥ 0, ≤ 9007199254740991): Top, px.
-- `width` (integer; > 0, ≤ 9007199254740991): Scale to this width (other side keeps aspect).
-- `height` (integer; > 0, ≤ 9007199254740991): Scale to this height.
+- `x` (integer; required, ≥ 0): Left, px.
+- `y` (integer; required, ≥ 0): Top, px.
+- `width` (integer; > 0): Scale to this width (other side keeps aspect).
+- `height` (integer; > 0): Scale to this height.
 - `start` (number; ≥ 0): Show from this second.
 - `end` (number; > 0): Hide after this second.
 - `shape` ("rect" | "circle"): circle: centre square masked round (webcam).
@@ -1497,9 +1497,9 @@ Parameters:
 - `clips` (string[]; required, at least 2 items): Clip paths, in order.
 - `transition` (string): cut (default) or an xfade name (fade, wipeleft, slideup, ...).
 - `duration` (number; > 0): Transition seconds (default 1).
-- `width` (integer; > 0, ≤ 9007199254740991): Common output width (default 1920).
-- `height` (integer; > 0, ≤ 9007199254740991): Common output height (default 1080).
-- `fps` (integer; > 0, ≤ 9007199254740991): Common output fps (default 30).
+- `width` (integer; > 0): Common output width (default 1920).
+- `height` (integer; > 0): Common output height (default 1080).
+- `fps` (integer; > 0): Common output fps (default 30).
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
@@ -1519,12 +1519,12 @@ Parameters:
 
 - `text` (string; required): Title text. Multiple lines are allowed (use \n).
 - `duration` (number; > 0): Card length in seconds (default 3).
-- `width` (integer; > 0, ≤ 9007199254740991): Card width (default 1920).
-- `height` (integer; > 0, ≤ 9007199254740991): Card height (default 1080).
-- `fps` (integer; > 0, ≤ 9007199254740991): Card fps (default 30).
+- `width` (integer; > 0): Card width (default 1920).
+- `height` (integer; > 0): Card height (default 1080).
+- `fps` (integer; > 0): Card fps (default 30).
 - `bg` (string): Background color (default black).
 - `fontColor` (string): Text color (default white).
-- `fontSize` (integer; > 0, ≤ 9007199254740991): Text size in px (default 96).
+- `fontSize` (integer; > 0): Text size in px (default 96).
 - `bold` (boolean): Use the bold weight (default true).
 - `subtitle` (string; at most 300 characters)
 - `animation` ("none" | "fade" | "slide_up" | "slide_left" | "pop" | "typewriter" | "word_by_word")
@@ -1532,7 +1532,7 @@ Parameters:
 - `bgImage` (string): Background image file, filling the card.
 - `qr` (object): QR code on the card; size in px.
 - `qr.text` (string; required, at most 1000 characters)
-- `qr.size` (integer; > 0, ≤ 9007199254740991)
+- `qr.size` (integer; > 0)
 - `qr.position` ("bottom-right" | "bottom-left" | "bottom" | "top-right" | "top-left" | "top" | "left" | "right")
 - `fontFile` (string): Font: .ttf/.otf/.ttc path or C:\Windows\Fonts name. Default: bundled Inter, plus a system font for CJK, emoji, Arabic.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
@@ -1639,10 +1639,10 @@ Parameters:
 - `redact` (boolean): Box out OCR-found secrets in every output (default true; needs Windows OCR).
 - `secretPattern` (string): Secret regex (default: API keys, tokens, password: values).
 - `regions` (object[]): Extra boxes (video px; start/end on the clip clock).
-- `regions[].x` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `regions[].y` (integer; required, ≥ 0, ≤ 9007199254740991)
-- `regions[].width` (integer; required, > 0, ≤ 9007199254740991)
-- `regions[].height` (integer; required, > 0, ≤ 9007199254740991)
+- `regions[].x` (integer; required, ≥ 0)
+- `regions[].y` (integer; required, ≥ 0)
+- `regions[].width` (integer; required, > 0)
+- `regions[].height` (integer; required, > 0)
 - `regions[].start` (number; ≥ 0)
 - `regions[].end` (number; > 0)
 - `regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
@@ -1650,7 +1650,7 @@ Parameters:
 - `scanEverySec` (number; > 0): OCR every N s (default 1).
 - `maxFrames` (integer; ≥ 1, ≤ 120): Scan frame cap (default 30).
 - `gif` (boolean): Also export a GIF (default true).
-- `maxBytes` (integer; ≥ 10000, ≤ 9007199254740991): GIF size budget (default 10000000).
+- `maxBytes` (integer; ≥ 10000): GIF size budget (default 10000000).
 - `outputDir` (string): Package folder (default: a new one in SCREENCAST_HOME/edits).
 - `overwrite` (boolean): Replace a report already in outputDir.
 
