@@ -9,7 +9,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   {
     // assets/ holds fonts and the player page; its one script is linted below.
-    ignores: ["dist/**", "node_modules/**", "assets/**/*", "!assets/ui/", "!assets/ui/player.js", "coverage/**"],
+    ignores: ["dist/**", "node_modules/**", "assets/**/*", "!assets/ui/", "!assets/ui/player.js", "coverage/**", ".claude-reports/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
