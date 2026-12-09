@@ -5,7 +5,6 @@
  */
 import { z } from "zod";
 import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js";
-import { PLATFORMS, REFRAME_FITS } from "./produce.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { MAX_ZOOM, zoomKeyframeSchema } from "./zoom.js";
 import { idleOptionFields, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
@@ -21,9 +20,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, exportGifFields, musicFields, reframeFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
-
-const fit = z.enum(REFRAME_FITS).optional();
+import { cropFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields } from "./stepFields.js";
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
@@ -114,7 +111,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     end: z.number().positive(),
     mode: z.enum(["replace", "boomerang"]).optional(),
   }),
-  z.object({ op: z.literal("export_preset"), platform: z.enum(PLATFORMS), fit }),
+  z.object({ op: z.literal("export_preset"), ...exportPresetFields }),
   z.object({ op: z.literal("export_gif"), ...exportGifFields }),
 ]);
 

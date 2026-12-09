@@ -8,23 +8,18 @@ import { runEditJob, probeDuration } from "../utils/jobs.js";
 import {
   buildExportPresetArgs,
   PLATFORM_PRESETS,
-  PLATFORMS,
   type Platform,
   type ReframeFit,
 } from "../utils/produce.js";
+import { exportPresetFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  platform: z
-    .enum(PLATFORMS)
-    .describe(
+  platform: exportPresetFields.platform.describe(
       "Sets aspect, size, fps, bitrate. steam_trailer: 1080p 5.5 Mbps CBR, -14 LUFS. vertical_reel: " +
         "1080x1920 over a blurred copy of itself, -14 LUFS (ignores fit).",
     ),
-  fit: z
-    .enum(["pad", "crop"])
-    .optional()
-    .describe("Fit to the platform aspect: pad (default) or crop."),
+  fit: exportPresetFields.fit.describe("Fit to the platform aspect: pad (default) or crop."),
   output: editOutputField,
   overwrite: overwriteField,
 };
