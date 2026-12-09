@@ -14,30 +14,22 @@ import {
   DEFAULT_IDLE_FACTOR,
   DEFAULT_MIN_IDLE_SEC,
   DEFAULT_KEEP_SEC,
-  MAX_RANGE_FACTOR,
   describedIdleOptionFields,
 } from "../utils/idle.js";
 import { editOutputExt } from "../utils/media.js";
+import { cutIdleFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  minIdleSec: z
-    .number()
-    .positive()
-    .optional()
-    .describe(`Only cut still stretches at least this long (default ${DEFAULT_MIN_IDLE_SEC}).`),
-  keepSec: z
-    .number()
-    .min(0)
-    .optional()
-    .describe(`Seconds kept at each edge of a cut (default ${DEFAULT_KEEP_SEC}).`),
+  minIdleSec: cutIdleFields.minIdleSec.describe(`Only cut still stretches at least this long (default ${DEFAULT_MIN_IDLE_SEC}).`),
+  keepSec: cutIdleFields.keepSec.describe(`Seconds kept at each edge of a cut (default ${DEFAULT_KEEP_SEC}).`),
   useAudio: z
     .boolean()
     .optional()
     .describe("Require silent audio too (default true when there is audio)."),
   ...describedIdleOptionFields,
-  action: z.enum(["cut", "speed"]).optional().describe("cut (default), or speed: fast-forward them."),
-  factor: z.number().gt(1).max(MAX_RANGE_FACTOR).optional().describe(`speed: times faster (default ${DEFAULT_IDLE_FACTOR}).`),
+  action: cutIdleFields.action.describe("cut (default), or speed: fast-forward them."),
+  factor: cutIdleFields.factor.describe(`speed: times faster (default ${DEFAULT_IDLE_FACTOR}).`),
   dryRun: z.boolean().optional().describe("Only report what would be cut."),
   output: editOutputField,
   overwrite: overwriteField,

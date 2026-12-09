@@ -7,7 +7,7 @@ import { z } from "zod";
 import { redactRegionSchema, REDACT_STYLES, type RedactRegion } from "./media.js";
 import { calloutItemSchema, fontFileSchema } from "./callout.js";
 import { zoomKeyframeSchema } from "./zoom.js";
-import { idleOptionFields, MAX_CUTS, MAX_RANGE_FACTOR } from "./idle.js";
+import { idleOptionFields, MAX_CUTS } from "./idle.js";
 import { DENOISE_STRENGTHS, loudnessTargetSchema } from "./audio.js";
 import { BURN_STYLE_NAMES } from "./captions.js";
 import { wordCaptionFields } from "./wordCaptions.js";
@@ -20,7 +20,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields, zoomFields } from "./stepFields.js";
+import { cropFields, cutIdleFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, trimFields, zoomFields } from "./stepFields.js";
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("trim"), ...trimFields }),
@@ -54,10 +54,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("cut_idle"),
-    minIdleSec: z.number().positive().optional(),
-    keepSec: z.number().min(0).optional(),
-    action: z.enum(["cut", "speed"]).optional(),
-    factor: z.number().gt(1).max(MAX_RANGE_FACTOR).optional(),
+    ...cutIdleFields,
     ...idleOptionFields,
   }),
   z.object({

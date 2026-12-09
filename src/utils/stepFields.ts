@@ -6,7 +6,7 @@
  * with idle.ts's `idleOptionFields`.
  */
 import { z } from "zod";
-import { speedRangeSchema } from "./idle.js";
+import { MAX_RANGE_FACTOR, speedRangeSchema } from "./idle.js";
 import { ASPECTS, PLATFORMS, REFRAME_FITS } from "./produce.js";
 import { MAX_ZOOM } from "./zoom.js";
 
@@ -71,4 +71,14 @@ export const zoomFields = {
   maxZoom: z.number().min(1).max(MAX_ZOOM).optional(),
   holdSec: z.number().positive().max(30).optional(),
   transitionSec: z.number().positive().max(5).optional(),
+};
+
+/** cut_idle: which still stretches go, and whether they are cut or sped up.
+ * The freeze-check options both sides also share are idle.ts's
+ * `idleOptionFields`. */
+export const cutIdleFields = {
+  minIdleSec: z.number().positive().optional(),
+  keepSec: z.number().min(0).optional(),
+  action: z.enum(["cut", "speed"]).optional(),
+  factor: z.number().gt(1).max(MAX_RANGE_FACTOR).optional(),
 };
