@@ -10,7 +10,7 @@
  * spec stay keyed on the stem; the pre-#255 index was too (#482).
  */
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 /** A sidecar name ending. */
 export type SidecarKind =
@@ -25,7 +25,29 @@ export type SidecarKind =
   | "srt";
 
 /** The kinds appended to the video's full file name. */
-const FULL_NAME_KINDS: ReadonlySet<SidecarKind> = new Set(["events.jsonl", "events.raw", "markers.json", "perf.jsonl", "logs.jsonl", "index.json", "edit.json"]);
+export const FULL_NAME_KINDS: ReadonlySet<SidecarKind> = new Set(["events.jsonl", "events.raw", "markers.json", "perf.jsonl", "logs.jsonl", "index.json", "edit.json"]);
+
+/** Media a folder can hold next to a recording, sharing its stem-keyed
+ * sidecars when the base name matches (an export, a second container). One
+ * list for "is there another media file with this base name" (#482). */
+export const MEDIA_EXT = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|flv|ts|mpg|mpeg|gif|webp)$/i;
+
+/** Folder for a paused recording's later segments and raw webcam parts. Pure. */
+export function partsDir(output: string): string {
+  return `${output}.parts`;
+}
+
+/** The aligned camera sidecar next to the recording: rec.mp4 -> rec.webcam.mp4. Pure. */
+export function webcamOutputPath(output: string): string {
+  const ext = extname(output);
+  return join(dirname(output), `${basename(output, ext)}.webcam.mp4`);
+}
+
+/** A file whose appearance asks a running recorder (or helper) to finish:
+ * `<path>.stop`, next to what it writes. Pure. */
+export function stopFilePath(path: string): string {
+  return `${path}.stop`;
+}
 
 /** `path` without its extension (the last `.xxx` of the file name). */
 export function stripExt(path: string): string {
@@ -52,6 +74,18 @@ export function existingSidecarPath(video: string, kind: SidecarKind, exists: (p
   if (exists(own)) return own;
   const legacy = legacySidecarPath(video, kind);
   return legacy !== own && exists(legacy) ? legacy : own;
+}
+
+/** Several sidecars of `video` read together, as a pair or set: their own
+ * names if any of them exists, else the stem-keyed ones if any of those
+ * does, else their own. Kept together so an event log and its raw log are
+ * never read from different recordings (#394, #482). */
+export function existingSidecarGroup<K extends SidecarKind>(video: string, kinds: readonly K[], exists: (path: string) => boolean = existsSync): Record<K, string> {
+  const pick = (name: (kind: K) => string) => Object.fromEntries(kinds.map((k) => [k, name(k)])) as Record<K, string>;
+  const own = pick((k) => sidecarPath(video, k));
+  if (kinds.some((k) => exists(own[k]))) return own;
+  const legacy = pick((k) => legacySidecarPath(video, k));
+  return kinds.some((k) => legacy[k] !== own[k] && exists(legacy[k])) ? legacy : own;
 }
 
 /** True when `a` and `b` (e.g. demo.mp4 and demo.mkv in one folder) map to

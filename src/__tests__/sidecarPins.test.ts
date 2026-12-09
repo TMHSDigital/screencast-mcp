@@ -5,9 +5,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sidecarPath, legacySidecarPath } from "../utils/sidecars.js";
+import { existingSidecarGroup, sidecarPath, legacySidecarPath } from "../utils/sidecars.js";
+import { recordingSidecars } from "../utils/recordingFiles.js";
 import { editSpecPath } from "../utils/editSpec.js";
-import { fallbackIndexPath, indexSidecarPath, legacyIndexSidecarPath } from "../utils/recordingIndex.js";
+import { defaultTranscriptPath, fallbackIndexPath, indexSidecarPath, legacyIndexSidecarPath } from "../utils/recordingIndex.js";
 import { markersPath } from "../utils/chapters.js";
 import { perfPath } from "../utils/perf.js";
 import { logsPath } from "../utils/logTail.js";
@@ -51,5 +52,41 @@ describe("sidecar names (#482)", () => {
   it("names the registry's edit and index sidecars as their writers do", () => {
     expect(sidecarPath(video, "edit.json")).toBe(editSpecPath(video));
     expect(sidecarPath(video, "index.json")).toBe(indexSidecarPath(video));
+  });
+});
+
+describe("one registry for delete and lookups (#482)", () => {
+  const r = (n: string) => join("C:", "r", n);
+
+  it("delete_recording takes the file's edit and timeline specs with it", () => {
+    const side = recordingSidecars(r("demo.mp4"), ["demo.mp4"], join("C:", "e"));
+    expect(side.files).toContain(r("demo.mp4.edit.json"));
+    expect(side.files).toContain(r("demo.mp4.index.json"));
+    expect(side.files).toContain(r("demo.timeline.json"));
+    expect(side.files).toContain(r("demo.mp4.events.raw.stop"));
+    expect(side.files).toContain(r("demo.mp4.stop"));
+    expect(side.dirs).toEqual([r("demo.mp4.parts")]);
+  });
+
+  it("leaves the stem-keyed timeline spec alone when another media file shares the stem", () => {
+    const side = recordingSidecars(r("demo.mp4"), ["demo.mp4", "demo.webp"], join("C:", "e"));
+    expect(side.files).not.toContain(r("demo.timeline.json"));
+    expect(side.shared).toContain(r("demo.timeline.json"));
+  });
+
+  it("the transcript rule and the delete rule agree that a .webp shares demo.srt", () => {
+    expect(defaultTranscriptPath(r("demo.mp4"), ["demo.mp4", "demo.srt", "demo.webp"])).toEqual({ path: null, ambiguous: true });
+    expect(recordingSidecars(r("demo.mp4"), ["demo.mp4", "demo.srt", "demo.webp"], join("C:", "e")).files).not.toContain(r("demo.srt"));
+  });
+
+  it("existingSidecarGroup keeps an event log and its raw log from the same recording", () => {
+    const v = r("demo.mp4");
+    const own = { "events.raw": r("demo.mp4.events.raw"), "events.jsonl": r("demo.mp4.events.jsonl") };
+    const legacy = { "events.raw": r("demo.events.raw"), "events.jsonl": r("demo.events.jsonl") };
+    const kinds = ["events.raw", "events.jsonl"] as const;
+    expect(existingSidecarGroup(v, kinds, () => false)).toEqual(own);
+    expect(existingSidecarGroup(v, kinds, (p) => p === legacy["events.jsonl"])).toEqual(legacy);
+    // Own raw log on disk, legacy jsonl too: still the own pair.
+    expect(existingSidecarGroup(v, kinds, (p) => p === own["events.raw"] || p === legacy["events.jsonl"])).toEqual(own);
   });
 });

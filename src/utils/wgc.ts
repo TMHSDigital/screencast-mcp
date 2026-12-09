@@ -20,6 +20,7 @@ import { ScreencastError } from "./errors.js";
 import { buildAudioInputArgs } from "./targets.js";
 import { aacArgs } from "./encode.js";
 import { addTypeCached, shimCacheDir } from "./powershell.js";
+import { stopFilePath } from "./sidecars.js";
 
 export interface WgcRecorderConfig {
   ffmpeg: string;
@@ -159,7 +160,7 @@ export const WGC_CAPTURE_FAILED_EXIT = 4;
 /** A file whose appearance asks a running wgc recorder to finalize: the
  * graceful stop for an instance that holds no stdin handle to it (#182). */
 export function wgcStopFile(output: string): string {
-  return `${output}.stop`;
+  return stopFilePath(output);
 }
 
 export function startBanner(epochMs: number): string {

@@ -1,20 +1,23 @@
 /**
  * Every file a recording can leave next to it (#321), for delete_recording:
- * the event logs, webcam sidecar, transcript, index (beside the video or in
- * the edits/indexes fallback), markers, pause parts, and a WGC stop file,
- * under their current names and the stem-keyed ones from before (#394).
+ * each full-name sidecar kind in the registry (event logs, markers, perf, app
+ * logs, index, edit spec), the stem-keyed ones (timeline spec, webcam file,
+ * the logs' names from before #394), the index fallback in edits/indexes,
+ * the transcript, pause parts and stop files (#482).
  */
 import { basename } from "node:path";
-import { partsDir, webcamOutputPath } from "./pause.js";
 import { allowedOutputDirs, assertLocalPath, homeRoot, isWithin } from "./paths.js";
 import { ScreencastError } from "./errors.js";
-import { defaultTranscriptPath, fallbackIndexPath, indexSidecarPath } from "./recordingIndex.js";
-import { wgcStopFile } from "./wgc.js";
-import { legacySidecarPath, sidecarPath, stripExt, type SidecarKind } from "./sidecars.js";
+import { defaultTranscriptPath, fallbackIndexPath } from "./recordingIndex.js";
+import { FULL_NAME_KINDS, legacySidecarPath, MEDIA_EXT, partsDir, sidecarPath, stopFilePath, stripExt, webcamOutputPath, type SidecarKind } from "./sidecars.js";
 
-/** Media a folder can hold next to a recording that would share its
- * stem-keyed sidecars (an export, a second container). */
-const MEDIA = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|flv|ts|mpg|mpeg|gif|webp)$/i;
+/** The full-name kinds that were stem-keyed before #394, so an older
+ * recording may still have them under the stem. (The stem-keyed index from
+ * before #255 is left for index_recording, which checks it is this file's.) */
+const LOG_KINDS: readonly SidecarKind[] = ["events.jsonl", "events.raw", "markers.json", "logs.jsonl", "perf.jsonl"];
+
+/** A raw event log's helper is stopped through a file beside it. */
+const withStop = (paths: string[]) => paths.flatMap((p) => (p.endsWith(".events.raw") ? [p, stopFilePath(p)] : [p]));
 
 /** The sidecar paths of `video` (they may not exist). Those named after the
  * whole file (`demo.mp4.events.jsonl`, markers, logs, perf, the index) are
@@ -30,23 +33,19 @@ export function recordingSidecars(
 ): { files: string[]; dirs: string[]; shared: string[] } {
   const transcript = defaultTranscriptPath(video, siblings);
   const own = basename(video).toLowerCase();
-  const rival = siblings.some((n) => n.toLowerCase() !== own && MEDIA.test(n) && stripExt(n).toLowerCase() === stripExt(own));
-  const named = (path: (kind: SidecarKind) => string) => [
-    path("events.jsonl"),
-    path("events.raw"),
-    `${path("events.raw")}.stop`,
-    path("markers.json"),
-    path("logs.jsonl"),
-    path("perf.jsonl"),
-  ];
-  const fullName = named((kind) => sidecarPath(video, kind));
-  const stemKeyed = [...named((kind) => legacySidecarPath(video, kind)), webcamOutputPath(video)].filter((p) => !fullName.includes(p));
+  const rival = siblings.some((n) => n.toLowerCase() !== own && MEDIA_EXT.test(n) && stripExt(n).toLowerCase() === stripExt(own));
+  const fullName = withStop([...FULL_NAME_KINDS].map((kind) => sidecarPath(video, kind)));
+  // The edit and timeline specs describe this file only, so they go with it.
+  const stemKeyed = [
+    ...withStop(LOG_KINDS.map((kind) => legacySidecarPath(video, kind))),
+    webcamOutputPath(video),
+    sidecarPath(video, "timeline.json"),
+  ].filter((p) => !fullName.includes(p));
   const files = [
     ...fullName,
     ...(rival ? [] : stemKeyed),
-    indexSidecarPath(video),
     fallbackIndexPath(video, editsDir),
-    wgcStopFile(video),
+    stopFilePath(video),
     ...(transcript.path && !transcript.ambiguous ? [transcript.path] : []),
   ];
   const notVideo = (f: string) => basename(f) !== basename(video);

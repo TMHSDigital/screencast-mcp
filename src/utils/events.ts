@@ -37,7 +37,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "nod
 import { ScreencastError } from "./errors.js";
 import { addTypeCached, powerShellArgs, shimCacheDir, withPayloadFile } from "./powershell.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
-import { legacySidecarPath, sidecarPath } from "./sidecars.js";
+import { existingSidecarGroup } from "./sidecars.js";
 
 export type KeyMode = "masked" | "shortcuts";
 export const DEFAULT_KEY_MODE: KeyMode = "masked";
@@ -690,10 +690,8 @@ export function stopEventLogger(child: ChildProcess): Promise<void> {
  * a log under the earlier stem-keyed name is (`rec.events.jsonl`, #394), that
  * pair, so older recordings and caller-written logs are still found. */
 export function eventPaths(recording: string): { raw: string; jsonl: string } {
-  const own = { raw: sidecarPath(recording, "events.raw"), jsonl: sidecarPath(recording, "events.jsonl") };
-  if (existsSync(own.jsonl) || existsSync(own.raw)) return own;
-  const legacy = { raw: legacySidecarPath(recording, "events.raw"), jsonl: legacySidecarPath(recording, "events.jsonl") };
-  return legacy.jsonl !== own.jsonl && (existsSync(legacy.jsonl) || existsSync(legacy.raw)) ? legacy : own;
+  const g = existingSidecarGroup(recording, ["events.raw", "events.jsonl"] as const);
+  return { raw: g["events.raw"], jsonl: g["events.jsonl"] };
 }
 
 /** Apply the output's existing-file protection to its event log siblings

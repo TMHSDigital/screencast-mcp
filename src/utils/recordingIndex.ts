@@ -30,7 +30,7 @@ import { roleWords } from "./steps.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { assertOutputAllowed } from "./paths.js";
-import { legacySidecarPath, sidecarPath } from "./sidecars.js";
+import { legacySidecarPath, MEDIA_EXT, sidecarPath } from "./sidecars.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -202,7 +202,6 @@ export function maskSegmentText(segments: IndexSegment[], pattern: string = DEFA
   return segments.map((s) => (s.ocr.length > 0 ? { ...s, ocr: maskSecrets(s.ocr, pattern) } : s));
 }
 
-const VIDEO_EXT = /\.(mp4|mkv|mov|webm|avi|m4v|wmv|flv|gif|ts|mpg|mpeg)$/i;
 const stemOf = (name: string) => name.replace(/\.[^.]+$/, "").toLowerCase();
 
 /** The transcript index_recording picks up by default: `demo.mp4.srt`, else
@@ -214,7 +213,7 @@ export function defaultTranscriptPath(video: string, siblings: readonly string[]
   if (names.has(`${own}.srt`.toLowerCase())) return { path: `${video}.srt`, ambiguous: false };
   const shortName = `${own.replace(/\.[^.]+$/, "")}.srt`;
   if (!names.has(shortName.toLowerCase())) return { path: null, ambiguous: false };
-  const rival = siblings.some((n) => n.toLowerCase() !== own.toLowerCase() && VIDEO_EXT.test(n) && stemOf(n) === stemOf(own));
+  const rival = siblings.some((n) => n.toLowerCase() !== own.toLowerCase() && MEDIA_EXT.test(n) && stemOf(n) === stemOf(own));
   return rival ? { path: null, ambiguous: true } : { path: join(dirname(video), shortName), ambiguous: false };
 }
 

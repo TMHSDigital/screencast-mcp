@@ -10,6 +10,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A `timeline` render removes each clip's temporary edit spec (`timeline-part-….mp4.edit.json`) with the clip. It looked for the spec under another name, so the file stayed in edits/ until age-based pruning removed it. Sidecar names now come from one place (#482).
+- `delete_recording` also removes the file's edit spec (`demo.mp4.edit.json`) and timeline spec (`demo.timeline.json`); before, it left them behind. The timeline spec is stem-keyed, so like the other stem-keyed sidecars it stays when another media file shares the base name (#482).
+- `index_recording` treats a `.webp` with the same base name as a rival for `demo.srt`, as `delete_recording` already did, so the two no longer disagree about whose transcript it is (#482).
 
 ## [0.65.1] - 2026-12-08
 

@@ -23,7 +23,7 @@
  * Everything except finishSegments is pure or in-memory bookkeeping.
  */
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { extname, join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
 import { runCapture } from "./ffmpeg.js";
@@ -84,10 +84,9 @@ export interface WebcamInfo {
 
 export const DEFAULT_WEBCAM_SIZE = 0.25;
 
-/** Directory for segments after the first, and for raw webcam parts. Pure. */
-export function partsDir(output: string): string {
-  return `${output}.parts`;
-}
+/** Folder and camera names live with the other sidecar names (#482). */
+import { partsDir } from "./sidecars.js";
+export { partsDir, webcamOutputPath } from "./sidecars.js";
 
 /** Where segment `index` is written: the output itself first, then the parts
  * directory. Pure. */
@@ -100,11 +99,6 @@ export function webcamPartPath(output: string, index: number): string {
   return join(partsDir(output), `webcam-${String(index).padStart(3, "0")}.mp4`);
 }
 
-/** The aligned camera sidecar next to the recording: rec.mp4 -> rec.webcam.mp4. Pure. */
-export function webcamOutputPath(output: string): string {
-  const ext = extname(output);
-  return join(dirname(output), `${basename(output, ext)}.webcam.mp4`);
-}
 
 /** A finished segment's length: the probed duration, else (ffprobe failed or
  * timed out) an estimate from the wall-clock span, as long as the file holds
