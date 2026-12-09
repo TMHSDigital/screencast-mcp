@@ -12,6 +12,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A `pipeline` zoom step can ring the logged clicks, as the `zoom` tool does: `highlightClicks: true`, with `highlightColor` for the ring (default `#FF4545`). It works with `follow: "clicks"` and with your own `keyframes`, reads the input's event log, and moves the clicks through earlier trims, crops and speed changes first; like `follow`, it must come before a reframe, backdrop, transform, stabilize or another zoom (#499).
 - A `pipeline` title_card step takes `bold` (default true), as the `title_card` tool does; `bold: false` sets the card in the regular weight (#499).
 
+### Changed
+
+- A pipeline redact step with `secrets` reports "Covered N on-screen secret region(s)" instead of "Blurred N": the default style is a solid box, not a blur.
+
 ## [0.66.1] - 2026-12-09
 
 ### Fixed

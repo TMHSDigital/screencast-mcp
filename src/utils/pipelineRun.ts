@@ -437,7 +437,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     }
     if (regions.length > 0) out.push({ ...s, regions });
   }
-  if (scanned) req.warnings.push(found > 0 ? `Blurred ${found} on-screen secret region(s).` : "No on-screen secrets found.");
+  if (scanned) req.warnings.push(found > 0 ? `Covered ${found} on-screen secret region(s).` : "No on-screen secrets found.");
   if (out.length === 0) throw new ScreencastError("Nothing to render: the only step was a redact that found no secrets.");
   return out;
 }

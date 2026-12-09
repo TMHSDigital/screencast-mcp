@@ -170,7 +170,7 @@ describe.skipIf(!AVAILABLE)("bug_report against real ffmpeg (#198)", { timeout: 
     const out = join(home, "secrets.mp4");
     const res = await call("pipeline", { input: video, steps: [{ op: "trim", start: 1, end: 6 }, { op: "redact", secrets: true }], output: out });
     expect(res.isError, res.text).toBe(false);
-    expect(JSON.stringify(res.data)).toMatch(/Blurred \d+ on-screen secret/);
+    expect(JSON.stringify(res.data)).toMatch(/Covered \d+ on-screen secret/);
     const after = await call("find_text", { input: out, scanEverySec: 1, query: "ghp_", returnImage: false });
     expect((after.data as { matchCount: number }).matchCount).toBe(0);
     // The spec keeps secrets: true rather than the regions this scan found.
