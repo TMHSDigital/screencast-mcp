@@ -28,3 +28,12 @@ export const scaleFields = {
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
 };
+
+/** music (the music_bed tool). */
+export const musicFields = {
+  music: z.string().min(1),
+  musicVolume: z.number().nonnegative().optional(),
+  fadeIn: z.number().nonnegative().optional(),
+  fadeOut: z.number().nonnegative().optional(),
+  duck: z.boolean().optional(),
+};

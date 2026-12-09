@@ -7,15 +7,16 @@ import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildMusicBedArgs } from "../utils/produce.js";
 import { editOutputExt } from "../utils/media.js";
+import { musicFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Path to the video."),
   video: z.string().min(1).optional().describe("Same as input."),
-  music: z.string().min(1).describe("Music audio file."),
-  musicVolume: z.number().nonnegative().optional().describe("0..1 (default 0.25 over existing audio, 0.8 alone)."),
-  fadeIn: z.number().nonnegative().optional().describe("Fade-in seconds (default 1)."),
-  fadeOut: z.number().nonnegative().optional().describe("Fade-out seconds (default 2)."),
-  duck: z.boolean().optional().describe("Duck the music under the original audio (default false)."),
+  music: musicFields.music.describe("Music audio file."),
+  musicVolume: musicFields.musicVolume.describe("0..1 (default 0.25 over existing audio, 0.8 alone)."),
+  fadeIn: musicFields.fadeIn.describe("Fade-in seconds (default 1)."),
+  fadeOut: musicFields.fadeOut.describe("Fade-out seconds (default 2)."),
+  duck: musicFields.duck.describe("Duck the music under the original audio (default false)."),
   output: editOutputField,
   overwrite: overwriteField,
 };

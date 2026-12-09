@@ -21,7 +21,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
-import { cropFields, scaleFields, trimFields } from "./stepFields.js";
+import { cropFields, musicFields, scaleFields, trimFields } from "./stepFields.js";
 
 const aspect = z.enum(ASPECTS);
 const fit = z.enum(REFRAME_FITS).optional();
@@ -99,14 +99,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     ...titleCardExtras,
   }),
   z.object({ op: z.literal("text"), items: z.array(textItemSchema).min(1).max(MAX_TEXT_ITEMS), fontFile: fontFileSchema }),
-  z.object({
-    op: z.literal("music"),
-    music: z.string().min(1),
-    musicVolume: z.number().nonnegative().optional(),
-    fadeIn: z.number().nonnegative().optional(),
-    fadeOut: z.number().nonnegative().optional(),
-    duck: z.boolean().optional(),
-  }),
+  z.object({ op: z.literal("music"), ...musicFields }),
   z.object({ op: z.literal("color"), ...colorOptionsSchema }),
   z.object({ op: z.literal("overlay"), layers: z.array(layerSchema).min(1).max(MAX_LAYERS) }),
   z.object({ op: z.literal("transform"), ...transformOptionsSchema }),
