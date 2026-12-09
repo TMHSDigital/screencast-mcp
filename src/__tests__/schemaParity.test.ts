@@ -1,7 +1,8 @@
 /**
  * Each pipeline step advertises the same option schemas as its standalone
  * tool (#309). Descriptions are ignored: steps leave them out to keep
- * tools/list small (#214). Only options both sides have are compared.
+ * tools/list small (#214). An option only one side has must be listed below
+ * with its reason (#499), so a missing option is a decision, not an oversight.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -44,6 +45,33 @@ const KNOWN: Record<string, string> = {
   "zoom.follow": "pipeline zoom follows clicks only",
   // In a step, keyframes is either given (non-empty) or replaced by follow.
   "zoom.keyframes": "a step's keyframes list may not be empty",
+};
+/** Tool options every step does without: the pipeline has one input and one
+ * output, and its own dryRun. */
+const PIPELINE_OWNS = ["input", "video", "output", "overwrite", "dryRun"];
+/** Options only the tool has, with the reason the step does not. */
+const TOOL_ONLY: Record<string, string> = {
+  "trim.startMarker": "a step's times are on the video as it is at that step",
+  "trim.endMarker": "a step's times are on the video as it is at that step",
+  "trim.exact": "the pipeline always re-encodes, so a step's cut is always exact",
+  "zoom.events": "the step reads the input's own event log",
+  "zoom.highlightClicks": "gap: click rings are not drawn by the step",
+  "zoom.highlightColor": "gap: click rings are not drawn by the step",
+  "cut_idle.useAudio": "the step uses audio whenever the source has it",
+  "title_card.width": "a step's card takes the video's size",
+  "title_card.height": "a step's card takes the video's size",
+  "title_card.fps": "a step's card takes the video's frame rate",
+  "title_card.bold": "gap: a step's card is always bold",
+  "export_gif.start": "a trim step does this",
+  "export_gif.duration": "a trim step does this",
+  "export_gif.startMarker": "a trim step does this",
+  "export_gif.endMarker": "a trim step does this",
+};
+/** Options only the step has, with the reason the tool does not. */
+const STEP_ONLY: Record<string, string> = {
+  "redact.secrets": "the step can run the OCR scan itself; the tool takes regions from find_text",
+  "burn_subtitles.transcribe": "the step can transcribe first; the tool takes a subtitle file",
+  "title_card.at": "the tool makes a card on its own; the step joins it to the video",
 };
 /** Steps with no standalone tool to match (#420 onward). */
 const PIPELINE_ONLY = ["audio", "cut", "fade", "freeze", "reverse", "color", "transform", "enhance", "fps", "overlay", "text"];
@@ -98,5 +126,24 @@ describe("pipeline steps match their tools' schemas (#309)", () => {
       }
     }
     expect(drift.join("\n")).toBe("");
+  });
+
+  it("lists every option only one side has, and nothing that is no longer so (#499)", () => {
+    const toolOnly: string[] = [];
+    const stepOnly: string[] = [];
+    for (const s of steps) {
+      const props = s.properties as Json;
+      const op = (props.op as Json).const as string;
+      const pair = PAIRS[op];
+      if (!pair) continue;
+      const stepNames = Object.keys(props).filter((name) => name !== "op");
+      const toolNames = Object.keys(tools.get(pair.tool)!.properties as Json);
+      const asTool = (name: string): string => pair.rename?.[name] ?? name;
+      for (const name of stepNames) if (!toolNames.includes(asTool(name))) stepOnly.push(`${op}.${name}`);
+      const mapped = stepNames.map(asTool);
+      for (const name of toolNames) if (!mapped.includes(name) && !PIPELINE_OWNS.includes(name)) toolOnly.push(`${op}.${name}`);
+    }
+    expect(toolOnly.sort(), "give each new one a reason in TOOL_ONLY, or add it to the step").toEqual(Object.keys(TOOL_ONLY).sort());
+    expect(stepOnly.sort(), "give each new one a reason in STEP_ONLY, or add it to the tool").toEqual(Object.keys(STEP_ONLY).sort());
   });
 });
