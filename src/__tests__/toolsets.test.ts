@@ -53,7 +53,8 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
  * the enhance step's stabilizer `method` (#432) to about 126.05 KB,
  * `qr` on title cards (#434, in title_card and the pipeline and timeline steps) to about 126.8 KB,
  * and, by the maintainer's decision, to 132 KB for the `input` alias and
- * result names (#489) and marker editing (#466).
+ * result names (#489) and marker editing (#466). Leaving out the
+ * JSON Schema dialect line (#497) took it from 127.85 KB to 121.5 KB.
  * Raise it only deliberately,
  * after trying to say the new thing in fewer words; SCREENCAST_TOOLSETS trims
  * it per client.
@@ -145,6 +146,21 @@ describe("tools/list", () => {
       const { tools } = await client.listTools();
       const bytes = JSON.stringify({ tools }).length;
       expect(bytes, `tools/list is ${bytes} bytes`).toBeLessThanOrEqual(TOOLS_LIST_BUDGET_BYTES);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("leaves out the JSON Schema dialect line, which no keyword here needs (#497)", async () => {
+    const client = await connect();
+    try {
+      const text = JSON.stringify((await client.listTools()).tools);
+      // 122 copies of the draft-07 URL were 6.4 KB of the list. Without
+      // $schema MCP reads a schema as 2020-12, which means the same as
+      // draft-07 unless one of these keywords appears; if one does, keep the
+      // dialect line (stripSchemaDialect in src/server.ts).
+      expect(text).not.toContain('"$schema"');
+      expect(text).not.toMatch(/"(\$ref|\$defs|definitions|dependencies|additionalItems|prefixItems|\$recursiveRef|\$dynamicRef)"|"items":\[/);
     } finally {
       await client.close();
     }

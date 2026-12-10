@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- The tool list a client loads at the start of each session is 5% smaller: 121,501 bytes instead of 127,845 with every toolset on (#497). Each input and output schema carried the JSON Schema dialect line (`"$schema": "http://json-schema.org/draft-07/schema#"`, 122 copies). Without it MCP reads a schema as JSON Schema 2020-12, which validates these schemas exactly as draft-07 does, since none uses a keyword whose meaning changed between the two.
+
 ## [0.68.1] - 2026-12-09
 
 ### Fixed

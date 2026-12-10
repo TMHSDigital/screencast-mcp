@@ -4,6 +4,7 @@
  * connect it in memory (#192).
  */
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ListToolsRequestSchema, type ListToolsResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   parseToolsets,
   serverInstructions,
@@ -104,6 +105,7 @@ export function createServer(options: { toolsets?: string } = {}): McpServer {
     { capabilities: { logging: {} }, instructions: serverInstructions(selection) },
   );
   attachLogging(server);
+  stripSchemaDialect(server);
   const tools = captureRegisteredTools(server);
 
   registerStartRecording(server);
@@ -201,6 +203,36 @@ export function captureRegisteredTools(server: McpServer): Map<string, Registere
     return tool;
   }) as typeof server.registerTool;
   return tools;
+}
+
+/** Lists every tool schema without its `$schema` line (#497): the SDK puts
+ * the draft-07 URL in each input and output schema, 6.4 KB of a 128 KB list
+ * sent to every session. MCP reads a schema without one as 2020-12, which
+ * validates exactly as draft-07 for the keywords these schemas use (the
+ * tools/list test fails if a keyword whose meaning differs ever appears).
+ * Wraps the handler the SDK installs, through the public setRequestHandler. */
+export function stripSchemaDialect(server: McpServer): void {
+  const low = server.server;
+  const set = low.setRequestHandler.bind(low) as (schema: unknown, handler: (...a: unknown[]) => unknown) => void;
+  low.setRequestHandler = ((schema: unknown, handler: (...a: unknown[]) => unknown) => {
+    if (schema !== ListToolsRequestSchema) return set(schema, handler);
+    return set(schema, async (...a: unknown[]) => {
+      const result = (await handler(...a)) as ListToolsResult;
+      return {
+        ...result,
+        tools: result.tools.map((t) => ({
+          ...t,
+          inputSchema: dropKey(t.inputSchema, "$schema"),
+          ...(t.outputSchema && { outputSchema: dropKey(t.outputSchema, "$schema") }),
+        })),
+      };
+    });
+  }) as typeof low.setRequestHandler;
+}
+
+function dropKey<T extends object>(o: T, key: string): T {
+  const { [key]: _drop, ...rest } = o as Record<string, unknown>;
+  return rest as T;
 }
 
 /** Removes the tools outside the selected toolsets: they are not listed and
