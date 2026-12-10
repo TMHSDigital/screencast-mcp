@@ -240,7 +240,19 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
           }
         });
     const out = p("steady.mp4");
-    const r = await call("pipeline", { input: shaky, output: out, steps: [{ op: "enhance", stabilize: true }] });
+    const args = { input: shaky, output: out, steps: [{ op: "enhance", stabilize: true }] };
+    // ffmpeg crashed here once in CI with an access violation (0xC0000005,
+    // #519): 1 in about 426 runs of this test, and 0 in 2,840 loops of the
+    // same two passes on the same build, locally and on windows-latest. So
+    // that crash alone gets one more try, and leaves a warning on the CI run;
+    // twice in a row, or any other failure, still fails the test.
+    const r = await call("pipeline", args).catch(async (err: Error) => {
+      if (!/ffmpeg failed \(exit 3221225477\)/.test(err.message)) throw err;
+      // Straight to stdout: vitest drops console output of a passing test, and
+      // GitHub reads this line from the step log as an annotation.
+      process.stdout.write(`\n::warning title=ffmpeg crashed in the vidstab test (#519)::${err.message.split("\n")[0]?.replace(/:$/, "")}, retrying once\n`);
+      return call("pipeline", args);
+    });
     expect(r.stabilize).toBe("vidstab");
     expect(r.processes).toBe(2);
     expect(r.steps).toEqual(["enhance stabilize (vidstab, two-pass)"]);
