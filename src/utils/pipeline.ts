@@ -510,6 +510,23 @@ function retime(
   if (timeOp) state.timeOps.push(timeOp);
 }
 
+/** Extra ffmpeg inputs for later steps to read (#478). The next input index
+ * moves by the number of `-i` in `args`, counted here: callers used to pass
+ * their own count, in four different ways (a helper's return value,
+ * `args.length / 2`, the layer count, a literal 1). */
+function addInputs(state: PlanState, args: readonly string[]): void {
+  state.extraInputs.push(...args);
+  state.nextInput += args.filter((a) => a === "-i").length;
+}
+
+/** A step built as its own filter-graph branch: its graph lines, any inputs
+ * they read, and the label later steps continue from. */
+function addBranch(state: PlanState, part: { steps: readonly string[]; out: string; inputs?: readonly string[] }): void {
+  state.graph.push(...part.steps);
+  if (part.inputs) addInputs(state, part.inputs);
+  state.cur = part.out;
+}
+
 /** One planner per op (#478). The mapped type makes a new op a compile
  * error until it has a planner here. */
 const PLANNERS: { [K in PipelineStep["op"]]: (s: Extract<PipelineStep, { op: K }>, state: PlanState, ctx: StepCtx) => void } = {
@@ -616,9 +633,7 @@ function planFps(s: Extract<PipelineStep, { op: "fps" }>, state: PlanState, ctx:
 
 function planRedact(s: Extract<PipelineStep, { op: "redact" }>, state: PlanState, ctx: StepCtx): void {
   const { tag } = ctx;
-  const { steps: st, out: o } = redactSteps(s.regions, s, { width: state.W, height: state.H }, state.cur, tag);
-  state.graph.push(...st);
-  state.cur = o;
+  addBranch(state, redactSteps(s.regions, s, { width: state.W, height: state.H }, state.cur, tag));
   state.summary.push(`redact ${s.regions.length} region(s), ${s.style ?? "box"}`);
 }
 
@@ -627,11 +642,8 @@ function planCallout(s: Extract<PipelineStep, { op: "callout" }>, state: PlanSta
   const a = assets[i];
   if (!a) throw new ScreencastError(`Internal: missing callout assets for step ${at}.`);
   for (const it of s.items) mark(it.from ?? 0, `step ${at} callout`);
-  const { steps: st, out: o, extraInputs: ex, inputs: added } = calloutSteps(s.items, a, state.cur, state.nextInput, tag);
-  state.graph.push(...st);
-  state.extraInputs.push(...ex);
-  state.nextInput += added;
-  state.cur = o;
+  const c = calloutSteps(s.items, a, state.cur, state.nextInput, tag);
+  addBranch(state, { steps: c.steps, out: c.out, inputs: c.extraInputs });
   state.summary.push(`callout ${s.items.length} item(s)`);
 }
 
@@ -794,8 +806,7 @@ function planAudio(s: Extract<PipelineStep, { op: "audio" }>, state: PlanState, 
   const mixIn = mixInParts(s, state.nextInput, state.dur, tag);
   if (mixIn) {
     state.audio.push(mixIn.fragment);
-    state.extraInputs.push(...mixIn.inputs);
-    state.nextInput += mixIn.inputs.length / 2;
+    addInputs(state, mixIn.inputs);
     did.push(...mixIn.did);
     state.mixedInAt = at;
   }
@@ -832,14 +843,11 @@ function planBurnSubtitles(s: Extract<PipelineStep, { op: "burn_subtitles" }>, s
 function planBackdrop(s: Extract<PipelineStep, { op: "backdrop" }>, state: PlanState, ctx: StepCtx): void {
   const { tag } = ctx;
   const { op: _op, ...bo } = s;
-  const { steps: st, out: o, extraInputs: ex, inputs: added, layout } = backdropSteps(bo, { width: state.W, height: state.H }, state.cur, state.nextInput, tag);
+  const b = backdropSteps(bo, { width: state.W, height: state.H }, state.cur, state.nextInput, tag);
   state.geo = null;
-  state.graph.push(...st);
-  state.extraInputs.push(...ex);
-  state.nextInput += added;
-  state.cur = o;
-  state.W = layout.canvasW;
-  state.H = layout.canvasH;
+  addBranch(state, { steps: b.steps, out: b.out, inputs: b.extraInputs });
+  state.W = b.layout.canvasW;
+  state.H = b.layout.canvasH;
   state.summary.push(`backdrop to ${state.W}x${state.H}`);
 }
 
@@ -853,9 +861,7 @@ function planKeystrokeOverlay(s: Extract<PipelineStep, { op: "keystroke_overlay"
     state.summary.push("keystroke_overlay: no badges in this part of the video");
     return;
   }
-  const { steps: st, out: o } = keystrokeSteps(groupBadges(badges), k, s, { height: state.H }, state.cur, tag);
-  state.graph.push(...st);
-  state.cur = o;
+  addBranch(state, keystrokeSteps(groupBadges(badges), k, s, { height: state.H }, state.cur, tag));
   state.summary.push(`keystroke_overlay ${badges.length} badge(s)`);
 }
 
@@ -876,12 +882,9 @@ function planCursor(s: Extract<PipelineStep, { op: "cursor" }>, state: PlanState
     state.summary.push("cursor: no cursor movement in this part of the video");
     return;
   }
-  const { steps: st, out: o, extraInputs: ex, inputs: added, commands } = cursorSteps(moved, s, { width: state.W, height: state.H }, state.cur, state.nextInput, tag, c.sprite, c.commandsFile);
-  state.graph.push(...st);
-  state.extraInputs.push(...ex);
-  state.nextInput += added;
-  state.cur = o;
-  state.files.push({ path: c.commandsFile, content: commands });
+  const cs = cursorSteps(moved, s, { width: state.W, height: state.H }, state.cur, state.nextInput, tag, c.sprite, c.commandsFile);
+  addBranch(state, { steps: cs.steps, out: cs.out, inputs: cs.extraInputs });
+  state.files.push({ path: c.commandsFile, content: cs.commands });
   state.summary.push(`cursor ${moved.path.length} segment(s), ${moved.clicks.length} click(s)${s.spotlight ? ", spotlight" : ""}`);
 }
 
@@ -902,10 +905,7 @@ function planOverlay(s: Extract<PipelineStep, { op: "overlay" }>, state: PlanSta
     mark((l.start ?? 0) + Math.min(0.5, l.transition ?? 0.4), `step ${at} overlay`);
     for (const k of l.keyframes ?? []) mark(k.t, `step ${at} overlay keyframe`);
   }
-  state.graph.push(...lp.steps);
-  state.extraInputs.push(...lp.inputs);
-  state.nextInput += s.layers.length;
-  state.cur = lp.out;
+  addBranch(state, lp);
   state.summary.push(lp.summary);
 }
 
@@ -1047,8 +1047,7 @@ function planMusic(s: Extract<PipelineStep, { op: "music" }>, state: PlanState, 
   }
   if (state.dur === null) throw new ScreencastError(`step ${at}: music needs the video's length, which could not be read.`);
   state.music = { input: state.nextInput, step: s, durationSec: state.dur, at: state.audio.length };
-  state.extraInputs.push("-stream_loop", "-1", "-i", s.music);
-  state.nextInput += 1;
+  addInputs(state, ["-stream_loop", "-1", "-i", s.music]);
   state.audioReencode = true;
   state.summary.push(`music${state.hasAudio ? (s.duck ? ", ducked under the audio" : ", mixed with the audio") : ""}`);
 }

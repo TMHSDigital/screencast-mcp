@@ -88,6 +88,23 @@ describe("layerSteps", () => {
     expect(p.args.filter((a) => a === "-i")).toHaveLength(2);
     expect(p.summary[0]).toBe("overlay image 400x200");
   });
+
+  it("numbers each extra input after the ones before it: two layers, then music (#478)", () => {
+    const p = planPipeline(
+      "in.mp4",
+      "out.mp4",
+      [{ op: "overlay", layers: [{ file: "logo.png", x: 10, y: 10 }, { file: "cam.mp4", x: 20, y: 20 }] }, { op: "music", music: "bed.mp3" }],
+      { width: 1280, height: 720, fps: 30, durationSec: 10, hasAudio: true },
+      {},
+      "standard",
+      { layers: { 0: [IMG, VID] } },
+    );
+    const inputs = p.args.flatMap((a, i) => (a === "-i" ? [p.args[i + 1]] : []));
+    expect(inputs).toEqual(["in.mp4", "logo.png", "cam.mp4", "bed.mp3"]);
+    const graph = p.args[p.args.indexOf("-filter_complex") + 1]!;
+    for (const ref of ["[1:v]", "[2:v]", "[3:a]"]) expect(graph).toContain(ref);
+    expect(graph).not.toMatch(/\[4:/);
+  });
 });
 
 describe("webcam framing (#425)", () => {
