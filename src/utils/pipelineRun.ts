@@ -217,48 +217,74 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
 export function checkSteps(steps: readonly PipelineStepInput[], input: string): Record<number, ClickPoint[]> {
   const clicks: Record<number, ClickPoint[]> = {};
   for (const [i, s] of steps.entries()) {
-    if (s.op === "burn_subtitles") {
-      if (!hasFilter("subtitles")) {
-        throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
-      }
-      if (s.subtitles && !existsSync(s.subtitles)) throw new ScreencastError(`step ${i + 1}: subtitles file not found: ${s.subtitles}`);
-      if (isWordStyle(s.style) && s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles)) {
-        throw new ScreencastError(`step ${i + 1}: word-by-word styles need an .srt (word timing), not an .ass file.`);
-      }
-      if (s.transcribe) {
-        if (!hasFilter("whisper")) throw new ScreencastError(`step ${i + 1}: transcribe needs FFmpeg 8 built with whisper.cpp (no whisper filter here).`);
-        resolveWhisperModel(undefined);
-      }
-    } else if (s.op === "color" && s.lut) {
-      try {
-        checkLut(s.lut);
-      } catch (err) {
-        if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`);
-        throw err;
-      }
-    } else if (s.op === "title_card" && s.bgImage && !existsSync(s.bgImage)) {
-      throw new ScreencastError(`step ${i + 1}: background image not found: ${s.bgImage}`);
-    } else if (s.op === "text" && !hasFilter("subtitles")) {
-      throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass) for text.", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
-    } else if (s.op === "overlay") {
-      for (const l of s.layers) if (!existsSync(l.file)) throw new ScreencastError(`step ${i + 1}: overlay file not found: ${l.file}`);
-    } else if (s.op === "audio" && (s.add || s.replace)) {
-      for (const f of [...(s.add ?? []).map((a) => a.file), ...(s.replace ? [s.replace.file] : [])]) {
-        if (!existsSync(f)) throw new ScreencastError(`step ${i + 1}: audio file not found: ${f}`);
-      }
-    } else if (s.op === "music" && !existsSync(s.music)) {
-      throw new ScreencastError(`step ${i + 1}: music file not found: ${s.music}`);
-    } else if (s.op === "backdrop" && s.image && !existsSync(s.image)) {
-      throw new ScreencastError(`step ${i + 1}: background image not found: ${s.image}`);
-    } else if (s.op === "zoom" && (s.follow === "clicks" || s.highlightClicks)) {
-      const path = eventPaths(input).jsonl;
-      const logged = readClicks(path);
-      if (!logged) throw new ScreencastError(`step ${i + 1}: no event log at ${path}; record with start_recording events: true.`);
-      clicks[i] = logged;
-    }
+    const check = STEP_CHECKS[s.op] as StepCheck<PipelineStepInput> | undefined;
+    check?.(s, { at: i + 1, i, input, clicks });
   }
   return clicks;
 }
+
+/** What a step's check reads besides the step: its index (`at` is 1-based,
+ * for messages), the pipeline input, and where zoom steps put their clicks. */
+interface CheckCtx {
+  at: number;
+  i: number;
+  input: string;
+  clicks: Record<number, ClickPoint[]>;
+}
+type StepCheck<S> = (s: S, ctx: CheckCtx) => void;
+
+const NO_LIBASS_HINT = "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.";
+
+const mustExist = (file: string, what: string, at: number) => {
+  if (!existsSync(file)) throw new ScreencastError(`step ${at}: ${what} not found: ${file}`);
+};
+
+/** Per-op checks run before any work (#478); an op without one needs none. */
+const STEP_CHECKS: { [K in PipelineStepInput["op"]]?: StepCheck<Extract<PipelineStepInput, { op: K }>> } = {
+  burn_subtitles: (s, { at }) => {
+    if (!hasFilter("subtitles")) throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", NO_LIBASS_HINT);
+    if (s.subtitles) mustExist(s.subtitles, "subtitles file", at);
+    if (isWordStyle(s.style) && s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles)) {
+      throw new ScreencastError(`step ${at}: word-by-word styles need an .srt (word timing), not an .ass file.`);
+    }
+    if (s.transcribe) {
+      if (!hasFilter("whisper")) throw new ScreencastError(`step ${at}: transcribe needs FFmpeg 8 built with whisper.cpp (no whisper filter here).`);
+      resolveWhisperModel(undefined);
+    }
+  },
+  color: (s, { at }) => {
+    if (!s.lut) return;
+    try {
+      checkLut(s.lut);
+    } catch (err) {
+      if (err instanceof ScreencastError) throw new ScreencastError(`step ${at}: ${err.message}`);
+      throw err;
+    }
+  },
+  title_card: (s, { at }) => {
+    if (s.bgImage) mustExist(s.bgImage, "background image", at);
+  },
+  text: () => {
+    if (!hasFilter("subtitles")) throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass) for text.", NO_LIBASS_HINT);
+  },
+  overlay: (s, { at }) => {
+    for (const l of s.layers) mustExist(l.file, "overlay file", at);
+  },
+  audio: (s, { at }) => {
+    for (const f of [...(s.add ?? []).map((a) => a.file), ...(s.replace ? [s.replace.file] : [])]) mustExist(f, "audio file", at);
+  },
+  music: (s, { at }) => mustExist(s.music, "music file", at),
+  backdrop: (s, { at }) => {
+    if (s.image) mustExist(s.image, "background image", at);
+  },
+  zoom: (s, { at, i, input, clicks }) => {
+    if (s.follow !== "clicks" && !s.highlightClicks) return;
+    const path = eventPaths(input).jsonl;
+    const logged = readClicks(path);
+    if (!logged) throw new ScreencastError(`step ${at}: no event log at ${path}; record with start_recording events: true.`);
+    clicks[i] = logged;
+  },
+};
 
 /** cut_idle: scan the source once for idle stretches; planPipeline moves them
  * onto the step's timeline. Undefined without a cut_idle step. */
