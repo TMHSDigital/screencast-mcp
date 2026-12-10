@@ -95,7 +95,10 @@ describe("pause/resume state machine (#200)", () => {
     expect(pauseBlocker(base, false)).toMatch(/another server/);
     expect(pauseBlocker({ ...base, status: "paused" }, true)).toMatch(/already paused/);
     expect(pauseBlocker({ ...base, status: "stopped" }, true)).toMatch(/stopped/);
-    expect(pauseBlocker({ ...base, backend: "wgc" }, true)).toMatch(/wgc/);
+    // A wgc session pauses once it carries its recorder's settings (#316).
+    const wgc = { hwnd: 42, fps: 30, encode: ["-c:v", "libx264"], cursor: true };
+    expect(pauseBlocker({ ...base, backend: "wgc", capture: { ...base.capture!, wgc } }, true)).toBeNull();
+    expect(pauseBlocker({ ...base, backend: "wgc" }, true)).toMatch(/before wgc recordings could pause/);
     expect(pauseBlocker({ ...base, capture: undefined }, true)).toMatch(/before pause/);
   });
 
@@ -105,6 +108,7 @@ describe("pause/resume state machine (#200)", () => {
     expect(resumeBlocker(paused, false)).toMatch(/another server/);
     expect(resumeBlocker(base, true)).toMatch(/already recording/);
     expect(resumeBlocker({ ...paused, status: "failed" }, true)).toMatch(/failed/);
+    expect(resumeBlocker({ ...paused, backend: "wgc" }, true)).toMatch(/window recorder settings/);
   });
 
   it("treats paused as live in the registry", () => {

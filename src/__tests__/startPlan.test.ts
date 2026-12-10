@@ -81,10 +81,11 @@ describe("buildSessionRecord (#307)", () => {
     expect(r.replay).toBeUndefined();
   });
 
-  it("keeps wgc and replay sessions out of segments, and puts replay events in the buffer", () => {
-    const wgc = buildSessionRecord({ ...facts0, backend: "wgc", encoder: "nvenc", processImage: "node.exe" });
-    expect(wgc.segments).toBeUndefined();
-    expect(wgc.capture).toBeUndefined();
+  it("gives a wgc session segments and its recorder settings (#316), keeps replay out of segments, and puts replay events in the buffer", () => {
+    const settings = { hwnd: 42, fps: 15, encode: ["-c:v", "h264_nvenc"], cursor: true };
+    const wgc = buildSessionRecord({ ...facts0, backend: "wgc", encoder: "nvenc", processImage: "node.exe", capture: { ...facts0.capture!, wgc: settings } });
+    expect(wgc.segments).toEqual({ parts: [], current: { path: "C:/rec/r.mp4", startMs: expect.any(Number) } });
+    expect(wgc.capture?.wgc).toEqual(settings);
     expect(wgc.encoder).toBe("nvenc");
     const replay = { dir: "C:/replay/buf", bufferSec: 30, segmentSec: 2, wrap: 17 };
     const r = buildSessionRecord({ ...facts0, maxDurationSec: 0, replay, events: { jsonl: "", raw: "C:/replay/buf/events.raw", keys: "shortcuts", frame: { x: 0, y: 0, w: 10, h: 10 } } });

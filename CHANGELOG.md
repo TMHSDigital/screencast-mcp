@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `pause_recording` and `resume_recording` work on `backend: "wgc"` window recordings (#316), as they do on gdigrab and ddagrab. A pause finalizes the current part; a resume starts a new window recorder on the same window, with the same frame rate, encoder, cursor and system-audio settings, for the next part, and stop_recording joins the parts. A wgc recording started before this version still cannot pause. A replay buffer and a webcam are still gdigrab/ddagrab only.
+
 ### Changed
 
 - The tool list a client loads at the start of each session is 5% smaller: 121,501 bytes instead of 127,845 with every toolset on (#497). Each input and output schema carried the JSON Schema dialect line (`"$schema": "http://json-schema.org/draft-07/schema#"`, 122 copies). Without it MCP reads a schema as JSON Schema 2020-12, which validates these schemas exactly as draft-07 does, since none uses a keyword whose meaning changed between the two.

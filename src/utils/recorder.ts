@@ -20,6 +20,14 @@ import {
   webcamPartPath,
 } from "./pause.js";
 import { classifyUnrequestedExit, killPid, type CaptureBackend, type SessionRecord, type SessionStore } from "./sessions.js";
+import { wgcRecorderScript } from "./packageRoot.js";
+import type { WgcRecorderConfig } from "./wgc.js";
+
+/** Start the wgc recorder process (#113) for one output: a recording, or
+ * one part of a paused one (#316). */
+export function spawnWgcRecorder(cfg: WgcRecorderConfig): ChildProcess {
+  return spawn(process.execPath, [wgcRecorderScript(), JSON.stringify(cfg)], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+}
 
 export interface CaptureWatch {
   /** The first 8 KB of stderr (the input banners). */
@@ -221,7 +229,10 @@ async function runResume(
     ...(capture.webcam && webcamPath ? { webcam: { ...capture.webcam, output: webcamPath } } : {}),
   });
   const spawnedAt = Date.now();
-  const child = spawn(ffmpeg, args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+  // A wgc session resumes with a new recorder on the same window (#316).
+  const child = capture.wgc
+    ? spawnWgcRecorder({ ffmpeg, ...capture.wgc, output: path, maxDurationSec: capSec })
+    : spawn(ffmpeg, args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
   const watch = watchStderr(child, record.id);
   // Remove what this attempt wrote, never a file another live capture of the
   // session is writing (#252).
@@ -233,7 +244,8 @@ async function runResume(
   };
   if ((await settleCapture(child, watch, backend)) === "exited") {
     cleanup();
-    throw new ScreencastError(`Resume failed (ffmpeg exited immediately); the recording stays paused:\n${tailLines(watch)}`);
+    const who = capture.wgc ? "the window recorder" : "ffmpeg";
+    throw new ScreencastError(`Resume failed (${who} exited immediately); the recording stays paused:\n${tailLines(watch)}`);
   }
   const startMs = captureStartMs(watch, backend, spawnedAt);
   const camStart = webcamPath ? parseCaptureStart(watch.head(), capture.opts.audio ? 2 : 1) : null;

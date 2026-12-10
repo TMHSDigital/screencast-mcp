@@ -136,6 +136,13 @@ export async function joinSegments(
   };
 }
 
+/** The file a wgc recorder finalizes on (#182), or null for ffmpeg. The
+ * recorder watches for its own output's: after a resume that is the current
+ * part, not outputPath (#316). */
+export function recorderStopFile(record: SessionRecord): string | null {
+  return record.backend === "wgc" ? wgcStopFile(record.segments?.current?.path ?? record.outputPath) : null;
+}
+
 /** What a session operation is doing. */
 export type SessionOpKind = "pause" | "resume" | "stop";
 
@@ -324,7 +331,7 @@ async function runStop(
   opts: StopOptions,
 ): Promise<StopResult> {
   store.beginQuit(record.id, "stop");
-  const stopFile = record.backend === "wgc" ? wgcStopFile(record.outputPath) : null;
+  const stopFile = recorderStopFile(record);
   try {
     let graceful = false;
     const child = store.getChild(record.id);

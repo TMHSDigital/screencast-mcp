@@ -8,7 +8,6 @@ import { MinimizedWindowError, NoWindowMatch, type WindowBounds } from "../utils
 import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
-import { wgcRecorderScript } from "../utils/packageRoot.js";
 import {
   buildCaptureArgs,
   captureFrame,
@@ -48,11 +47,12 @@ import {
   attachExitHandler,
   captureStartMs,
   settleCapture,
+  spawnWgcRecorder,
   tailLines,
   watchStderr,
   type CaptureWatch,
 } from "../utils/recorder.js";
-import { partsDir, webcamPartPath, type SegmentCapture } from "../utils/pause.js";
+import { partsDir, webcamPartPath, type SegmentCapture, type WgcSegment } from "../utils/pause.js";
 import { WGC_NO_FRAME } from "../utils/wgc.js";
 import { basename, dirname, join } from "node:path";
 import { diskCheck, freeBytesFor } from "../utils/storage.js";
@@ -324,23 +324,20 @@ async function launchCapture(c: CapturePlan, p: EncoderPick) {
     ...(webcam && c.webcamRaw ? { webcam: { ...webcam, output: c.webcamRaw } } : {}),
   });
   const ffArgs = c.replay ? segmentOutputArgs(captureArgs, c.replay) : captureArgs;
-  const spawnedAt = Date.now();
-  const child =
+  // Kept on the session too, so resume can start the next part (#316).
+  const wgc: WgcSegment | undefined =
     c.backend === "wgc"
-      ? spawn(
-          process.execPath,
-          [
-            wgcRecorderScript(),
-            JSON.stringify({ ffmpeg: c.ffmpeg, hwnd: c.window!.hwnd, fps: c.fps, encode: [...encoderArgs(p.encoder, c.quality), ...captureKeyframeArgs(c.fps)], output: c.output, maxDurationSec: c.maxDurationSec, cursor: !c.hideCursor, ...(c.audio ? { audioDevice: c.audio.device } : {}) }),
-          ],
-          { stdio: ["pipe", "ignore", "pipe"], windowsHide: true },
-        )
-      : spawn(c.ffmpeg, ffArgs, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+      ? { hwnd: c.window!.hwnd!, fps: c.fps, encode: [...encoderArgs(p.encoder, c.quality), ...captureKeyframeArgs(c.fps)], cursor: !c.hideCursor, ...(c.audio ? { audioDevice: c.audio.device } : {}) }
+      : undefined;
+  const spawnedAt = Date.now();
+  const child = wgc
+    ? spawnWgcRecorder({ ffmpeg: c.ffmpeg, ...wgc, output: c.output, maxDurationSec: c.maxDurationSec })
+    : spawn(c.ffmpeg, ffArgs, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
   // The head keeps the input banner, whose start: time aligns events.
   // Warnings and dropped frames go to the client as log messages (#222).
   const watch = watchStderr(child, c.id);
   const settled = await settleCapture(child, watch, c.backend);
-  return { captureOpts, webcam, child, watch, spawnedAt, settled };
+  return { captureOpts, webcam, wgc, child, watch, spawnedAt, settled };
 }
 
 /** Triggered recording (#336): arm now, and start later with the same args
@@ -500,6 +497,7 @@ function sessionRecordFor(
     spawnedAt: number;
     captureOpts: SegmentCapture["opts"];
     webcam: SegmentCapture["webcam"];
+    wgc?: WgcSegment;
     encoder: VideoEncoder;
     evPaths: { raw: string; jsonl: string } | null;
     keyMode: KeyMode;
@@ -531,7 +529,7 @@ function sessionRecordFor(
     encoder: run.encoder,
     ...(run.evPaths ? { events: { jsonl: run.evPaths.jsonl, raw: run.evPaths.raw, keys: run.keyMode, frame } } : {}),
     ...(replay ? { replay } : {}),
-    ...(backend !== "wgc" ? { capture: { target, opts: run.captureOpts, ...(run.webcam ? { webcam: run.webcam } : {}) } } : {}),
+    capture: { target, opts: run.captureOpts, ...(run.webcam ? { webcam: run.webcam } : {}), ...(run.wgc ? { wgc: run.wgc } : {}) },
     ...(webcamDevice && run.webcamRaw
       ? { webcam: { device: webcamDevice, rawPath: run.webcamRaw, startMs: webcamStart(run.watch, !!audio).webcamStartMs, corner: args.webcam?.corner, size: args.webcam?.size, shape: args.webcam?.shape } }
       : {}),
@@ -637,7 +635,7 @@ async function startOnce(
     },
   });
   const { run, failure: retried, pick } = started;
-  const { child, watch, spawnedAt, captureOpts, webcam } = run;
+  const { child, watch, spawnedAt, captureOpts, webcam, wgc } = run;
   if (run.settled === "exited") {
     const tail = tailLines(watch);
     throw new ScreencastError(
@@ -650,7 +648,7 @@ async function startOnce(
   // The client cancelled while the capture was starting: it will never see
   // the session id, so stop the capture rather than record unasked (#445).
   throwIfCancelled(extra.signal);
-  const { startMs, frame, record } = sessionRecordFor(args, prep, { id, child, watch, spawnedAt, captureOpts, webcam, encoder: pick.encoder, evPaths, keyMode, webcamRaw: res.webcamRaw });
+  const { startMs, frame, record } = sessionRecordFor(args, prep, { id, child, watch, spawnedAt, captureOpts, webcam, wgc, encoder: pick.encoder, evPaths, keyMode, webcamRaw: res.webcamRaw });
   const store = getStore();
   registerSession(store, record, child);
   // The session owns its resources now; finalizers release them.

@@ -8,6 +8,7 @@ import { assertNoOtherSessionOp } from "../utils/lifecycle.js";
 import { logMessage } from "../utils/logging.js";
 import { recordedSec } from "../utils/pause.js";
 import { getStore } from "../context.js";
+import { markRestores } from "../utils/sessionWatchers.js";
 import { r3 } from "../utils/num.js";
 
 export function register(server: McpServer): void {
@@ -37,6 +38,9 @@ export function register(server: McpServer): void {
       // Resuming continues the capture the user approved at start (same
       // target, settings, and cap), so it is not asked again.
       const res = await resumeSession(store, record, ffmpeg);
+      // The new wgc recorder restores a minimized window too; mark it (#316).
+      const child = store.getChild(record.id);
+      if (record.backend === "wgc" && child) markRestores(store, record.id, child);
       logMessage("notice", `Recording ${record.id} resumed.`, { sessionId: record.id });
       return okResponse({
         sessionId: record.id,

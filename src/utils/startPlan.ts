@@ -118,7 +118,7 @@ export function buildSessionRecord(f: RecordFacts): SessionRecord {
     backend: f.backend,
     ...(f.encoder !== "x264" ? { encoder: f.encoder } : {}),
     // ffmpeg captures can pause into segments (#200).
-    ...(f.capture && f.backend !== "wgc" && !f.replay
+    ...(f.capture && !f.replay
       ? {
           capture: f.capture,
           segments: {
@@ -198,8 +198,7 @@ export function startResult(o: {
       (o.replay
         ? `Replay buffer running: save_replay keeps the last seconds (up to ${o.replay.bufferSec}s) without stopping it; ` +
           "stop_recording discards the buffer unless save: true (then it writes outputPath)."
-        : "Call stop_recording with this sessionId to finalize the file" +
-          (r.backend === "wgc" ? "." : " (pause_recording/resume_recording leave stretches out).")) +
+        : "Call stop_recording with this sessionId to finalize the file (pause_recording/resume_recording leave stretches out).") +
       (o.maxDurationSec > 0 ? ` It stops on its own after ${o.maxDurationSec}s (maxDurationSec).` : ""),
   };
 }

@@ -33,6 +33,7 @@ import type { ClockSpan } from "./clock.js";
 import type { CaptureOptions, Target } from "./targets.js";
 import { FASTSTART } from "./encode.js";
 import type { SessionRecord } from "./sessions.js";
+import type { WgcRecorderConfig } from "./wgc.js";
 import { r3 } from "./num.js";
 
 /** One finished segment. */
@@ -68,7 +69,13 @@ export interface SegmentCapture {
   target: Target;
   opts: Omit<CaptureOptions, "output" | "maxDurationSec" | "webcam">;
   webcam?: { device: string; codec?: string[] };
+  /** The wgc recorder's settings (#316): resume starts a new recorder on the
+   * same window for each later part. */
+  wgc?: WgcSegment;
 }
+
+/** What a wgc recorder needs besides the ffmpeg path, its output and its cap. */
+export type WgcSegment = Omit<WgcRecorderConfig, "ffmpeg" | "output" | "maxDurationSec" | "firstFrameTimeoutMs">;
 
 export type Corner = "top_left" | "top_right" | "bottom_left" | "bottom_right";
 
@@ -167,9 +174,9 @@ export function remainingCapSec(maxDurationSec: number | undefined, recorded: nu
 export function pauseBlocker(record: SessionRecord, ownsChild: boolean): string | null {
   if (record.status === "paused") return "it is already paused";
   if (record.status !== "recording") return `it is ${record.status}`;
-  if (record.backend === "wgc") return 'backend "wgc" (the default for window: targets) cannot pause yet; start with backend "gdigrab" to pause';
   if (record.replay) return "a replay buffer cannot pause";
   if (!record.capture || !record.segments?.current) return "it was started before pause was supported";
+  if (record.backend === "wgc" && !record.capture.wgc) return "it was started before wgc recordings could pause";
   if (!ownsChild) return "another server instance owns it";
   return null;
 }
@@ -179,6 +186,7 @@ export function resumeBlocker(record: SessionRecord, owns: boolean): string | nu
   if (record.status === "recording") return "it is already recording";
   if (record.status !== "paused") return `it is ${record.status}`;
   if (!record.capture || !record.segments) return "its capture settings are missing";
+  if (record.backend === "wgc" && !record.capture.wgc) return "its window recorder settings are missing";
   if (!owns) return "it was paused by another server instance";
   return null;
 }

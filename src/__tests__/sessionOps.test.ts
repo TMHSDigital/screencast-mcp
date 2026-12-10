@@ -24,9 +24,10 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 }));
 
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
-import { assertNoOtherSessionOp, pauseSession, sessionOpInFlight, stopSession } from "../utils/lifecycle.js";
+import { assertNoOtherSessionOp, pauseSession, recorderStopFile, sessionOpInFlight, stopSession } from "../utils/lifecycle.js";
 import { attachExitHandler, resumeSession, type CaptureWatch } from "../utils/recorder.js";
 import { partPath, partsDir } from "../utils/pause.js";
+import { startBanner, wgcStopFile } from "../utils/wgc.js";
 
 type FakeChild = EventEmitter & {
   pid: number | undefined;
@@ -192,6 +193,58 @@ describe("double resume (#252)", () => {
     await expect(resumeSession(store, rec, "ffmpeg")).rejects.toThrow(/Resume failed/);
     expect(existsSync(target)).toBe(true);
     expect(store.getChild(rec.id)).toBe(live);
+  });
+});
+
+describe("wgc pause and resume (#316)", () => {
+  const settings = { hwnd: 4242, fps: 30, encode: ["-c:v", "libx264", "-preset", "veryfast"], cursor: false, audioDevice: "Stereo Mix" };
+
+  it("resumes with a new window recorder on the same window, writing the next part under the remaining cap", async () => {
+    const store = newStore();
+    const rec = recording({ backend: "wgc", maxDurationSec: 60, capture: { target: { kind: "full" }, opts: { fps: 30 }, wgc: settings } });
+    const r: SessionRecord = { ...rec, status: "paused", segments: { parts: [{ path: rec.outputPath, startMs: Date.now() - 10_000, durationSec: 3 }] } };
+    store.create(r);
+    store.markPaused(r.id);
+    const child = fakeChild();
+    spawnMock.mockImplementation(() => {
+      // The recorder says it is running once its first frame is written.
+      setTimeout(() => child.stderr.emit("data", Buffer.from(startBanner(Date.now()))), 5);
+      return child;
+    });
+
+    const res = await resumeSession(store, r, "C:/ff/ffmpeg.exe");
+
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    const [cmd, args] = spawnMock.mock.calls[0] as [string, string[]];
+    expect(cmd).toBe(process.execPath);
+    expect(args[0]).toMatch(/wgcRecorder\.js$/);
+    expect(JSON.parse(args[1]!)).toEqual({ ffmpeg: "C:/ff/ffmpeg.exe", ...settings, output: partPath(r.outputPath, 1), maxDurationSec: 57 });
+    expect(res.record.status).toBe("recording");
+    expect(res.record.segments?.current?.path).toBe(partPath(r.outputPath, 1));
+    // A cross-instance stop now asks this part's recorder to finalize.
+    expect(recorderStopFile(res.record)).toBe(wgcStopFile(partPath(r.outputPath, 1)));
+    exit(child, 0);
+  });
+
+  it("names the window recorder when a resume fails, and stays paused", async () => {
+    const store = newStore();
+    const rec = recording({ backend: "wgc", capture: { target: { kind: "full" }, opts: { fps: 30 }, wgc: settings } });
+    const r: SessionRecord = { ...rec, status: "paused", segments: { parts: [{ path: rec.outputPath, startMs: Date.now() - 10_000, durationSec: 3 }] } };
+    store.create(r);
+    store.markPaused(r.id);
+    const failing = fakeChild();
+    spawnMock.mockImplementation(() => {
+      setTimeout(() => exit(failing, 1), 5);
+      return failing;
+    });
+    await expect(resumeSession(store, r, "ffmpeg")).rejects.toThrow(/Resume failed \(the window recorder exited immediately\)/);
+    expect(store.get(r.id)?.status).toBe("paused");
+  });
+
+  it("stops an unresumed wgc session through its own output's stop file; ffmpeg has none", () => {
+    const rec = recording({ backend: "wgc" });
+    expect(recorderStopFile(rec)).toBe(wgcStopFile(rec.outputPath));
+    expect(recorderStopFile(recording())).toBeNull();
   });
 });
 
