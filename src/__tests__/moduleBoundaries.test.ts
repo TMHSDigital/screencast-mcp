@@ -5,7 +5,7 @@
  * the input-hook module (its PowerShell helper source and spawn wiring).
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const UTILS = join(__dirname, "..", "utils");
@@ -20,5 +20,12 @@ describe("module boundaries (#360)", () => {
   // into the session registry they were split out of.
   it.each(["processes.ts", "fileLock.ts"])("%s does not import sessions.ts", (file) => {
     expect(imports(file, "sessions")).toBe(false);
+  });
+
+  // utils/ takes the session store as a parameter; only the server layer
+  // (tools, context) reaches for the process's store (#501).
+  it("no module in src/utils imports the server's context", () => {
+    const offenders = readdirSync(UTILS).filter((f) => f.endsWith(".ts") && readFileSync(join(UTILS, f), "utf8").includes('from "../context.js"'));
+    expect(offenders).toEqual([]);
   });
 });

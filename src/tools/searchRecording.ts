@@ -19,6 +19,7 @@ import {
   searchLibrary,
 } from "../utils/recordingIndex.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 
 /** Thumbnail width: enough to recognise the screen, cheap in tokens. */
 const THUMB_WIDTH = 480;
@@ -65,7 +66,7 @@ export function register(server: McpServer): void {
           ...(res.searched === 0 ? { note: "No indexed recordings under SCREENCAST_HOME; run index_recording first." } : {}),
         });
       }
-      const source = await resolveSessionMedia(args);
+      const source = await resolveSessionMedia(getStore(), args);
       const fingerprint = fingerprintFile(source.path);
       const indexPath = findIndex(source.path, subdir("edits"), fingerprint);
       const index = indexPath ? readIndexCached(indexPath) : null;

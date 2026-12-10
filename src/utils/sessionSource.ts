@@ -6,11 +6,10 @@
  * recording ends never reads a half-written sidecar.
  */
 import { existsSync } from "node:fs";
-import { getStore } from "../context.js";
 import { ScreencastError } from "./errors.js";
 import { eventPaths } from "./events.js";
 import { readMarkers, type Marker } from "./chapters.js";
-import type { SessionRecord } from "./sessions.js";
+import type { SessionRecord, SessionStore } from "./sessions.js";
 
 export interface SessionMedia {
   /** The recording to read: `input` when given, else the session's file. */
@@ -25,8 +24,7 @@ export interface SessionMedia {
 
 /** A stopped, finalized session by id. Throws with the shared wording when it
  * is unknown, still running, or its recording is gone. */
-export async function resolveSession(sessionId: string): Promise<SessionRecord> {
-  const store = getStore();
+export async function resolveSession(store: SessionStore, sessionId: string): Promise<SessionRecord> {
   const record = store.get(sessionId);
   if (!record) throw new ScreencastError(`No session with id "${sessionId}".`);
   if (record.status === "recording" || record.status === "paused") {
@@ -43,6 +41,7 @@ export async function resolveSession(sessionId: string): Promise<SessionRecord> 
  * still supplies its record (chapters reads a session's markers onto an edit).
  */
 export async function resolveSessionMedia(
+  store: SessionStore,
   args: { input?: string; sessionId?: string },
   opts: { allowBoth?: boolean } = {},
 ): Promise<SessionMedia> {
@@ -52,7 +51,7 @@ export async function resolveSessionMedia(
   if (hasInput && hasSession && !opts.allowBoth) {
     throw new ScreencastError("Provide exactly one of: input (a recording path) or sessionId.");
   }
-  const record = hasSession ? await resolveSession(args.sessionId!) : undefined;
+  const record = hasSession ? await resolveSession(store, args.sessionId!) : undefined;
   if (hasInput) {
     const path = args.input!;
     if (!existsSync(path)) throw new ScreencastError(`Input file not found: ${path}`);

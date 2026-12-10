@@ -28,6 +28,7 @@ import {
   MAX_SUBTITLE_TRACKS,
 } from "../utils/chapters.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 
 const CONTAINERS = new Set<string>([".mp4", ".mkv", ".mov"]);
 /** Most chapters from: scenes picks, the opening one included. */
@@ -84,7 +85,7 @@ export function register(server: McpServer): void {
       requireFfmpeg();
       // input may name an edit of the session's recording; the session still
       // supplies its markers.
-      const media = await resolveSessionMedia(args, { allowBoth: true });
+      const media = await resolveSessionMedia(getStore(), args, { allowBoth: true });
       const input = media.path;
       const sessionMarkers: Marker[] | undefined = media.record?.markers;
       requireInput(input);

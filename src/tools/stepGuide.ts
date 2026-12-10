@@ -13,6 +13,7 @@ import { readMarkers } from "../utils/chapters.js";
 import { ocrStatus } from "../utils/capabilities.js";
 import { readFrames, scanMatches, type ReadFrame } from "../utils/ocrScan.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 import { DEFAULT_SECRET_PATTERN } from "../utils/secrets.js";
 import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import {
@@ -73,7 +74,7 @@ export function register(server: McpServer): void {
           throw new ScreencastError("Provide exactly one of: input (a recording path) or sessionId.");
         }
         requireFfmpeg();
-        const source = await resolveSessionMedia(args);
+        const source = await resolveSessionMedia(getStore(), args);
         if (!source.eventsPath) {
           throw new ScreencastError(
             "The recording has no input event log, so there are no steps to write.",

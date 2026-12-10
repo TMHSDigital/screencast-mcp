@@ -31,6 +31,7 @@ import { eventPaths, parseEventsJsonl } from "../utils/events.js";
 import { parseSrt } from "../utils/captions.js";
 import { sidecarPath } from "../utils/sidecars.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 
 const uiAsset = (name: string) => readFileSync(assetPath("ui", name), "utf8");
 
@@ -112,7 +113,7 @@ export function register(server: McpServer): void {
     },
     async (args) => {
       requireFfmpeg();
-      const { path: input, markers } = await resolveSessionMedia(args);
+      const { path: input, markers } = await resolveSessionMedia(getStore(), args);
       requireInput(input);
       const info = await probeMedia(input);
       return okResponse({

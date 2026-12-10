@@ -44,6 +44,7 @@ import {
   type TimedText,
 } from "../utils/recordingIndex.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 import { mapPool } from "../utils/pool.js";
 import { ocrLanguage, ocrLanguageField } from "../utils/ocr.js";
 
@@ -76,7 +77,7 @@ export function register(server: McpServer): void {
       const work = mkdtempSync(join(tmpdir(), "screencast-index-"));
       try {
         const { ffmpeg } = requireFfmpeg();
-        const source = await resolveSessionMedia(args);
+        const source = await resolveSessionMedia(getStore(), args);
         const info = await probeMedia(source.path);
         const duration = info.videoDurationSec ?? info.durationSec;
         if (!info.width || duration === null || !(duration > 0)) {

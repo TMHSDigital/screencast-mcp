@@ -39,6 +39,7 @@ import {
 } from "../utils/bugReport.js";
 import { DEFAULT_ERROR_PATTERN, DEFAULT_SECRET_PATTERN, maskSecrets } from "../utils/secrets.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
+import { getStore } from "../context.js";
 import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
 import { redactRegionSchema } from "../utils/redact.js";
@@ -108,7 +109,7 @@ export function register(server: McpServer): void {
           throw new ScreencastError("Provide exactly one of: input (a recording path) or sessionId.");
         }
         const { ffmpeg } = requireFfmpeg();
-        const source = await resolveSessionMedia(args);
+        const source = await resolveSessionMedia(getStore(), args);
         const info = await probeMedia(source.path);
         if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${source.path}.`);
         const duration = info.videoDurationSec ?? info.durationSec;
