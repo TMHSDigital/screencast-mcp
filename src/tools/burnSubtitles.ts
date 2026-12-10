@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { dirname, join } from "node:path";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, overwriteField, editOutputField, requireSize, withWorkDir } from "../utils/editTool.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { requireFilter } from "../utils/capabilities.js";
@@ -41,40 +40,36 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      let work: string | null = null;
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        requireInput(args.subtitles, "Subtitle file");
-        requireFilter("subtitles", "libass");
-        const isAss = /\.(ass|ssa)$/i.test(args.subtitles);
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "subtitled", ext, { overwrite: args.overwrite });
-        const fontsDir = dirname(bundledFontPath("regular"));
-        const info = await probeMedia(args.input);
-        const style = args.style ?? (isAss ? null : "clean");
-        let file = args.subtitles;
-        if (isWordStyle(style)) {
-          // Word styles are drawn from an .ass written for this video's size (#424).
-          if (isAss) throw new ScreencastError("Word-by-word styles need an .srt (word timing), not an .ass file.");
-          if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-          const cues = wordCues(parseSrt(readFileSync(args.subtitles, "utf8")));
-          if (cues.length === 0) throw new ScreencastError(`No cues in ${args.subtitles}.`);
-          work = mkdtempSync(join(tmpdir(), "screencast-words-"));
-          file = join(work, "words.ass");
-          writeFileSync(file, buildWordAss(cues, info.width, info.height, style, args).ass);
-        }
+      requireFfmpeg();
+      requireInput(args.input);
+      requireInput(args.subtitles, "Subtitle file");
+      requireFilter("subtitles", "libass");
+      const isAss = /\.(ass|ssa)$/i.test(args.subtitles);
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "subtitled", ext, { overwrite: args.overwrite });
+      const fontsDir = dirname(bundledFontPath("regular"));
+      const info = await probeMedia(args.input);
+      const style = args.style ?? (isAss ? null : "clean");
+      const burn = async (file: string) => {
         await runEditJob(buildBurnSubtitlesArgs(args.input, file, output, fontsDir, isWordStyle(style) ? null : style), {
           output,
           durationSec: info.durationSec,
           extra,
         });
         return okResponse({ outputPath: output, style: style ?? "file" });
-      } catch (error) {
-        return errorResponse(error);
-      } finally {
-        if (work) rmSync(work, { recursive: true, force: true });
-      }
+      };
+      if (!isWordStyle(style)) return await burn(args.subtitles);
+      // Word styles are drawn from an .ass written for this video's size (#424),
+      // in a private folder removed afterwards (#500).
+      if (isAss) throw new ScreencastError("Word-by-word styles need an .srt (word timing), not an .ass file.");
+      const { width, height } = requireSize(info, args.input);
+      const cues = wordCues(parseSrt(readFileSync(args.subtitles, "utf8")));
+      if (cues.length === 0) throw new ScreencastError(`No cues in ${args.subtitles}.`);
+      return await withWorkDir("words", async (work) => {
+        const file = join(work, "words.ass");
+        writeFileSync(file, buildWordAss(cues, width, height, style, args).ass);
+        return await burn(file);
+      });
     },
   );
 }
