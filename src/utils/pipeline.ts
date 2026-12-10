@@ -560,6 +560,9 @@ const PLANNERS: { [K in PipelineStep["op"]]: (s: Extract<PipelineStep, { op: K }
   export_gif: planExportGif,
 };
 
+/** Every pipeline op, from the planner table (#478). */
+export const PIPELINE_OPS = Object.keys(PLANNERS) as Array<PipelineStep["op"]>;
+
 function planTrim(s: Extract<PipelineStep, { op: "trim" }>, state: PlanState, ctx: StepCtx): void {
   const { at, chain, i, steps, trimRange } = ctx;
   const { start, end } = trimRange(s, at);

@@ -1,6 +1,8 @@
 /** #125: pipeline planning - fused graph, tracked frame, step rules. */
 import { describe, it, expect } from "vitest";
-import { planPipeline, type PipelineStep } from "../utils/pipeline.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PIPELINE_OPS, planPipeline, type PipelineStep } from "../utils/pipeline.js";
 
 const SRC = { width: 1280, height: 720, fps: 30, durationSec: 20, hasAudio: true };
 const plan = (steps: PipelineStep[], src = SRC) => planPipeline("in.mp4", "out.mp4", steps, src);
@@ -227,5 +229,15 @@ describe("pipeline title_card step (#367)", () => {
     expect(() => planT([{ op: "scale", width: 640 }, intro, { op: "crop", x: 0, y: 0, width: 100, height: 100 }])).toThrow(
       "step 2: title_card goes after the edits",
     );
+  });
+});
+
+describe("pipeline tool description (#478)", () => {
+  it("names every op the planner has, and no other", () => {
+    // The list is ordered by hand for readers, so it is checked, not generated.
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{ name: string; description: string }>;
+    const description = manifest.find((t) => t.name === "pipeline")!.description;
+    const listed = /\(([^)]*)\)/.exec(description)![1]!.split(/,\s*|\s+or\s+/).map((w) => w.replace(/^(then optionally)\s+/, "").trim());
+    expect([...listed].sort()).toEqual([...PIPELINE_OPS].sort());
   });
 });
