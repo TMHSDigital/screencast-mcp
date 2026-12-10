@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
@@ -36,23 +36,19 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const platform = args.platform as Platform;
-        const output = editOutput(args.output, platform, ".mp4", { overwrite: args.overwrite });
-        const ffArgs = buildExportPresetArgs(
-          args.input,
-          output,
-          platform,
-          (args.fit as ReframeFit | undefined) ?? "pad",
-        );
-        await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
-        const spec = PLATFORM_PRESETS[platform];
-        return okResponse({ outputPath: output, platform, aspect: spec.aspect, fps: spec.fps });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const platform = args.platform as Platform;
+      const output = editOutput(args.output, platform, ".mp4", { overwrite: args.overwrite });
+      const ffArgs = buildExportPresetArgs(
+        args.input,
+        output,
+        platform,
+        (args.fit as ReframeFit | undefined) ?? "pad",
+      );
+      await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
+      const spec = PLATFORM_PRESETS[platform];
+      return okResponse({ outputPath: output, platform, aspect: spec.aspect, fps: spec.fps });
     },
   );
 }

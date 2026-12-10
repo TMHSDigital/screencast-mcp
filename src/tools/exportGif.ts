@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { DEFAULT_ANIM_FPS, DEFAULT_ANIM_WIDTH, DEFAULT_MAX_BYTES, type AnimFormat } from "../utils/anim.js";
@@ -38,26 +38,22 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const format: AnimFormat = args.format ?? "gif";
-        const maxBytes = args.maxBytes ?? DEFAULT_MAX_BYTES;
-        const output = editOutput(args.output, "anim", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
-        const marked = await markerSpan(args.input, args, extra.signal);
-        const start = marked.start;
-        const duration = marked.end !== undefined ? marked.end - (start ?? 0) : args.duration;
-        return okResponse(
-          await exportAnimation(
-            args.input,
-            output,
-            { format, maxBytes, fps: args.fps, width: args.width, start, duration },
-            extra,
-          ),
-        );
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const format: AnimFormat = args.format ?? "gif";
+      const maxBytes = args.maxBytes ?? DEFAULT_MAX_BYTES;
+      const output = editOutput(args.output, "anim", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+      const marked = await markerSpan(args.input, args, extra.signal);
+      const start = marked.start;
+      const duration = marked.end !== undefined ? marked.end - (start ?? 0) : args.duration;
+      return okResponse(
+        await exportAnimation(
+          args.input,
+          output,
+          { format, maxBytes, fps: args.fps, width: args.width, start, duration },
+          extra,
+        ),
+      );
     },
   );
 }

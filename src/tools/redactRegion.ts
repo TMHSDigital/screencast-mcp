@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -43,46 +43,42 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const { width, height, durationSec } = await probeMedia(args.input);
-        // A png/jpg input is redacted as one image (#319).
-        const { still, ext } = stillEdit(args.input, args.output);
-        const output = editOutput(args.output, "redact", ext, { overwrite: args.overwrite, anyContainer: true });
-        // Tracked regions follow their content (#427); a still has nothing to follow.
-        let regions: RedactRegion[] = args.regions;
-        let tracked = 0;
-        if (!still && args.regions.some((r) => r.track)) {
-          // A region asked to follow its content is not left in place
-          // silently: without the frame size it cannot be tracked (#489).
-          if (!width || !height) throw new ScreencastError(`Could not read the frame size of ${args.input} to track the regions. Leave track off, or check the file.`);
-          const paths = await trackRegions(args.input, args.regions, { width, height, durationSec }, extra.signal);
-          regions = args.regions.map((r, i) => (paths[i] ? { ...r, path: paths[i]! } : r));
-          tracked = paths.filter(Boolean).length;
-        }
-        const ffArgs = buildRedactArgs(
-          args.input,
-          output,
-          regions,
-          {
-            style: args.style,
-            pad: args.pad,
-            color: args.color,
-          },
-          { width, height },
-          still,
-        );
-        await runEditJob(ffArgs, { output, durationSec: still ? null : durationSec, extra });
-        return okResponse({
-          outputPath: output,
-          regions: args.regions.length,
-          ...(tracked > 0 && { tracked }),
-          style: args.style ?? "box",
-        });
-      } catch (error) {
-        return errorResponse(error);
+      requireFfmpeg();
+      requireInput(args.input);
+      const { width, height, durationSec } = await probeMedia(args.input);
+      // A png/jpg input is redacted as one image (#319).
+      const { still, ext } = stillEdit(args.input, args.output);
+      const output = editOutput(args.output, "redact", ext, { overwrite: args.overwrite, anyContainer: true });
+      // Tracked regions follow their content (#427); a still has nothing to follow.
+      let regions: RedactRegion[] = args.regions;
+      let tracked = 0;
+      if (!still && args.regions.some((r) => r.track)) {
+        // A region asked to follow its content is not left in place
+        // silently: without the frame size it cannot be tracked (#489).
+        if (!width || !height) throw new ScreencastError(`Could not read the frame size of ${args.input} to track the regions. Leave track off, or check the file.`);
+        const paths = await trackRegions(args.input, args.regions, { width, height, durationSec }, extra.signal);
+        regions = args.regions.map((r, i) => (paths[i] ? { ...r, path: paths[i]! } : r));
+        tracked = paths.filter(Boolean).length;
       }
+      const ffArgs = buildRedactArgs(
+        args.input,
+        output,
+        regions,
+        {
+          style: args.style,
+          pad: args.pad,
+          color: args.color,
+        },
+        { width, height },
+        still,
+      );
+      await runEditJob(ffArgs, { output, durationSec: still ? null : durationSec, extra });
+      return okResponse({
+        outputPath: output,
+        regions: args.regions.length,
+        ...(tracked > 0 && { tracked }),
+        style: args.style ?? "box",
+      });
     },
   );
 }

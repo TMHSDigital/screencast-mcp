@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, sourceVideo, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -34,36 +34,32 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        const video = sourceVideo(args);
-        for (const f of [video, args.music]) {
-          requireInput(f);
-        }
-        const info = await probeMedia(video);
-        if (info.durationSec === null) {
-          throw new ScreencastError(`Could not read duration of ${video}.`);
-        }
-        const ext = editOutputExt(video);
-        const output = editOutput(args.output, "music", ext, { overwrite: args.overwrite });
-        const ffArgs = buildMusicBedArgs(
-          video,
-          args.music,
-          output,
-          info.durationSec,
-          info.audioCodec !== null,
-          {
-            musicVolume: args.musicVolume,
-            fadeIn: args.fadeIn,
-            fadeOut: args.fadeOut,
-            duck: args.duck,
-          },
-        );
-        await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
-        return okResponse({ outputPath: output, mixedWithOriginal: info.audioCodec !== null });
-      } catch (error) {
-        return errorResponse(error);
+      requireFfmpeg();
+      const video = sourceVideo(args);
+      for (const f of [video, args.music]) {
+        requireInput(f);
       }
+      const info = await probeMedia(video);
+      if (info.durationSec === null) {
+        throw new ScreencastError(`Could not read duration of ${video}.`);
+      }
+      const ext = editOutputExt(video);
+      const output = editOutput(args.output, "music", ext, { overwrite: args.overwrite });
+      const ffArgs = buildMusicBedArgs(
+        video,
+        args.music,
+        output,
+        info.durationSec,
+        info.audioCodec !== null,
+        {
+          musicVolume: args.musicVolume,
+          fadeIn: args.fadeIn,
+          fadeOut: args.fadeOut,
+          duck: args.duck,
+        },
+      );
+      await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
+      return okResponse({ outputPath: output, mixedWithOriginal: info.audioCodec !== null });
     },
   );
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, editOutputField, requireInput, overwriteField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -37,41 +37,37 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        if (args.image) requireInput(args.image, "Background image");
-        // An image input writes an image (#319), by the rule callout and
-        // redact_region use, into the same folder as theirs (#501).
-        const { still, ext } = stillEdit(args.input, args.output);
-        const info = await probeMedia(args.input);
-        if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-        const output = editOutput(args.output, "backdrop", ext, { overwrite: args.overwrite, anyContainer: true });
-        const opts: BackdropOptions = {
-          preset: args.preset,
-          colors: args.colors,
-          image: args.image,
-          padding: args.padding,
-          radius: args.radius,
-          shadow: args.shadow,
-          shadowOpacity: args.shadowOpacity,
-          aspect: args.aspect,
-        };
-        const { args: ffArgs, layout } = buildBackdropArgs(args.input, output, opts, { width: info.width, height: info.height }, still);
-        await runEditJob(ffArgs, { output, durationSec: still ? null : info.durationSec, extra });
-        return okResponse({
-          outputPath: output,
-          width: layout.canvasW,
-          height: layout.canvasH,
-          content: { x: layout.x, y: layout.y, width: layout.contentW, height: layout.contentH },
-          padding: layout.padding,
-          radius: layout.radius,
-          shadow: layout.shadow,
-          background: args.image ? "image" : args.colors ? "colors" : (args.preset ?? "desktop"),
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      if (args.image) requireInput(args.image, "Background image");
+      // An image input writes an image (#319), by the rule callout and
+      // redact_region use, into the same folder as theirs (#501).
+      const { still, ext } = stillEdit(args.input, args.output);
+      const info = await probeMedia(args.input);
+      if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
+      const output = editOutput(args.output, "backdrop", ext, { overwrite: args.overwrite, anyContainer: true });
+      const opts: BackdropOptions = {
+        preset: args.preset,
+        colors: args.colors,
+        image: args.image,
+        padding: args.padding,
+        radius: args.radius,
+        shadow: args.shadow,
+        shadowOpacity: args.shadowOpacity,
+        aspect: args.aspect,
+      };
+      const { args: ffArgs, layout } = buildBackdropArgs(args.input, output, opts, { width: info.width, height: info.height }, still);
+      await runEditJob(ffArgs, { output, durationSec: still ? null : info.durationSec, extra });
+      return okResponse({
+        outputPath: output,
+        width: layout.canvasW,
+        height: layout.canvasH,
+        content: { x: layout.x, y: layout.y, width: layout.contentW, height: layout.contentH },
+        padding: layout.padding,
+        radius: layout.radius,
+        shadow: layout.shadow,
+        background: args.image ? "image" : args.colors ? "colors" : (args.preset ?? "desktop"),
+      });
     },
   );
 }

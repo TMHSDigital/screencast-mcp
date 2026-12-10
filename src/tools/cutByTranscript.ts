@@ -2,7 +2,7 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -37,52 +37,48 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        requireInput(args.srt, "Subtitle file");
-        if (!args.remove?.length && !args.fillers) throw new ScreencastError("Nothing to cut: pass remove and/or fillers: true.");
-        const info = await probeMedia(args.input);
-        const duration = info.durationSec;
-        if (duration === null || !info.videoCodec) throw new ScreencastError(`Not a readable video: ${args.input}`);
-        const cues = normalizeCues(parseSrt(readFileSync(args.srt, "utf8"), { index: true }));
-        if (cues.length === 0) throw new ScreencastError(`No cues in ${args.srt}.`);
+      requireFfmpeg();
+      requireInput(args.input);
+      requireInput(args.srt, "Subtitle file");
+      if (!args.remove?.length && !args.fillers) throw new ScreencastError("Nothing to cut: pass remove and/or fillers: true.");
+      const info = await probeMedia(args.input);
+      const duration = info.durationSec;
+      if (duration === null || !info.videoCodec) throw new ScreencastError(`Not a readable video: ${args.input}`);
+      const cues = normalizeCues(parseSrt(readFileSync(args.srt, "utf8"), { index: true }));
+      if (cues.length === 0) throw new ScreencastError(`No cues in ${args.srt}.`);
 
-        const { cuts, skippedFillers } = planTranscriptCuts(cues, { remove: args.remove, fillers: args.fillers });
-        if (cuts.length > MAX_CUTS) throw new ScreencastError(`Too many cuts (${cuts.length}, max ${MAX_CUTS}); cut in batches.`);
-        const removedSec = Number(cuts.reduce((s, c) => s + Math.min(c.end, duration) - Math.min(c.start, duration), 0).toFixed(2));
-        const retimed = retimeCues(cues, cuts);
-        const notes = [
-          cuts.length === 0 && "Nothing matched; nothing to cut.",
-          skippedFillers > 0 && `${skippedFillers} filler(s) inside longer cues were kept; transcribe with words: true to cut them.`,
-          cuts.some((c) => !c.exact) && "Some edges were estimated inside a cue; transcribe with words: true for word timing.",
-        ].filter(Boolean);
-        const summary = {
-          cuts,
-          removedSec,
-          originalSec: Number(duration.toFixed(2)),
-          newDurationSec: Number((duration - removedSec).toFixed(2)),
-          ...(notes.length ? { note: notes.join(" ") } : {}),
-        };
-        if (args.dryRun || cuts.length === 0) {
-          const text = retimed.map((c) => c.text.replace(/\n/g, " ")).join(" ");
-          return okResponse({ ...summary, ...(cuts.length ? { dryRun: true } : {}), text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text });
-        }
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "cut-transcript", ext, { overwrite: args.overwrite });
-        const srtPath = sidecarPath(output, "srt");
-        if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
-        await runEditJob(buildCutIdleArgs(args.input, output, cuts, info.audioCodec !== null), {
-          output,
-          durationSec: duration - removedSec,
-          inputDurationSec: duration,
-          extra,
-        });
-        writeFileSync(srtPath, formatSrt(retimed));
-        return okResponse({ outputPath: output, srtPath, ...summary });
-      } catch (error) {
-        return errorResponse(error);
+      const { cuts, skippedFillers } = planTranscriptCuts(cues, { remove: args.remove, fillers: args.fillers });
+      if (cuts.length > MAX_CUTS) throw new ScreencastError(`Too many cuts (${cuts.length}, max ${MAX_CUTS}); cut in batches.`);
+      const removedSec = Number(cuts.reduce((s, c) => s + Math.min(c.end, duration) - Math.min(c.start, duration), 0).toFixed(2));
+      const retimed = retimeCues(cues, cuts);
+      const notes = [
+        cuts.length === 0 && "Nothing matched; nothing to cut.",
+        skippedFillers > 0 && `${skippedFillers} filler(s) inside longer cues were kept; transcribe with words: true to cut them.`,
+        cuts.some((c) => !c.exact) && "Some edges were estimated inside a cue; transcribe with words: true for word timing.",
+      ].filter(Boolean);
+      const summary = {
+        cuts,
+        removedSec,
+        originalSec: Number(duration.toFixed(2)),
+        newDurationSec: Number((duration - removedSec).toFixed(2)),
+        ...(notes.length ? { note: notes.join(" ") } : {}),
+      };
+      if (args.dryRun || cuts.length === 0) {
+        const text = retimed.map((c) => c.text.replace(/\n/g, " ")).join(" ");
+        return okResponse({ ...summary, ...(cuts.length ? { dryRun: true } : {}), text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text });
       }
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "cut-transcript", ext, { overwrite: args.overwrite });
+      const srtPath = sidecarPath(output, "srt");
+      if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
+      await runEditJob(buildCutIdleArgs(args.input, output, cuts, info.audioCodec !== null), {
+        output,
+        durationSec: duration - removedSec,
+        inputDurationSec: duration,
+        extra,
+      });
+      writeFileSync(srtPath, formatSrt(retimed));
+      return okResponse({ outputPath: output, srtPath, ...summary });
     },
   );
 }

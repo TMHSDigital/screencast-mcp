@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runCapture, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
@@ -81,102 +81,98 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        // input may name an edit of the session's recording; the session still
-        // supplies its markers.
-        const media = await resolveSessionMedia(args, { allowBoth: true });
-        const input = media.path;
-        const sessionMarkers: Marker[] | undefined = media.record?.markers;
-        requireInput(input);
-        if (args.subtitles && args.subtitleTracks) throw new ScreencastError("Pass subtitles or subtitleTracks, not both.");
-        const tracks: SubtitleTrack[] =
-          args.subtitleTracks ?? (args.subtitles ? [{ file: args.subtitles, ...(args.subtitleLanguage ? { language: args.subtitleLanguage } : {}) }] : []);
-        for (const f of [args.transcript, ...tracks.map((t) => t.file)]) {
-          if (f !== undefined) requireInput(f, f === args.transcript ? "Transcript" : "Subtitle file");
-        }
-        for (const t of tracks) {
-          if (!/\.(srt|vtt|ass|ssa)$/i.test(t.file)) throw new ScreencastError(`Subtitles must be .srt, .vtt, or .ass files, not ${t.file}.`);
-        }
-        const info = await probeMedia(input);
-        const durationSec = info.durationSec;
-        if (!durationSec || durationSec <= 0) throw new ScreencastError(`Could not read the duration of ${input}.`);
-
-        const from = args.chapters ? "list" : (args.from ?? "markers");
-        let points: ChapterPoint[];
-        let minDefault = 1;
-        let source = from;
-        if (args.chapters) {
-          points = args.chapters;
-        } else if (from === "scenes") {
-          minDefault = YOUTUBE_MIN_CHAPTER_SEC;
-          const { ffmpeg } = requireFfmpeg();
-          const scan = await runCapture(
-            ffmpeg,
-            buildSceneScanArgs(input, DEFAULT_SCENE_THRESHOLD),
-            jobTimeoutMs(durationSec),
-            { signal: extra.signal },
-          );
-          if (scan.code !== 0) {
-            throw runFailure("Scene scan", scan);
-          }
-          points = scenePoints(parseSceneScan(scan.stdout), args.minChapterSec ?? minDefault, MAX_SCENE_CHAPTERS);
-        } else if (from === "transcript") {
-          if (!args.transcript) throw new ScreencastError("from: transcript needs transcript (an .srt path).");
-          minDefault = 30;
-          points = transcriptPoints(parseSrt(readFileSync(args.transcript, "utf8")), { minChapterSec: args.minChapterSec ?? minDefault });
-          if (points.length === 0) throw new ScreencastError(`No cues in ${args.transcript}.`);
-        } else {
-          let markers = sessionMarkers ?? [];
-          if (markers.length === 0) {
-            const found = await markersOrChapters(input, extra.signal);
-            markers = found.markers;
-            if (found.from === "chapters") source = "embedded chapters";
-          }
-          if (markers.length === 0) {
-            throw new ScreencastError(
-              `No markers for ${input}.`,
-              "Add some with add_marker, or use from: scenes / transcript, or pass chapters.",
-            );
-          }
-          points = markerPoints(markers);
-        }
-        const chapters = buildChapters(points, durationSec, { minChapterSec: args.minChapterSec ?? minDefault });
-        if (chapters.length === 0) throw new ScreencastError("No chapter falls inside the video.");
-        const yt = youtubeChapters(chapters, durationSec);
-        const result = {
-          source,
-          chapters,
-          youtube: yt.text,
-          ...(yt.issues.length > 0 ? { youtubeIssues: yt.issues } : {}),
-        };
-        if (args.textOnly) return okResponse(result);
-
-        const ext = (args.output ? extname(args.output).toLowerCase() : editOutputExt(input)) as ChapterContainer;
-        if (!CONTAINERS.has(ext)) {
-          throw new ScreencastError(`Chapters can be written to .mp4, .mkv, or .mov, not ${ext || "a file without an extension"}.`);
-        }
-        const output = editOutput(args.output, "chapters", ext, { overwrite: args.overwrite, anyContainer: true });
-        const work = mkdtempSync(join(tmpdir(), "screencast-chapters-"));
-        try {
-          const meta = join(work, "chapters.txt");
-          writeFileSync(meta, ffmetadata(chapters));
-          await runEditJob(
-            buildChaptersMuxArgs(input, meta, output, { container: ext, subtitles: tracks }),
-            { output, durationSec, extra },
-          );
-        } finally {
-          rmSync(work, { recursive: true, force: true });
-        }
-        return okResponse({
-          outputPath: output,
-          ...result,
-          ...(args.subtitles ? { subtitleTrack: { ...tracks[0]!, codec: ext === ".mkv" ? "copy" : "mov_text" } } : {}),
-          ...(args.subtitleTracks ? { subtitleTracks: tracks.map((t) => ({ ...t, codec: ext === ".mkv" ? "copy" : "mov_text" })) } : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
+      requireFfmpeg();
+      // input may name an edit of the session's recording; the session still
+      // supplies its markers.
+      const media = await resolveSessionMedia(args, { allowBoth: true });
+      const input = media.path;
+      const sessionMarkers: Marker[] | undefined = media.record?.markers;
+      requireInput(input);
+      if (args.subtitles && args.subtitleTracks) throw new ScreencastError("Pass subtitles or subtitleTracks, not both.");
+      const tracks: SubtitleTrack[] =
+        args.subtitleTracks ?? (args.subtitles ? [{ file: args.subtitles, ...(args.subtitleLanguage ? { language: args.subtitleLanguage } : {}) }] : []);
+      for (const f of [args.transcript, ...tracks.map((t) => t.file)]) {
+        if (f !== undefined) requireInput(f, f === args.transcript ? "Transcript" : "Subtitle file");
       }
+      for (const t of tracks) {
+        if (!/\.(srt|vtt|ass|ssa)$/i.test(t.file)) throw new ScreencastError(`Subtitles must be .srt, .vtt, or .ass files, not ${t.file}.`);
+      }
+      const info = await probeMedia(input);
+      const durationSec = info.durationSec;
+      if (!durationSec || durationSec <= 0) throw new ScreencastError(`Could not read the duration of ${input}.`);
+
+      const from = args.chapters ? "list" : (args.from ?? "markers");
+      let points: ChapterPoint[];
+      let minDefault = 1;
+      let source = from;
+      if (args.chapters) {
+        points = args.chapters;
+      } else if (from === "scenes") {
+        minDefault = YOUTUBE_MIN_CHAPTER_SEC;
+        const { ffmpeg } = requireFfmpeg();
+        const scan = await runCapture(
+          ffmpeg,
+          buildSceneScanArgs(input, DEFAULT_SCENE_THRESHOLD),
+          jobTimeoutMs(durationSec),
+          { signal: extra.signal },
+        );
+        if (scan.code !== 0) {
+          throw runFailure("Scene scan", scan);
+        }
+        points = scenePoints(parseSceneScan(scan.stdout), args.minChapterSec ?? minDefault, MAX_SCENE_CHAPTERS);
+      } else if (from === "transcript") {
+        if (!args.transcript) throw new ScreencastError("from: transcript needs transcript (an .srt path).");
+        minDefault = 30;
+        points = transcriptPoints(parseSrt(readFileSync(args.transcript, "utf8")), { minChapterSec: args.minChapterSec ?? minDefault });
+        if (points.length === 0) throw new ScreencastError(`No cues in ${args.transcript}.`);
+      } else {
+        let markers = sessionMarkers ?? [];
+        if (markers.length === 0) {
+          const found = await markersOrChapters(input, extra.signal);
+          markers = found.markers;
+          if (found.from === "chapters") source = "embedded chapters";
+        }
+        if (markers.length === 0) {
+          throw new ScreencastError(
+            `No markers for ${input}.`,
+            "Add some with add_marker, or use from: scenes / transcript, or pass chapters.",
+          );
+        }
+        points = markerPoints(markers);
+      }
+      const chapters = buildChapters(points, durationSec, { minChapterSec: args.minChapterSec ?? minDefault });
+      if (chapters.length === 0) throw new ScreencastError("No chapter falls inside the video.");
+      const yt = youtubeChapters(chapters, durationSec);
+      const result = {
+        source,
+        chapters,
+        youtube: yt.text,
+        ...(yt.issues.length > 0 ? { youtubeIssues: yt.issues } : {}),
+      };
+      if (args.textOnly) return okResponse(result);
+
+      const ext = (args.output ? extname(args.output).toLowerCase() : editOutputExt(input)) as ChapterContainer;
+      if (!CONTAINERS.has(ext)) {
+        throw new ScreencastError(`Chapters can be written to .mp4, .mkv, or .mov, not ${ext || "a file without an extension"}.`);
+      }
+      const output = editOutput(args.output, "chapters", ext, { overwrite: args.overwrite, anyContainer: true });
+      const work = mkdtempSync(join(tmpdir(), "screencast-chapters-"));
+      try {
+        const meta = join(work, "chapters.txt");
+        writeFileSync(meta, ffmetadata(chapters));
+        await runEditJob(
+          buildChaptersMuxArgs(input, meta, output, { container: ext, subtitles: tracks }),
+          { output, durationSec, extra },
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+      return okResponse({
+        outputPath: output,
+        ...result,
+        ...(args.subtitles ? { subtitleTrack: { ...tracks[0]!, codec: ext === ".mkv" ? "copy" : "mov_text" } } : {}),
+        ...(args.subtitleTracks ? { subtitleTracks: tracks.map((t) => ({ ...t, codec: ext === ".mkv" ? "copy" : "mov_text" })) } : {}),
+      });
     },
   );
 }

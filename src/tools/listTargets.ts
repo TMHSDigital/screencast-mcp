@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import { getMonitors } from "../utils/monitors.js";
 import { getRawWindows } from "../utils/windows.js";
@@ -69,22 +69,18 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args) => {
-      try {
-        const [monitors, windows] = await Promise.all([getMonitors(), getRawWindows()]);
-        const list = buildTargetList(monitors, windows, {
-          wgcAvailable: wgcAvailable(),
-          filter: { exe: args.exe, titleContains: args.titleContains, capturableOnly: args.capturableOnly },
-        });
-        return okResponse({
-          ...list,
-          note:
-            "Pass a target string unchanged. A window handle lasts until the app closes the window; " +
-            "list again after an app restarts, or target it by window:exe=<app.exe>. " +
-            'A window with capturable false but wgcCapturable true needs backend: "wgc".',
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      const [monitors, windows] = await Promise.all([getMonitors(), getRawWindows()]);
+      const list = buildTargetList(monitors, windows, {
+        wgcAvailable: wgcAvailable(),
+        filter: { exe: args.exe, titleContains: args.titleContains, capturableOnly: args.capturableOnly },
+      });
+      return okResponse({
+        ...list,
+        note:
+          "Pass a target string unchanged. A window handle lasts until the app closes the window; " +
+          "list again after an app restarts, or target it by window:exe=<app.exe>. " +
+          'A window with capturable false but wgcCapturable true needs backend: "wgc".',
+      });
     },
   );
 }

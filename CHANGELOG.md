@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `wait_for_change` no longer leaves a `screencast-wait-*` folder in the temp directory when it fails before the wait starts, for example on a target with no area (#500).
+
 ### Changed
 
 - A rounded overlay layer, and the border plate behind a rounded or circle one, draw their shape once instead of testing every pixel of every frame (#498). 60 s of 1080p with a 400 px rounded, bordered layer rendered in 29.9 s and now takes 11.4 s, with the same pixels.

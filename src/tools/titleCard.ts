@@ -3,7 +3,7 @@ import { writeFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -43,59 +43,55 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      requireFfmpeg();
+      const output = editOutput(args.output, "title", ".mp4", { overwrite: args.overwrite });
+      const font = resolveTextFont(args.text, { weight: args.bold === false ? "regular" : "bold", fontFile: args.fontFile });
+      // Write the text to a temp file so arbitrary content (quotes, colons,
+      // percent signs) needs no inline filtergraph escaping.
+      const textFile = tempPath(".txt");
+      const assFile = tempPath(".ass");
+      const qrFile = tempPath(".png");
+      let qr: Record<string, unknown> | undefined;
+      writeFileSync(textFile, args.text);
       try {
-        requireFfmpeg();
-        const output = editOutput(args.output, "title", ".mp4", { overwrite: args.overwrite });
-        const font = resolveTextFont(args.text, { weight: args.bold === false ? "regular" : "bold", fontFile: args.fontFile });
-        // Write the text to a temp file so arbitrary content (quotes, colons,
-        // percent signs) needs no inline filtergraph escaping.
-        const textFile = tempPath(".txt");
-        const assFile = tempPath(".ass");
-        const qrFile = tempPath(".png");
-        let qr: Record<string, unknown> | undefined;
-        writeFileSync(textFile, args.text);
-        try {
-          if (args.bgImage) requireInput(args.bgImage, "Background image");
-          const card = buildTitleCard(textFile, font.fontFile, output, {
-            duration: args.duration,
-            width: args.width,
-            height: args.height,
-            fps: args.fps,
-            bg: args.bg,
-            fontColor: args.fontColor,
-            fontSize: args.fontSize,
-            text: args.text,
-            subtitle: args.subtitle,
-            animation: args.animation,
-            bgTo: args.bgTo,
-            bgImage: args.bgImage,
-            assFile,
-            fontsDir: dirname(bundledFontPath("regular")),
-            qr: args.qr,
-            qrFile,
-          });
-          if (card.ass) writeFileSync(assFile, card.ass);
-          if (card.qr) {
-            // Made here, in memory (#434): nothing is fetched.
-            writeFileSync(qrFile, card.qr.png);
-            const { png: _png, file: _file, ...drawn } = card.qr;
-            qr = drawn;
-          }
-          await runEditJob(card.args, { output, durationSec: args.duration ?? DEFAULT_TITLE_DURATION, extra });
-        } finally {
-          rmSync(textFile, { force: true });
-          rmSync(assFile, { force: true });
-          rmSync(qrFile, { force: true });
-        }
-        return okResponse({
-          outputPath: output,
-          ...(qr && { qr }),
-          ...((font.fallback || args.fontFile) && { fontFile: font.fontFile }),
-          ...(font.warning && { warnings: [font.warning] }),
+        if (args.bgImage) requireInput(args.bgImage, "Background image");
+        const card = buildTitleCard(textFile, font.fontFile, output, {
+          duration: args.duration,
+          width: args.width,
+          height: args.height,
+          fps: args.fps,
+          bg: args.bg,
+          fontColor: args.fontColor,
+          fontSize: args.fontSize,
+          text: args.text,
+          subtitle: args.subtitle,
+          animation: args.animation,
+          bgTo: args.bgTo,
+          bgImage: args.bgImage,
+          assFile,
+          fontsDir: dirname(bundledFontPath("regular")),
+          qr: args.qr,
+          qrFile,
         });
-      } catch (error) {
-        return errorResponse(error);
+        if (card.ass) writeFileSync(assFile, card.ass);
+        if (card.qr) {
+          // Made here, in memory (#434): nothing is fetched.
+          writeFileSync(qrFile, card.qr.png);
+          const { png: _png, file: _file, ...drawn } = card.qr;
+          qr = drawn;
+        }
+        await runEditJob(card.args, { output, durationSec: args.duration ?? DEFAULT_TITLE_DURATION, extra });
+      } finally {
+        rmSync(textFile, { force: true });
+        rmSync(assFile, { force: true });
+        rmSync(qrFile, { force: true });
       }
+      return okResponse({
+        outputPath: output,
+        ...(qr && { qr }),
+        ...((font.fallback || args.fontFile) && { fontFile: font.fontFile }),
+        ...(font.warning && { warnings: [font.warning] }),
+      });
     },
   );
 }

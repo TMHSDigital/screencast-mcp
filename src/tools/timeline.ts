@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { probeMedia, requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, runEditJob, type ToolExtra } from "../utils/jobs.js";
@@ -99,12 +99,8 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (raw, extra) => {
-      try {
-        const r = await renderTimeline(raw, extra);
-        return okResponse(r);
-      } catch (error) {
-        return errorResponse(error);
-      }
+      const r = await renderTimeline(raw, extra);
+      return okResponse(r);
     },
   );
 }

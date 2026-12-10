@@ -82,136 +82,132 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async () => {
+      const problems: string[] = [];
+      let tools: FfmpegTools | null = null;
       try {
-        const problems: string[] = [];
-        let tools: FfmpegTools | null = null;
-        try {
-          tools = detectFfmpeg();
-        } catch (err) {
-          // Names the missing binary and carries the install hint.
-          problems.push(errorText(err));
-        }
-        // The version, where and devices probes run at once and off the event
-        // loop (#497), so a doctor call does not stall other tools' progress.
-        const [ffmpeg, ffprobe, devicesOut] = await Promise.all([
-          describeBinary(tools?.ffmpeg ?? (process.env.FFMPEG_PATH?.trim() || "ffmpeg")),
-          describeBinary(tools?.ffprobe ?? (process.env.FFPROBE_PATH?.trim() || "ffprobe")),
-          tools ? devicesTextAsync(tools.ffmpeg) : Promise.resolve(null),
-        ]);
-        const meetsFfmpeg8 = ffmpeg.major === null ? null : ffmpeg.major >= FFMPEG_FEATURE_MAJOR;
-        if (tools && meetsFfmpeg8 === false) {
-          problems.push(
-            `FFmpeg ${ffmpeg.version} is older than ${FFMPEG_FEATURE_MAJOR}: transcribe and backend "wgc" need FFmpeg ${FFMPEG_FEATURE_MAJOR}+. ` +
-              "Windows: `winget install Gyan.FFmpeg`.",
-          );
-        }
-
-        const filters: Record<string, boolean> = {};
-        let devices = { gdigrab: false, dshow: false };
-        if (tools) {
-          for (const f of KEY_FILTERS) {
-            filters[f.filter] = f.filter === "gfxcapture" ? wgcAvailable() : hasFilter(f.filter);
-            if (!filters[f.filter] && !f.fallback && !(f.filter === "gfxcapture" && process.platform !== "win32")) {
-              problems.push(`No ${f.filter} filter: ${f.tools} unavailable (needs ${f.why}).`);
-            }
-          }
-          const names = parseDevices(devicesOut ?? "");
-          devices = { gdigrab: names.includes("gdigrab"), dshow: names.includes("dshow") };
-          if (process.platform === "win32" && !devices.gdigrab) {
-            problems.push("This ffmpeg has no gdigrab device: screenshot and start_recording cannot capture the screen.");
-          }
-        }
-        if (process.platform !== "win32") {
-          problems.push("Not Windows: capture (screenshot, start_recording, list_targets) and OCR are unavailable; the watch and edit tools work.");
-        }
-
-        // GPU capture (#199): ddagrab and which hardware encoders pass a
-        // trial encode (synthetic frames; nothing is captured). Optional, so
-        // a missing one is not a problem: auto falls back to libx264.
-        const gpu = tools
-          ? {
-              ddagrab: process.platform === "win32" && hasFilter("ddagrab"),
-              encoders: await probeHwEncoders(tools.ffmpeg),
-            }
-          : null;
-
-        const [ocr, tts] = await Promise.all([ocrStatus(), ttsStatus()]);
-        if (process.platform === "win32" && !ocr.available) {
-          problems.push(`Windows OCR unavailable: find_text cannot read the screen. ${ocr.error ?? "Install an OCR language (Settings > Time & language > Language)."}`);
-        }
-        if (process.platform === "win32" && !tts.available) {
-          problems.push(`Windows speech unavailable: narrate cannot speak. ${tts.error ?? ""} Install a voice (Settings > Time & language > Speech).`.replace(/\s+/g, " "));
-        }
-
-        const env = envSettings();
-        const model = env.SCREENCAST_WHISPER_MODEL;
-        if (model && !existsSync(model)) problems.push(`SCREENCAST_WHISPER_MODEL points at a missing file: ${model}`);
-        // Which model transcribe and captions would use (#463). No model is
-        // not a problem (most work needs none), but it gets a note with the fix.
-        const whisperChoice = findWhisperModel(undefined);
-        const whisper = {
-          filter: filters.whisper === true,
-          model: whisperChoice?.path ?? null,
-          source: whisperChoice?.source ?? null,
-          modelsFolder: whisperModelDir(),
-          ...(whisperChoice
-            ? {}
-            : { note: "No Whisper model: transcribe, captions and cut_by_transcript need one. Run `npx -y @tmhs/screencast-mcp setup --whisper-model base.en`, or put a ggml-*.bin model in the models folder." }),
-        };
-        const home = homeRoot();
-        for (const dir of envAllowedDirs()) {
-          if (!existsSync(dir)) problems.push(`SCREENCAST_ALLOWED_DIRS names a missing folder: ${dir}`);
-        }
-        const toolsets = parseToolsets(env.SCREENCAST_TOOLSETS ?? undefined);
-        if (toolsets.unknown.length > 0) {
-          problems.push(`SCREENCAST_TOOLSETS names unknown toolsets (ignored): ${toolsets.unknown.join(", ")}.`);
-        }
-        problems.push(...settingProblems());
-        // Free space and what the store uses (#354): recordings and edits are
-        // never pruned automatically, so the store can fill a drive unseen.
-        const usage = existsSync(home) ? await storageUsage(home) : { freeBytes: await freeBytes(dirname(home)), bytes: null };
-        if (usage.freeBytes !== null && usage.freeBytes < LOW_FREE_BYTES) {
-          problems.push(
-            `Only ${formatBytes(usage.freeBytes)} free on the drive holding SCREENCAST_HOME: a long recording can fail partway. Delete old recordings (delete_recording) or set SCREENCAST_HOME on a bigger drive.`,
-          );
-        }
-
-        return okResponse({
-          ok: problems.length === 0,
-          problems,
-          server: { version: serverVersion, node: process.version, platform: process.platform, arch: process.arch },
-          ffmpeg: { ...ffmpeg, meetsFfmpeg8 },
-          ffprobe,
-          filters,
-          // What enhance { stabilize: true } uses unless a method is given (#432).
-          ...(tools ? { stabilizer: stabilizerFor(filters) } : {}),
-          devices,
-          wgc: { available: filters.gfxcapture === true },
-          ...(gpu ? { gpu } : {}),
-          // Encoders per codec for edits' encode option (#428); built in, not trial-run.
-          ...(tools ? { exportEncoders: exportEncoderList() } : {}),
-          ocr,
-          whisper,
-          // Installed Windows voices for narrate (#175).
-          tts,
-          storage: {
-            home,
-            homeExists: existsSync(home),
-            freeBytes: usage.freeBytes,
-            ...(usage.bytes ? { bytes: usage.bytes } : {}),
-            recordings: join(home, "recordings"),
-            screenshots: join(home, "screenshots"),
-            edits: join(home, "edits"),
-            // Where caller-chosen outputs may go; null means unconfined (#221).
-            allowedOutputDirs: allowedOutputDirs(),
-          },
-          env,
-          // Which tool groups this server lists (SCREENCAST_TOOLSETS, #214).
-          toolsets: { enabled: toolsets.enabled, available: ["all", ...SELECTABLE_TOOLSETS] },
-        });
-      } catch (error) {
-        return errorResponse(error);
+        tools = detectFfmpeg();
+      } catch (err) {
+        // Names the missing binary and carries the install hint.
+        problems.push(errorText(err));
       }
+      // The version, where and devices probes run at once and off the event
+      // loop (#497), so a doctor call does not stall other tools' progress.
+      const [ffmpeg, ffprobe, devicesOut] = await Promise.all([
+        describeBinary(tools?.ffmpeg ?? (process.env.FFMPEG_PATH?.trim() || "ffmpeg")),
+        describeBinary(tools?.ffprobe ?? (process.env.FFPROBE_PATH?.trim() || "ffprobe")),
+        tools ? devicesTextAsync(tools.ffmpeg) : Promise.resolve(null),
+      ]);
+      const meetsFfmpeg8 = ffmpeg.major === null ? null : ffmpeg.major >= FFMPEG_FEATURE_MAJOR;
+      if (tools && meetsFfmpeg8 === false) {
+        problems.push(
+          `FFmpeg ${ffmpeg.version} is older than ${FFMPEG_FEATURE_MAJOR}: transcribe and backend "wgc" need FFmpeg ${FFMPEG_FEATURE_MAJOR}+. ` +
+            "Windows: `winget install Gyan.FFmpeg`.",
+        );
+      }
+
+      const filters: Record<string, boolean> = {};
+      let devices = { gdigrab: false, dshow: false };
+      if (tools) {
+        for (const f of KEY_FILTERS) {
+          filters[f.filter] = f.filter === "gfxcapture" ? wgcAvailable() : hasFilter(f.filter);
+          if (!filters[f.filter] && !f.fallback && !(f.filter === "gfxcapture" && process.platform !== "win32")) {
+            problems.push(`No ${f.filter} filter: ${f.tools} unavailable (needs ${f.why}).`);
+          }
+        }
+        const names = parseDevices(devicesOut ?? "");
+        devices = { gdigrab: names.includes("gdigrab"), dshow: names.includes("dshow") };
+        if (process.platform === "win32" && !devices.gdigrab) {
+          problems.push("This ffmpeg has no gdigrab device: screenshot and start_recording cannot capture the screen.");
+        }
+      }
+      if (process.platform !== "win32") {
+        problems.push("Not Windows: capture (screenshot, start_recording, list_targets) and OCR are unavailable; the watch and edit tools work.");
+      }
+
+      // GPU capture (#199): ddagrab and which hardware encoders pass a
+      // trial encode (synthetic frames; nothing is captured). Optional, so
+      // a missing one is not a problem: auto falls back to libx264.
+      const gpu = tools
+        ? {
+            ddagrab: process.platform === "win32" && hasFilter("ddagrab"),
+            encoders: await probeHwEncoders(tools.ffmpeg),
+          }
+        : null;
+
+      const [ocr, tts] = await Promise.all([ocrStatus(), ttsStatus()]);
+      if (process.platform === "win32" && !ocr.available) {
+        problems.push(`Windows OCR unavailable: find_text cannot read the screen. ${ocr.error ?? "Install an OCR language (Settings > Time & language > Language)."}`);
+      }
+      if (process.platform === "win32" && !tts.available) {
+        problems.push(`Windows speech unavailable: narrate cannot speak. ${tts.error ?? ""} Install a voice (Settings > Time & language > Speech).`.replace(/\s+/g, " "));
+      }
+
+      const env = envSettings();
+      const model = env.SCREENCAST_WHISPER_MODEL;
+      if (model && !existsSync(model)) problems.push(`SCREENCAST_WHISPER_MODEL points at a missing file: ${model}`);
+      // Which model transcribe and captions would use (#463). No model is
+      // not a problem (most work needs none), but it gets a note with the fix.
+      const whisperChoice = findWhisperModel(undefined);
+      const whisper = {
+        filter: filters.whisper === true,
+        model: whisperChoice?.path ?? null,
+        source: whisperChoice?.source ?? null,
+        modelsFolder: whisperModelDir(),
+        ...(whisperChoice
+          ? {}
+          : { note: "No Whisper model: transcribe, captions and cut_by_transcript need one. Run `npx -y @tmhs/screencast-mcp setup --whisper-model base.en`, or put a ggml-*.bin model in the models folder." }),
+      };
+      const home = homeRoot();
+      for (const dir of envAllowedDirs()) {
+        if (!existsSync(dir)) problems.push(`SCREENCAST_ALLOWED_DIRS names a missing folder: ${dir}`);
+      }
+      const toolsets = parseToolsets(env.SCREENCAST_TOOLSETS ?? undefined);
+      if (toolsets.unknown.length > 0) {
+        problems.push(`SCREENCAST_TOOLSETS names unknown toolsets (ignored): ${toolsets.unknown.join(", ")}.`);
+      }
+      problems.push(...settingProblems());
+      // Free space and what the store uses (#354): recordings and edits are
+      // never pruned automatically, so the store can fill a drive unseen.
+      const usage = existsSync(home) ? await storageUsage(home) : { freeBytes: await freeBytes(dirname(home)), bytes: null };
+      if (usage.freeBytes !== null && usage.freeBytes < LOW_FREE_BYTES) {
+        problems.push(
+          `Only ${formatBytes(usage.freeBytes)} free on the drive holding SCREENCAST_HOME: a long recording can fail partway. Delete old recordings (delete_recording) or set SCREENCAST_HOME on a bigger drive.`,
+        );
+      }
+
+      return okResponse({
+        ok: problems.length === 0,
+        problems,
+        server: { version: serverVersion, node: process.version, platform: process.platform, arch: process.arch },
+        ffmpeg: { ...ffmpeg, meetsFfmpeg8 },
+        ffprobe,
+        filters,
+        // What enhance { stabilize: true } uses unless a method is given (#432).
+        ...(tools ? { stabilizer: stabilizerFor(filters) } : {}),
+        devices,
+        wgc: { available: filters.gfxcapture === true },
+        ...(gpu ? { gpu } : {}),
+        // Encoders per codec for edits' encode option (#428); built in, not trial-run.
+        ...(tools ? { exportEncoders: exportEncoderList() } : {}),
+        ocr,
+        whisper,
+        // Installed Windows voices for narrate (#175).
+        tts,
+        storage: {
+          home,
+          homeExists: existsSync(home),
+          freeBytes: usage.freeBytes,
+          ...(usage.bytes ? { bytes: usage.bytes } : {}),
+          recordings: join(home, "recordings"),
+          screenshots: join(home, "screenshots"),
+          edits: join(home, "edits"),
+          // Where caller-chosen outputs may go; null means unconfined (#221).
+          allowedOutputDirs: allowedOutputDirs(),
+        },
+        env,
+        // Which tool groups this server lists (SCREENCAST_TOOLSETS, #214).
+        toolsets: { enabled: toolsets.enabled, available: ["all", ...SELECTABLE_TOOLSETS] },
+      });
     },
   );
 }

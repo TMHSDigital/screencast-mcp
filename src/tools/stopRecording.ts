@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorMessage, errorResponse, okResponse, ScreencastError, type ImageContent } from "../utils/errors.js";
+import { errorMessage, okResponse, ScreencastError, type ImageContent } from "../utils/errors.js";
 import { STOPS_SESSION, looseOutput } from "../utils/toolSpec.js";
 import { probeDuration, probeMedia, requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
@@ -119,114 +119,110 @@ export function register(server: McpServer): void {
       annotations: STOPS_SESSION,
     },
     async (args, extra) => {
-      try {
-        const store = getStore();
-        const wantPreview = args.preview && args.preview !== "none" ? args.preview : null;
-        // An armed recording (#336) that has not started is disarmed; one
-        // that started is stopped like any session.
-        let sessionId = args.sessionId;
-        if (isArmId(sessionId)) {
-          let arm = getArm(sessionId);
-          if (!arm) throw new ScreencastError(`No armed recording with id "${sessionId}".`);
-          // Its conditions just held and the start is under way: let it
-          // finish, then stop the session it made (#342).
-          if (arm.status === "starting") arm = (await whenStarted(sessionId)) ?? arm;
-          const none = { sessionId, outputPath: "", durationSec: null };
-          if (disarm(sessionId)) return okResponse({ ...none, status: "cancelled", note: "Disarmed; nothing was recorded." });
-          if (!arm.sessionId) return okResponse({ ...none, status: arm.status, ...(arm.error ? { error: arm.error } : {}) });
-          sessionId = arm.sessionId;
+      const store = getStore();
+      const wantPreview = args.preview && args.preview !== "none" ? args.preview : null;
+      // An armed recording (#336) that has not started is disarmed; one
+      // that started is stopped like any session.
+      let sessionId = args.sessionId;
+      if (isArmId(sessionId)) {
+        let arm = getArm(sessionId);
+        if (!arm) throw new ScreencastError(`No armed recording with id "${sessionId}".`);
+        // Its conditions just held and the start is under way: let it
+        // finish, then stop the session it made (#342).
+        if (arm.status === "starting") arm = (await whenStarted(sessionId)) ?? arm;
+        const none = { sessionId, outputPath: "", durationSec: null };
+        if (disarm(sessionId)) return okResponse({ ...none, status: "cancelled", note: "Disarmed; nothing was recorded." });
+        if (!arm.sessionId) return okResponse({ ...none, status: arm.status, ...(arm.error ? { error: arm.error } : {}) });
+        sessionId = arm.sessionId;
+      }
+      const record = store.get(sessionId);
+      if (!record) {
+        throw new ScreencastError(`No session with id "${args.sessionId}".`);
+      }
+      if (record.status !== "recording" && record.status !== "paused") {
+        // A replay buffer outlives a session that ended on its own (the
+        // maxDurationSec cap) until it is saved or discarded here (#197).
+        const replay =
+          record.replay && existsSync(record.replay.dir)
+            ? await finishReplay(record.replay, {
+                save: args.save ?? false,
+                output: record.outputPath,
+                quality: record.quality,
+                tools: requireFfmpeg,
+              })
+            : undefined;
+        const replayEvents = record.replay ? replayEventsPatch(record.replay, replay) : {};
+        if (replayEvents.events) store.tryUpdate(record.id, replayEvents);
+        // The exit handler probes the length in the background (#344); if
+        // this call beat it, probe now. A segmented one is still joining.
+        let durationSec = record.durationSec ?? null;
+        if (durationSec === null && !segmentsPending(record.segments) && existsSync(record.outputPath)) {
+          durationSec = await probeDuration(record.outputPath, { ffprobe: requireFfmpeg().ffprobe }).catch(() => null);
+          if (durationSec !== null) store.tryUpdate(record.id, { durationSec });
         }
-        const record = store.get(sessionId);
-        if (!record) {
-          throw new ScreencastError(`No session with id "${args.sessionId}".`);
-        }
-        if (record.status !== "recording" && record.status !== "paused") {
-          // A replay buffer outlives a session that ended on its own (the
-          // maxDurationSec cap) until it is saved or discarded here (#197).
-          const replay =
-            record.replay && existsSync(record.replay.dir)
-              ? await finishReplay(record.replay, {
-                  save: args.save ?? false,
-                  output: record.outputPath,
-                  quality: record.quality,
-                  tools: requireFfmpeg,
-                })
-              : undefined;
-          const replayEvents = record.replay ? replayEventsPatch(record.replay, replay) : {};
-          if (replayEvents.events) store.tryUpdate(record.id, replayEvents);
-          // The exit handler probes the length in the background (#344); if
-          // this call beat it, probe now. A segmented one is still joining.
-          let durationSec = record.durationSec ?? null;
-          if (durationSec === null && !segmentsPending(record.segments) && existsSync(record.outputPath)) {
-            durationSec = await probeDuration(record.outputPath, { ffprobe: requireFfmpeg().ffprobe }).catch(() => null);
-            if (durationSec !== null) store.tryUpdate(record.id, { durationSec });
-          }
-          const look = !wantPreview
-            ? null
-            : segmentsPending(record.segments)
-              ? { preview: { kind: wantPreview, error: "The recording's segments are still being joined; try contact_sheet shortly." }, images: [] }
-              : await previewReport(wantPreview, record.outputPath, durationSec, extra.signal);
-          return okResponse(
-            {
-              ...(replay ? { replay: replayReport(replay) } : {}),
-              sessionId: record.id,
-              status: record.status,
-              outputPath: record.outputPath,
-              durationSec,
-              endReason: record.endReason ?? null,
-              ...(look ? { preview: look.preview } : {}),
-              note:
-                record.endReason === "max_duration"
-                  ? `Recording already ended at its maxDurationSec cap (${record.maxDurationSec}s).`
-                  : record.endReason === "window_closed"
-                    ? "Recording already ended: the recorded window was closed."
-                    : "Session was not active; returning its recorded final state.",
-            },
-            look?.images,
-          );
-        }
-
-        // Only the owning instance finalizes a live gdigrab/ddagrab capture (#286).
-        const refusal = foreignStopRefusal(record, process.pid, await ownerAliveAsync(record));
-        if (refusal) throw new ScreencastError(refusal);
-
-        const { ffprobe } = requireFfmpeg();
-        const { record: updated, graceful, durationSec, replay, segments } = await stopSession(store, record, {
-          reason: "stopped",
-          probe: (path) => probeDuration(path, { ffprobe }),
-          saveReplay: args.save,
-        });
-
-        const look = wantPreview ? await previewReport(wantPreview, record.outputPath, durationSec ?? null, extra.signal) : null;
+        const look = !wantPreview
+          ? null
+          : segmentsPending(record.segments)
+            ? { preview: { kind: wantPreview, error: "The recording's segments are still being joined; try contact_sheet shortly." }, images: [] }
+            : await previewReport(wantPreview, record.outputPath, durationSec, extra.signal);
         return okResponse(
           {
-            sessionId: record.id,
-            status: "stopped",
-            outputPath: record.outputPath,
-            durationSec: durationSec ?? null,
-            finalizedGracefully: graceful,
             ...(replay ? { replay: replayReport(replay) } : {}),
-            ...(segments && segments.count > 1 ? { segmentsJoined: segments.count } : {}),
-            ...(segments?.error ? { segmentsError: segments.error } : {}),
-            ...(updated?.webcam ? { webcam: await webcamReport(updated.webcam, record.outputPath) } : {}),
-            ...(updated?.events
-              ? { eventsPath: updated.events.path, events: updated.events.summary ?? {}, ...(updated.events.error ? { eventsError: updated.events.error } : {}) }
-              : {}),
-            fileExists: existsSync(record.outputPath),
-            // Frame counts and a warning when the capture could not keep up (#464).
-            ...(updated?.captureStats ? { captureStats: updated.captureStats } : {}),
-            ...(captureHealthWarning(updated?.captureStats, record.fps) ? { warnings: [captureHealthWarning(updated?.captureStats, record.fps)!] } : {}),
+            sessionId: record.id,
+            status: record.status,
+            outputPath: record.outputPath,
+            durationSec,
+            endReason: record.endReason ?? null,
             ...(look ? { preview: look.preview } : {}),
-            note: graceful
-              ? "ffmpeg quit cleanly; file finalized."
-              : "Process terminated by pid; fragmented mp4 keeps the file playable.",
-            record: updated,
+            note:
+              record.endReason === "max_duration"
+                ? `Recording already ended at its maxDurationSec cap (${record.maxDurationSec}s).`
+                : record.endReason === "window_closed"
+                  ? "Recording already ended: the recorded window was closed."
+                  : "Session was not active; returning its recorded final state.",
           },
           look?.images,
         );
-      } catch (error) {
-        return errorResponse(error);
       }
+
+      // Only the owning instance finalizes a live gdigrab/ddagrab capture (#286).
+      const refusal = foreignStopRefusal(record, process.pid, await ownerAliveAsync(record));
+      if (refusal) throw new ScreencastError(refusal);
+
+      const { ffprobe } = requireFfmpeg();
+      const { record: updated, graceful, durationSec, replay, segments } = await stopSession(store, record, {
+        reason: "stopped",
+        probe: (path) => probeDuration(path, { ffprobe }),
+        saveReplay: args.save,
+      });
+
+      const look = wantPreview ? await previewReport(wantPreview, record.outputPath, durationSec ?? null, extra.signal) : null;
+      return okResponse(
+        {
+          sessionId: record.id,
+          status: "stopped",
+          outputPath: record.outputPath,
+          durationSec: durationSec ?? null,
+          finalizedGracefully: graceful,
+          ...(replay ? { replay: replayReport(replay) } : {}),
+          ...(segments && segments.count > 1 ? { segmentsJoined: segments.count } : {}),
+          ...(segments?.error ? { segmentsError: segments.error } : {}),
+          ...(updated?.webcam ? { webcam: await webcamReport(updated.webcam, record.outputPath) } : {}),
+          ...(updated?.events
+            ? { eventsPath: updated.events.path, events: updated.events.summary ?? {}, ...(updated.events.error ? { eventsError: updated.events.error } : {}) }
+            : {}),
+          fileExists: existsSync(record.outputPath),
+          // Frame counts and a warning when the capture could not keep up (#464).
+          ...(updated?.captureStats ? { captureStats: updated.captureStats } : {}),
+          ...(captureHealthWarning(updated?.captureStats, record.fps) ? { warnings: [captureHealthWarning(updated?.captureStats, record.fps)!] } : {}),
+          ...(look ? { preview: look.preview } : {}),
+          note: graceful
+            ? "ffmpeg quit cleanly; file finalized."
+            : "Process terminated by pid; fragmented mp4 keeps the file playable.",
+          record: updated,
+        },
+        look?.images,
+      );
     },
   );
 }

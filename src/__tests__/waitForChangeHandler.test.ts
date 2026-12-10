@@ -132,6 +132,17 @@ describe("wait_for_change handler (#350)", () => {
     expect(leftovers()).toEqual(before);
   });
 
+  it("leaves no work folder when it fails before the wait starts (#500)", async () => {
+    // A target with no area: sizing the comparison throws after the work
+    // folder was made and before the loop whose cleanup used to remove it.
+    resolved = { target: { kind: "region", x: 0, y: 0, w: 0, h: 0 }, monitors: MONITORS } as ResolvedTarget;
+    const before = leftovers();
+    const r = await call({ target: "region:0,0,0,0" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Image has no size.");
+    expect(leftovers()).toEqual(before);
+  });
+
   it("returns changed once a frame differs, and removes the unkept screenshot", async () => {
     streamFrames = [Buffer.alloc(BYTES, 0), Buffer.alloc(BYTES, 0), Buffer.alloc(BYTES, 255)];
     const before = leftovers();

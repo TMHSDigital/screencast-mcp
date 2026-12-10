@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
 import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
@@ -90,94 +90,90 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args, extra) => {
+      requireFfmpeg();
+      if ((args.target === undefined) === (args.input === undefined)) {
+        throw new ScreencastError("Provide exactly one of: target (live screen) or input (a file).");
+      }
+      const work = mkdtempSync(join(tmpdir(), "screencast-ocr-"));
       try {
-        requireFfmpeg();
-        if ((args.target === undefined) === (args.input === undefined)) {
-          throw new ScreencastError("Provide exactly one of: target (live screen) or input (a file).");
-        }
-        const work = mkdtempSync(join(tmpdir(), "screencast-ocr-"));
-        try {
-          if (args.scanEverySec !== undefined) return await scanClip(args, work, extra.signal);
+        if (args.scanEverySec !== undefined) return await scanClip(args, work, extra.signal);
 
-          // 1. Get the source as one PNG frame.
-          let source: string;
-          let windowReport: Record<string, unknown> = {};
-          let origin: { x: number; y: number } | undefined;
-          if (args.target !== undefined) {
-            const target = args.target;
-            const prep = await prepareWithConsent(
-              server,
-              target,
-              { exactTitle: args.exactTitle, backend: args.backend, alwaysOnTop: args.alwaysOnTop, mode: "still", signal: extra.signal },
-              (w) => `Capture ${describeTarget(target, w)} once to read the text on it?`,
-            );
-            const { resolved } = prep;
-            // Captures go to the work dir and vanish with it unless kept (#209).
-            source = args.keep ? join(subdir("screenshots"), `ocr-${stamp()}-${rand()}.png`) : join(work, "capture.png");
-            const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
-            const pin = await holdPin(prep);
-            try {
-              await captureStill(resolved, source, backend);
-            } finally {
-              pin?.release();
-              await minimizeRestored(prep);
-            }
-            windowReport = { ...(resolved.window ? windowMatchReport(resolved.window) : {}), ...captureReport(prep) };
-            // Where the image sits on the desktop: boxes are image pixels (#233).
-            // A WGC still is the window's client area.
-            const area = targetSize(resolved.target, resolved.monitors);
-            origin = backend === "wgc" && resolved.window?.client ? resolved.window.client : { x: area.x, y: area.y };
-          } else {
-            requireInput(args.input!);
-            const isImage = IMAGE_EXTENSIONS.has(extname(args.input!).toLowerCase());
-            source = join(work, "frame.png");
-            await runFfmpeg(
-              ["-y", "-v", "error", ...(isImage ? [] : ["-ss", String(args.timestamp ?? 0)]), "-i", args.input!, "-frames:v", "1", ...stillOutput(source)],
-              60_000,
-              { signal: extra.signal },
-            );
-          }
-
-          // 2. Upscaled copies for each recognition pass, then OCR them in one run.
-          const [frame] = await readFrames([source], work, extra.signal, { language: args.language });
-          if (!frame) throw new ScreencastError("Could not read the frame.");
-          const { lines, width, height } = frame;
-
-          // 3. Match, and optionally outline / suggest redactions.
-          const matches = args.query ? findMatches(lines, args.query, args.regex === true) : [];
-          const images = [];
-          const wantImage = args.returnImage ?? Boolean(args.query);
-          if (wantImage) {
-            const shown = join(work, "shown.png");
-            await runFfmpeg(buildHighlightArgs(source, matches, shown), 30_000, { signal: extra.signal });
-            images.push(...(await encodeInlineImages([shown], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
-          }
-          return okResponse(
-            {
-              ...(args.target !== undefined ? (args.keep ? { screenshotPath: source } : {}) : { input: args.input }),
-              imageSize: { width, height },
-              ...(origin ? { origin } : {}),
-              ...(args.query
-                ? {
-                    query: args.query,
-                    matchCount: matches.length,
-                    matches,
-                    ...(args.redact ? { redactRegions: redactionRects(matches, { width, height }) } : {}),
-                  }
-                : {}),
-              text: lines.map((l) => l.text).join("\n"),
-              lines: lines.slice(0, MAX_LINES).map(({ words: _w, ...l }) => l),
-              ...(lines.length > MAX_LINES ? { linesTruncated: lines.length - MAX_LINES } : {}),
-              ...windowReport,
-              note: "OCR is best-effort: small or stylised text can be missed. Review before relying on it, especially for redaction.",
-            },
-            images,
+        // 1. Get the source as one PNG frame.
+        let source: string;
+        let windowReport: Record<string, unknown> = {};
+        let origin: { x: number; y: number } | undefined;
+        if (args.target !== undefined) {
+          const target = args.target;
+          const prep = await prepareWithConsent(
+            server,
+            target,
+            { exactTitle: args.exactTitle, backend: args.backend, alwaysOnTop: args.alwaysOnTop, mode: "still", signal: extra.signal },
+            (w) => `Capture ${describeTarget(target, w)} once to read the text on it?`,
           );
-        } finally {
-          rmSync(work, { recursive: true, force: true });
+          const { resolved } = prep;
+          // Captures go to the work dir and vanish with it unless kept (#209).
+          source = args.keep ? join(subdir("screenshots"), `ocr-${stamp()}-${rand()}.png`) : join(work, "capture.png");
+          const backend = prep.backend === "wgc" ? "wgc" : "gdigrab";
+          const pin = await holdPin(prep);
+          try {
+            await captureStill(resolved, source, backend);
+          } finally {
+            pin?.release();
+            await minimizeRestored(prep);
+          }
+          windowReport = { ...(resolved.window ? windowMatchReport(resolved.window) : {}), ...captureReport(prep) };
+          // Where the image sits on the desktop: boxes are image pixels (#233).
+          // A WGC still is the window's client area.
+          const area = targetSize(resolved.target, resolved.monitors);
+          origin = backend === "wgc" && resolved.window?.client ? resolved.window.client : { x: area.x, y: area.y };
+        } else {
+          requireInput(args.input!);
+          const isImage = IMAGE_EXTENSIONS.has(extname(args.input!).toLowerCase());
+          source = join(work, "frame.png");
+          await runFfmpeg(
+            ["-y", "-v", "error", ...(isImage ? [] : ["-ss", String(args.timestamp ?? 0)]), "-i", args.input!, "-frames:v", "1", ...stillOutput(source)],
+            60_000,
+            { signal: extra.signal },
+          );
         }
-      } catch (error) {
-        return errorResponse(error);
+
+        // 2. Upscaled copies for each recognition pass, then OCR them in one run.
+        const [frame] = await readFrames([source], work, extra.signal, { language: args.language });
+        if (!frame) throw new ScreencastError("Could not read the frame.");
+        const { lines, width, height } = frame;
+
+        // 3. Match, and optionally outline / suggest redactions.
+        const matches = args.query ? findMatches(lines, args.query, args.regex === true) : [];
+        const images = [];
+        const wantImage = args.returnImage ?? Boolean(args.query);
+        if (wantImage) {
+          const shown = join(work, "shown.png");
+          await runFfmpeg(buildHighlightArgs(source, matches, shown), 30_000, { signal: extra.signal });
+          images.push(...(await encodeInlineImages([shown], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
+        }
+        return okResponse(
+          {
+            ...(args.target !== undefined ? (args.keep ? { screenshotPath: source } : {}) : { input: args.input }),
+            imageSize: { width, height },
+            ...(origin ? { origin } : {}),
+            ...(args.query
+              ? {
+                  query: args.query,
+                  matchCount: matches.length,
+                  matches,
+                  ...(args.redact ? { redactRegions: redactionRects(matches, { width, height }) } : {}),
+                }
+              : {}),
+            text: lines.map((l) => l.text).join("\n"),
+            lines: lines.slice(0, MAX_LINES).map(({ words: _w, ...l }) => l),
+            ...(lines.length > MAX_LINES ? { linesTruncated: lines.length - MAX_LINES } : {}),
+            ...windowReport,
+            note: "OCR is best-effort: small or stylised text can be missed. Review before relying on it, especially for redaction.",
+          },
+          images,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
       }
     },
   );

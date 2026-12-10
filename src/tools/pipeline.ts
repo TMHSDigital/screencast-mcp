@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { MAX_PIPELINE_STEPS } from "../utils/pipeline.js";
 import { pipelineStepSchema } from "../utils/pipelineStep.js";
@@ -63,12 +63,8 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        const r = await executePipeline(args, extra);
-        return okResponse(r.value, r.images);
-      } catch (error) {
-        return errorResponse(error);
-      }
+      const r = await executePipeline(args, extra);
+      return okResponse(r.value, r.images);
     },
   );
 }

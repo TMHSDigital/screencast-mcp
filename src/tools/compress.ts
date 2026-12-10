@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
@@ -36,20 +36,16 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "compress", ext, { overwrite: args.overwrite });
-        const ffArgs = buildCompressArgs(args.input, output, {
-          level: args.level as CompressLevel | undefined,
-          maxWidth: args.maxWidth,
-        });
-        await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
-        return okResponse({ outputPath: output, level: args.level ?? "medium" });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "compress", ext, { overwrite: args.overwrite });
+      const ffArgs = buildCompressArgs(args.input, output, {
+        level: args.level as CompressLevel | undefined,
+        maxWidth: args.maxWidth,
+      });
+      await runEditJob(ffArgs, { output, durationSec: await probeDuration(args.input), extra });
+      return okResponse({ outputPath: output, level: args.level ?? "medium" });
     },
   );
 }

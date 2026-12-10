@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
@@ -35,31 +35,27 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        requireInput(args.overlay, "Overlay file");
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "overlay", ext, { overwrite: args.overwrite });
-        const scale =
-          args.width !== undefined || args.height !== undefined
-            ? { width: args.width, height: args.height }
-            : undefined;
-        const durationSec = await probeDuration(args.input);
-        const ffArgs = buildOverlayArgs(args.input, args.overlay, output, {
-          x: args.x,
-          y: args.y,
-          start: args.start,
-          end: args.end,
-          scale,
-          shape: args.shape,
-          durationSec,
-        });
-        await runEditJob(ffArgs, { output, durationSec, extra });
-        return okResponse({ outputPath: output });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      requireInput(args.overlay, "Overlay file");
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "overlay", ext, { overwrite: args.overwrite });
+      const scale =
+        args.width !== undefined || args.height !== undefined
+          ? { width: args.width, height: args.height }
+          : undefined;
+      const durationSec = await probeDuration(args.input);
+      const ffArgs = buildOverlayArgs(args.input, args.overlay, output, {
+        x: args.x,
+        y: args.y,
+        start: args.start,
+        end: args.end,
+        scale,
+        shape: args.shape,
+        durationSec,
+      });
+      await runEditJob(ffArgs, { output, durationSec, extra });
+      return okResponse({ outputPath: output });
     },
   );
 }

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
@@ -40,30 +40,26 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      requireFfmpeg();
+      requireInput(args.input);
+      const items = args.items as Callout[];
+      // A png/jpg input is annotated as one image (#319).
+      const { still, ext } = stillEdit(args.input, args.output);
+      const output = editOutput(args.output, "callout", ext, { overwrite: args.overwrite, anyContainer: true });
+      // Text files and rendered arrows live in a private temp dir.
+      const work = mkdtempSync(join(tmpdir(), "screencast-callout-"));
       try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const items = args.items as Callout[];
-        // A png/jpg input is annotated as one image (#319).
-        const { still, ext } = stillEdit(args.input, args.output);
-        const output = editOutput(args.output, "callout", ext, { overwrite: args.overwrite, anyContainer: true });
-        // Text files and rendered arrows live in a private temp dir.
-        const work = mkdtempSync(join(tmpdir(), "screencast-callout-"));
-        try {
-          const assets = await prepareCalloutAssets(items, work, "", args.fontFile);
-          const ffArgs = buildCalloutArgs(args.input, output, items, assets, undefined, still);
-          await runEditJob(ffArgs, { output, durationSec: still ? null : await probeDuration(args.input), extra });
-          return okResponse({
-            outputPath: output,
-            callouts: items.length,
-            ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
-            ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
-          });
-        } finally {
-          rmSync(work, { recursive: true, force: true });
-        }
-      } catch (error) {
-        return errorResponse(error);
+        const assets = await prepareCalloutAssets(items, work, "", args.fontFile);
+        const ffArgs = buildCalloutArgs(args.input, output, items, assets, undefined, still);
+        await runEditJob(ffArgs, { output, durationSec: still ? null : await probeDuration(args.input), extra });
+        return okResponse({
+          outputPath: output,
+          callouts: items.length,
+          ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
+          ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
+        });
+      } finally {
+        rmSync(work, { recursive: true, force: true });
       }
     },
   );

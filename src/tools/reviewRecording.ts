@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { assetPath } from "../utils/packageRoot.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
@@ -111,27 +111,23 @@ export function register(server: McpServer): void {
       _meta: PLAYER_TOOL_META,
     },
     async (args) => {
-      try {
-        requireFfmpeg();
-        const { path: input, markers } = await resolveSessionMedia(args);
-        requireInput(input);
-        const info = await probeMedia(input);
-        return okResponse({
-          input,
-          durationSec: info.durationSec,
-          width: info.width,
-          height: info.height,
-          fps: info.fps,
-          hasAudio: info.audioCodec !== null,
-          ...markersField(markers),
-          note:
-            "Clients with MCP Apps show an inline review player for this result. Without it, a person can open the same " +
-            `player in a browser with: npx -y @tmhs/screencast-mcp review "${input}" (127.0.0.1 only); or look with ` +
-            "contact_sheet or sample_frames, then trim and redact with pipeline.",
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      const { path: input, markers } = await resolveSessionMedia(args);
+      requireInput(input);
+      const info = await probeMedia(input);
+      return okResponse({
+        input,
+        durationSec: info.durationSec,
+        width: info.width,
+        height: info.height,
+        fps: info.fps,
+        hasAudio: info.audioCodec !== null,
+        ...markersField(markers),
+        note:
+          "Clients with MCP Apps show an inline review player for this result. Without it, a person can open the same " +
+          `player in a browser with: npx -y @tmhs/screencast-mcp review "${input}" (127.0.0.1 only); or look with ` +
+          "contact_sheet or sample_frames, then trim and redact with pipeline.",
+      });
     },
   );
 
@@ -155,78 +151,74 @@ export function register(server: McpServer): void {
       _meta: { ui: { visibility: ["app"] } },
     },
     async (args, extra) => {
+      requireFfmpeg();
+      requireInput(args.input);
+      const info = await probeMedia(args.input);
+      const durationSec = info.durationSec ?? 0;
+      const plan = playerFramePlan(durationSec, args.maxFrames ?? DEFAULT_PLAYER_FRAMES);
+      // Each frame's real time and kind come back through a log file (#232).
+      const log = tempPath(".txt");
+      let jpegs: Buffer[];
+      let frames: PlayerFrame[];
       try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const info = await probeMedia(args.input);
-        const durationSec = info.durationSec ?? 0;
-        const plan = playerFramePlan(durationSec, args.maxFrames ?? DEFAULT_PLAYER_FRAMES);
-        // Each frame's real time and kind come back through a log file (#232).
-        const log = tempPath(".txt");
-        let jpegs: Buffer[];
-        let frames: PlayerFrame[];
-        try {
-          const raw = await runFfmpegBuffer(
-            buildPlayerFramesArgs(args.input, plan, args.width ?? DEFAULT_PLAYER_WIDTH, log),
-            jobTimeoutMs(durationSec),
-            { signal: extra.signal },
-          );
-          jpegs = splitJpegs(raw);
-          frames = parsePlayerFrameLog(existsSync(log) ? readFileSync(log, "utf8") : "").slice(0, jpegs.length);
-        } finally {
-          rmSync(log, { force: true });
-        }
-        const [firstFrame] = frames;
-        if (!firstFrame) throw new ScreencastError("ffmpeg returned no preview frames.");
-        // Scene-change frames on top of the grid: at most as many again.
-        // frames was trimmed to jpegs.length above, so every index has both.
-        const keep = pickPlayerFrames(frames, plan.count).flatMap((i) => {
-          const frame = frames[i];
-          const jpeg = jpegs[i];
-          return frame && jpeg ? [{ frame, jpeg }] : [];
-        });
-        const t0 = firstFrame.timeSec;
-        // Marker ticks (#174): the sidecar's markers, else the file's chapters.
-        let markers: Array<{ t: number; label: string }> = [];
-        try {
-          markers = (await markersOrChapters(args.input, extra.signal)).markers.map(({ t, label }) => ({ t, label }));
-        } catch {
-          /* ticks are optional */
-        }
-        // Click ticks and captions (#378), when the recording has an event log
-        // or a transcript beside it. Both are capped; neither is required.
-        let tracks: Record<string, unknown> = {};
-        try {
-          tracks = playerTracks(args.input, durationSec);
-        } catch {
-          /* the tracks are optional */
-        }
-        const frameTimes = keep.map(({ frame }) => Math.round((frame.timeSec - t0) * 1000) / 1000);
-        const sceneFrames = keep.flatMap(({ frame }, k) => (frame.scene ? [k] : []));
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({
-                input: args.input,
-                durationSec,
-                width: info.width,
-                height: info.height,
-                hasAudio: info.audioCodec !== null,
-                frameTimes,
-                intervalSec: plan.intervalSec,
-                sceneFrames,
-                markers,
-                secretScan: playerSecretScan(),
-                ...tracks,
-              }),
-            },
-            ...keep.map(({ jpeg }) => ({ type: "image" as const, data: jpeg.toString("base64"), mimeType: "image/jpeg" })),
-          ],
-        };
-      } catch (error) {
-        return errorResponse(error);
+        const raw = await runFfmpegBuffer(
+          buildPlayerFramesArgs(args.input, plan, args.width ?? DEFAULT_PLAYER_WIDTH, log),
+          jobTimeoutMs(durationSec),
+          { signal: extra.signal },
+        );
+        jpegs = splitJpegs(raw);
+        frames = parsePlayerFrameLog(existsSync(log) ? readFileSync(log, "utf8") : "").slice(0, jpegs.length);
+      } finally {
+        rmSync(log, { force: true });
       }
+      const [firstFrame] = frames;
+      if (!firstFrame) throw new ScreencastError("ffmpeg returned no preview frames.");
+      // Scene-change frames on top of the grid: at most as many again.
+      // frames was trimmed to jpegs.length above, so every index has both.
+      const keep = pickPlayerFrames(frames, plan.count).flatMap((i) => {
+        const frame = frames[i];
+        const jpeg = jpegs[i];
+        return frame && jpeg ? [{ frame, jpeg }] : [];
+      });
+      const t0 = firstFrame.timeSec;
+      // Marker ticks (#174): the sidecar's markers, else the file's chapters.
+      let markers: Array<{ t: number; label: string }> = [];
+      try {
+        markers = (await markersOrChapters(args.input, extra.signal)).markers.map(({ t, label }) => ({ t, label }));
+      } catch {
+        /* ticks are optional */
+      }
+      // Click ticks and captions (#378), when the recording has an event log
+      // or a transcript beside it. Both are capped; neither is required.
+      let tracks: Record<string, unknown> = {};
+      try {
+        tracks = playerTracks(args.input, durationSec);
+      } catch {
+        /* the tracks are optional */
+      }
+      const frameTimes = keep.map(({ frame }) => Math.round((frame.timeSec - t0) * 1000) / 1000);
+      const sceneFrames = keep.flatMap(({ frame }, k) => (frame.scene ? [k] : []));
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify({
+              input: args.input,
+              durationSec,
+              width: info.width,
+              height: info.height,
+              hasAudio: info.audioCodec !== null,
+              frameTimes,
+              intervalSec: plan.intervalSec,
+              sceneFrames,
+              markers,
+              secretScan: playerSecretScan(),
+              ...tracks,
+            }),
+          },
+          ...keep.map(({ jpeg }) => ({ type: "image" as const, data: jpeg.toString("base64"), mimeType: "image/jpeg" })),
+        ],
+      };
     },
   );
   playerFrames.disable();

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { errorMessage, okResponse, ScreencastError } from "../utils/errors.js";
 import { DELETES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { getStore } from "../context.js";
 import { isLive, type SessionRecord, type SessionStore } from "../utils/sessions.js";
@@ -239,52 +239,48 @@ export function register(server: McpServer): void {
       annotations: DELETES_FILE,
     },
     async (args, extra) => {
-      try {
-        const bulk = args.olderThanDays !== undefined || args.keepLast !== undefined || args.include !== undefined || args.dryRun !== undefined;
-        if (!args.sessionId && !args.input) {
-          if (!bulk) throw new ScreencastError("Give sessionId or input, or bulk options (olderThanDays, keepLast, include).");
-          return await bulkCleanup(server, args, extra.signal);
-        }
-        if (args.sessionId && args.input) throw new ScreencastError("Give exactly one of sessionId or input.");
-        if (bulk) throw new ScreencastError("olderThanDays, keepLast, include and dryRun are for a bulk cleanup, without sessionId or input.");
-        const store = getStore();
-        let video: string;
-        if (args.sessionId) {
-          const record = store.get(args.sessionId);
-          if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-          video = record.outputPath;
-        } else {
-          video = resolve(args.input!);
-        }
-        const plan = planRecording(store, video);
-        const targets = [...plan.files, ...plan.dirs];
-        if (targets.length === 0 && plan.sessions.length === 0) throw new ScreencastError(`Nothing to delete: ${video} does not exist.`);
-        const asked = await confirmDelete(
-          server,
-          `Delete ${video} and ${targets.length - (existsSync(video) ? 1 : 0)} sidecar file(s)? This cannot be undone.`,
-          extra.signal,
-        );
-        // Without the user's yes, only a file the server made itself goes:
-        // a registered recording, or anything under SCREENCAST_HOME.
-        if (!asked && plan.sessions.length === 0 && !isWithin(video, homeRoot())) {
-          throw new ScreencastError(
-            `Not deleted: ${video} is not a recording this server made, and this client cannot ask you to confirm.`,
-            "Pass the recording's sessionId, use a client that supports MCP elicitation, or delete the file yourself.",
-          );
-        }
-        const res = deleteRecordingPlan(store, plan);
-        return okResponse({
-          outputPath: video,
-          deleted: res.deleted,
-          bytesFreed: res.bytesFreed,
-          sessionsRemoved: res.removedIds,
-          confirmedByUser: asked,
-          ...(plan.keptShared.length > 0 ? { keptShared: plan.keptShared } : {}),
-          ...(res.failed.length > 0 ? { failed: res.failed, note: "Some files could not be deleted (in use?); the registry entry was kept if the recording remains." } : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
+      const bulk = args.olderThanDays !== undefined || args.keepLast !== undefined || args.include !== undefined || args.dryRun !== undefined;
+      if (!args.sessionId && !args.input) {
+        if (!bulk) throw new ScreencastError("Give sessionId or input, or bulk options (olderThanDays, keepLast, include).");
+        return await bulkCleanup(server, args, extra.signal);
       }
+      if (args.sessionId && args.input) throw new ScreencastError("Give exactly one of sessionId or input.");
+      if (bulk) throw new ScreencastError("olderThanDays, keepLast, include and dryRun are for a bulk cleanup, without sessionId or input.");
+      const store = getStore();
+      let video: string;
+      if (args.sessionId) {
+        const record = store.get(args.sessionId);
+        if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
+        video = record.outputPath;
+      } else {
+        video = resolve(args.input!);
+      }
+      const plan = planRecording(store, video);
+      const targets = [...plan.files, ...plan.dirs];
+      if (targets.length === 0 && plan.sessions.length === 0) throw new ScreencastError(`Nothing to delete: ${video} does not exist.`);
+      const asked = await confirmDelete(
+        server,
+        `Delete ${video} and ${targets.length - (existsSync(video) ? 1 : 0)} sidecar file(s)? This cannot be undone.`,
+        extra.signal,
+      );
+      // Without the user's yes, only a file the server made itself goes:
+      // a registered recording, or anything under SCREENCAST_HOME.
+      if (!asked && plan.sessions.length === 0 && !isWithin(video, homeRoot())) {
+        throw new ScreencastError(
+          `Not deleted: ${video} is not a recording this server made, and this client cannot ask you to confirm.`,
+          "Pass the recording's sessionId, use a client that supports MCP elicitation, or delete the file yourself.",
+        );
+      }
+      const res = deleteRecordingPlan(store, plan);
+      return okResponse({
+        outputPath: video,
+        deleted: res.deleted,
+        bytesFreed: res.bytesFreed,
+        sessionsRemoved: res.removedIds,
+        confirmedByUser: asked,
+        ...(plan.keptShared.length > 0 ? { keptShared: plan.keptShared } : {}),
+        ...(res.failed.length > 0 ? { failed: res.failed, note: "Some files could not be deleted (in use?); the registry entry was kept if the recording remains." } : {}),
+      });
     },
   );
 }

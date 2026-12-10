@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput, overwriteField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure, runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
@@ -149,74 +149,70 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        const { ffmpeg } = requireFfmpeg();
-        requireInput(args.input);
-        const info = await probeMedia(args.input);
-        const { durationSec } = info;
-        if (durationSec === null) throw new ScreencastError(`Could not read duration of ${args.input}.`);
-        if (args.thumbnail) {
-          const r = await makeThumbnail(args.input, args.thumbnail, info, durationSec, args, extra.signal);
-          const images = args.returnImage === false ? [] : (await encodeInlineImages([r.outputPath], args.maxImageWidth ?? DEFAULT_MAX_IMAGE_WIDTH, 1)).images;
-          return okResponse({ ...r, inlineImages: images.length }, images);
-        }
-        const kind = args.poster ? "poster" : "sheet";
-        const output = resolveOutput(
-          args.output,
-          subdir("frames"),
-          `${kind}-${stamp()}-${rand()}.png`,
-          args.overwrite,
-        );
-        const tileWidth = args.tileWidth ?? DEFAULT_TILE_WIDTH;
-
-        let result: Record<string, unknown>;
-        if (args.poster) {
-          await runFfmpeg(buildPosterArgs(args.input, durationSec, output, Math.max(tileWidth, 1280)), jobTimeoutMs(durationSec), {
-            signal: extra.signal,
-          });
-          // The poster is picked from the whole video (#489).
-          const ignored = (["start", "end", "count", "mode"] as const).filter((k) => args[k] !== undefined);
-          result = { outputPath: output, poster: true, ...(ignored.length > 0 && { warnings: [`poster picks from the whole video; ${ignored.join(", ")} ignored.`] }) };
-        } else {
-          const count = args.count ?? DEFAULT_SHEET_COUNT;
-          // A window (#399) keeps the tiles inside start-end, on the source clock.
-          const win = lookWindow(args.start, args.end, durationSec);
-          const offset = win?.start ?? 0;
-          const at = (t: number) => Math.round((t + offset) * 1000) / 1000;
-          let times: number[];
-          if (args.mode === "scenes") {
-            const scan = await runCapture(
-              ffmpeg,
-              buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD, win ?? undefined),
-              jobTimeoutMs(durationSec),
-              { signal: extra.signal },
-            );
-            if (scan.code !== 0) {
-              throw runFailure("Scene scan", scan);
-            }
-            times = pickSceneFrames(parseSceneScan(scan.stdout), count).map(at);
-          } else {
-            times = evenTimes(win?.duration ?? durationSec, count).map(at);
-          }
-          const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns }, extra.signal);
-          result = {
-            outputPath: output,
-            mode: args.mode ?? "even",
-            frameTimes: times,
-            ...(win ? { window: { start: win.start, end: win.end } } : {}),
-            columns: grid.columns,
-            rows: grid.rows,
-          };
-        }
-
-        const images =
-          args.returnImage === false
-            ? []
-            : (await encodeInlineImages([output], args.maxImageWidth ?? DEFAULT_MAX_IMAGE_WIDTH, 1)).images;
-        return okResponse({ ...result, inlineImages: images.length }, images);
-      } catch (error) {
-        return errorResponse(error);
+      const { ffmpeg } = requireFfmpeg();
+      requireInput(args.input);
+      const info = await probeMedia(args.input);
+      const { durationSec } = info;
+      if (durationSec === null) throw new ScreencastError(`Could not read duration of ${args.input}.`);
+      if (args.thumbnail) {
+        const r = await makeThumbnail(args.input, args.thumbnail, info, durationSec, args, extra.signal);
+        const images = args.returnImage === false ? [] : (await encodeInlineImages([r.outputPath], args.maxImageWidth ?? DEFAULT_MAX_IMAGE_WIDTH, 1)).images;
+        return okResponse({ ...r, inlineImages: images.length }, images);
       }
+      const kind = args.poster ? "poster" : "sheet";
+      const output = resolveOutput(
+        args.output,
+        subdir("frames"),
+        `${kind}-${stamp()}-${rand()}.png`,
+        args.overwrite,
+      );
+      const tileWidth = args.tileWidth ?? DEFAULT_TILE_WIDTH;
+
+      let result: Record<string, unknown>;
+      if (args.poster) {
+        await runFfmpeg(buildPosterArgs(args.input, durationSec, output, Math.max(tileWidth, 1280)), jobTimeoutMs(durationSec), {
+          signal: extra.signal,
+        });
+        // The poster is picked from the whole video (#489).
+        const ignored = (["start", "end", "count", "mode"] as const).filter((k) => args[k] !== undefined);
+        result = { outputPath: output, poster: true, ...(ignored.length > 0 && { warnings: [`poster picks from the whole video; ${ignored.join(", ")} ignored.`] }) };
+      } else {
+        const count = args.count ?? DEFAULT_SHEET_COUNT;
+        // A window (#399) keeps the tiles inside start-end, on the source clock.
+        const win = lookWindow(args.start, args.end, durationSec);
+        const offset = win?.start ?? 0;
+        const at = (t: number) => Math.round((t + offset) * 1000) / 1000;
+        let times: number[];
+        if (args.mode === "scenes") {
+          const scan = await runCapture(
+            ffmpeg,
+            buildSceneScanArgs(args.input, args.sceneThreshold ?? DEFAULT_SCENE_THRESHOLD, win ?? undefined),
+            jobTimeoutMs(durationSec),
+            { signal: extra.signal },
+          );
+          if (scan.code !== 0) {
+            throw runFailure("Scene scan", scan);
+          }
+          times = pickSceneFrames(parseSceneScan(scan.stdout), count).map(at);
+        } else {
+          times = evenTimes(win?.duration ?? durationSec, count).map(at);
+        }
+        const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns }, extra.signal);
+        result = {
+          outputPath: output,
+          mode: args.mode ?? "even",
+          frameTimes: times,
+          ...(win ? { window: { start: win.start, end: win.end } } : {}),
+          columns: grid.columns,
+          rows: grid.rows,
+        };
+      }
+
+      const images =
+        args.returnImage === false
+          ? []
+          : (await encodeInlineImages([output], args.maxImageWidth ?? DEFAULT_MAX_IMAGE_WIDTH, 1)).images;
+      return okResponse({ ...result, inlineImages: images.length }, images);
     },
   );
 }

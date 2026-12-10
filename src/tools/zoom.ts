@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpegFrames, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob, jobTimeoutMs } from "../utils/jobs.js";
@@ -74,83 +74,79 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const info = await probeMedia(args.input);
-        const { width: W, height: H, durationSec } = info;
-        if (!W || !H) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-        const fps = info.fps ?? 30;
-        const transition = args.transitionSec ?? DEFAULT_TRANSITION_SEC;
+      requireFfmpeg();
+      requireInput(args.input);
+      const info = await probeMedia(args.input);
+      const { width: W, height: H, durationSec } = info;
+      if (!W || !H) throw new ScreencastError(`Could not read the size of ${args.input}.`);
+      const fps = info.fps ?? 30;
+      const transition = args.transitionSec ?? DEFAULT_TRANSITION_SEC;
 
-        const eventsPath = args.events ?? eventPaths(args.input).jsonl;
-        const clicks = readClicks(eventsPath);
-        if (args.events && !clicks) throw new ScreencastError(`No event log at ${args.events}.`);
-        if ((args.follow === "clicks" || args.highlightClicks) && !clicks) {
-          throw new ScreencastError(
-            `No event log for ${args.input} (looked for ${eventsPath}). Record with start_recording ` +
-              "events: true, or pass events: <path to .events.jsonl>.",
-          );
-        }
-        const ringColor = validateColor(args.highlightColor ?? DEFAULT_RING_COLOR, "highlightColor");
-
-        let keyframes = args.keyframes as ZoomKeyframe[] | undefined;
-        const planned = !keyframes;
-        const follow =
-          args.follow === "clicks" || (args.follow !== "changes" && clicks && clicks.length > 0) ? "clicks" : "changes";
-        if (!keyframes && follow === "clicks") {
-          keyframes = planClickZoom(clicks ?? [], W, H, { holdSec: args.holdSec, maxZoom: args.maxZoom, transition });
-          if (keyframes.length === 0) {
-            return okResponse({ keyframes: [], follow, note: "The event log has no clicks inside the frame; nothing written." });
-          }
-        }
-        if (!keyframes) {
-          const size = analysisSize(W, H);
-          const step = 0.25;
-          const planner = createAutoZoomPlanner(size.width, size.height, W, H, {
-            step,
-            holdSec: args.holdSec,
-            maxZoom: args.maxZoom,
-            transition,
-          });
-          await runFfmpegFrames(
-            buildAnalysisArgs(args.input, size, step),
-            size.width * size.height,
-            (f) => planner.push(f),
-            jobTimeoutMs(durationSec),
-            { signal: extra.signal },
-          );
-          keyframes = planner.finish();
-          if (keyframes.length === 0) {
-            return okResponse({ keyframes: [], note: "No localised changes found to zoom into; nothing written." });
-          }
-        }
-        if (args.dryRun) {
-          return okResponse({ planned, ...(planned ? { follow } : {}), keyframes, transitionSec: transition });
-        }
-        if (args.highlightClicks && clicks && clicks.length > MAX_RINGS) {
-          throw new ScreencastError(`${clicks.length} clicks is more than ${MAX_RINGS} rings; trim the video or the event log first.`);
-        }
-
-        const views = keyframesToViews(keyframes, W, H);
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "zoom", ext, { overwrite: args.overwrite });
-        const rings = args.highlightClicks ? { clicks: clicks ?? [], color: ringColor } : undefined;
-        await runEditJob(buildZoomArgs(args.input, output, views, { width: W, height: H, fps }, transition, "standard", rings), {
-          output,
-          durationSec,
-          extra,
-        });
-        return okResponse({
-          outputPath: output,
-          planned,
-          ...(planned ? { follow } : {}),
-          keyframes,
-          ...(rings ? { ringedClicks: rings.clicks.length } : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
+      const eventsPath = args.events ?? eventPaths(args.input).jsonl;
+      const clicks = readClicks(eventsPath);
+      if (args.events && !clicks) throw new ScreencastError(`No event log at ${args.events}.`);
+      if ((args.follow === "clicks" || args.highlightClicks) && !clicks) {
+        throw new ScreencastError(
+          `No event log for ${args.input} (looked for ${eventsPath}). Record with start_recording ` +
+            "events: true, or pass events: <path to .events.jsonl>.",
+        );
       }
+      const ringColor = validateColor(args.highlightColor ?? DEFAULT_RING_COLOR, "highlightColor");
+
+      let keyframes = args.keyframes as ZoomKeyframe[] | undefined;
+      const planned = !keyframes;
+      const follow =
+        args.follow === "clicks" || (args.follow !== "changes" && clicks && clicks.length > 0) ? "clicks" : "changes";
+      if (!keyframes && follow === "clicks") {
+        keyframes = planClickZoom(clicks ?? [], W, H, { holdSec: args.holdSec, maxZoom: args.maxZoom, transition });
+        if (keyframes.length === 0) {
+          return okResponse({ keyframes: [], follow, note: "The event log has no clicks inside the frame; nothing written." });
+        }
+      }
+      if (!keyframes) {
+        const size = analysisSize(W, H);
+        const step = 0.25;
+        const planner = createAutoZoomPlanner(size.width, size.height, W, H, {
+          step,
+          holdSec: args.holdSec,
+          maxZoom: args.maxZoom,
+          transition,
+        });
+        await runFfmpegFrames(
+          buildAnalysisArgs(args.input, size, step),
+          size.width * size.height,
+          (f) => planner.push(f),
+          jobTimeoutMs(durationSec),
+          { signal: extra.signal },
+        );
+        keyframes = planner.finish();
+        if (keyframes.length === 0) {
+          return okResponse({ keyframes: [], note: "No localised changes found to zoom into; nothing written." });
+        }
+      }
+      if (args.dryRun) {
+        return okResponse({ planned, ...(planned ? { follow } : {}), keyframes, transitionSec: transition });
+      }
+      if (args.highlightClicks && clicks && clicks.length > MAX_RINGS) {
+        throw new ScreencastError(`${clicks.length} clicks is more than ${MAX_RINGS} rings; trim the video or the event log first.`);
+      }
+
+      const views = keyframesToViews(keyframes, W, H);
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "zoom", ext, { overwrite: args.overwrite });
+      const rings = args.highlightClicks ? { clicks: clicks ?? [], color: ringColor } : undefined;
+      await runEditJob(buildZoomArgs(args.input, output, views, { width: W, height: H, fps }, transition, "standard", rings), {
+        output,
+        durationSec,
+        extra,
+      });
+      return okResponse({
+        outputPath: output,
+        planned,
+        ...(planned ? { follow } : {}),
+        keyframes,
+        ...(rings ? { ringedClicks: rings.clicks.length } : {}),
+      });
     },
   );
 }

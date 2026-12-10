@@ -7,6 +7,7 @@ import { register as registerAssemble } from "../tools/assembleHighlights.js";
 import { register as registerTitleCard } from "../tools/titleCard.js";
 import { register as registerExportPreset } from "../tools/exportPreset.js";
 import { register as registerPipeline } from "../tools/pipeline.js";
+import { captureRegisteredTools } from "../server.js";
 
 // The guard runs before any media is read; only the availability probe has to go.
 vi.mock("../utils/ffmpeg.js", async (importOriginal) => {
@@ -28,6 +29,9 @@ function handlersOf(register: (server: McpServer) => void): Record<string, Handl
       handlers[name] = handler;
     },
   };
+  // Wrapped as the server wraps them: a handler throws, and the wrapper turns
+  // that into the error result a client sees (#500).
+  captureRegisteredTools(fake as unknown as McpServer);
   register(fake as unknown as McpServer);
   return handlers;
 }

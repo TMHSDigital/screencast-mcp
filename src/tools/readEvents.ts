@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { existsSync, readFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import {
   EVENT_TYPES,
@@ -61,53 +61,49 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args) => {
-      try {
-        let path: string;
-        if (args.sessionId) {
-          // Waits for the event log to finish converting (#395).
-          const record = await resolveSession(args.sessionId);
-          if (!record.events) {
-            throw new ScreencastError(
-              `Session "${args.sessionId}" was recorded without an event log. ` +
-                "Start the recording with events: true.",
-            );
-          }
-          path = record.events.path;
-        } else if (args.input) {
-          path = args.input.endsWith(".jsonl") ? args.input : eventPaths(args.input).jsonl;
-        } else {
-          throw new ScreencastError("Pass sessionId or input.");
+      let path: string;
+      if (args.sessionId) {
+        // Waits for the event log to finish converting (#395).
+        const record = await resolveSession(args.sessionId);
+        if (!record.events) {
+          throw new ScreencastError(
+            `Session "${args.sessionId}" was recorded without an event log. ` +
+              "Start the recording with events: true.",
+          );
         }
-        if (!existsSync(path)) {
-          throw new ScreencastError(`No event log at ${path}. Record with start_recording events: true.`);
-        }
-        const all = parseEventsJsonl(readFileSync(path, "utf8"));
-        const matched = selectEvents(all, args);
-        const limit = args.limit ?? DEFAULT_EVENT_LIMIT;
-        const gaps = eventGaps(all);
-        return okResponse({
-          eventsPath: path,
-          total: all.length,
-          matched: matched.length,
-          returned: Math.min(limit, matched.length),
-          summary: summarizeEvents(all),
-          ...(gaps.length > 0
-            ? {
-                truncated: true,
-                gaps,
-                warning:
-                  "The log is missing events in the gaps listed: Windows removed the input hook, input went to an " +
-                  "elevated window or the lock screen, or the helper stopped. Do not read silence there as no activity.",
-              }
-            : {}),
-          events: matched.slice(0, limit),
-          ...(matched.length > limit
-            ? { note: `${matched.length - limit} more matched; narrow from/to or types, or raise limit.` }
-            : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
+        path = record.events.path;
+      } else if (args.input) {
+        path = args.input.endsWith(".jsonl") ? args.input : eventPaths(args.input).jsonl;
+      } else {
+        throw new ScreencastError("Pass sessionId or input.");
       }
+      if (!existsSync(path)) {
+        throw new ScreencastError(`No event log at ${path}. Record with start_recording events: true.`);
+      }
+      const all = parseEventsJsonl(readFileSync(path, "utf8"));
+      const matched = selectEvents(all, args);
+      const limit = args.limit ?? DEFAULT_EVENT_LIMIT;
+      const gaps = eventGaps(all);
+      return okResponse({
+        eventsPath: path,
+        total: all.length,
+        matched: matched.length,
+        returned: Math.min(limit, matched.length),
+        summary: summarizeEvents(all),
+        ...(gaps.length > 0
+          ? {
+              truncated: true,
+              gaps,
+              warning:
+                "The log is missing events in the gaps listed: Windows removed the input hook, input went to an " +
+                "elevated window or the lock screen, or the helper stopped. Do not read silence there as no activity.",
+            }
+          : {}),
+        events: matched.slice(0, limit),
+        ...(matched.length > limit
+          ? { note: `${matched.length - limit} more matched; narrow from/to or types, or raise limit.` }
+          : {}),
+      });
     },
   );
 }

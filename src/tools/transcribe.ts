@@ -2,7 +2,7 @@ import { z } from "zod";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, requireAudio, overwriteField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
 import { runAuxJob } from "../utils/jobs.js";
@@ -42,45 +42,41 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        if (!hasFilter("whisper")) {
-          throw new ScreencastError(
-            "This ffmpeg has no whisper filter.",
-            "transcribe needs FFmpeg 8 built with whisper.cpp (--enable-whisper); recent Windows builds " +
-              "such as `winget install Gyan.FFmpeg` include it. Check with `ffmpeg -h filter=whisper`.",
-          );
-        }
-        const model = resolveWhisperModel(args.model);
-        const info = await probeMedia(args.input);
-        requireAudio(info, args.input);
-        const output = editOutput(args.output, "captions", ".srt", { overwrite: args.overwrite, anyContainer: true });
+      requireFfmpeg();
+      requireInput(args.input);
+      if (!hasFilter("whisper")) {
+        throw new ScreencastError(
+          "This ffmpeg has no whisper filter.",
+          "transcribe needs FFmpeg 8 built with whisper.cpp (--enable-whisper); recent Windows builds " +
+            "such as `winget install Gyan.FFmpeg` include it. Check with `ffmpeg -h filter=whisper`.",
+        );
+      }
+      const model = resolveWhisperModel(args.model);
+      const info = await probeMedia(args.input);
+      requireAudio(info, args.input);
+      const output = editOutput(args.output, "captions", ".srt", { overwrite: args.overwrite, anyContainer: true });
 
-        // whisper writes (appends) to its destination; use a fresh temp file,
-        // then tidy it into the output.
-        const raw = tempPath(".srt");
-        try {
-          // As a tracked job (#494): progress over the audio's length (a
-          // long CPU whisper pass runs for minutes), a stall watchdog, and
-          // cancelled by a server shutdown.
-          await runAuxJob(buildTranscribeArgs(args.input, model, raw, args.language ?? "auto", args.words), { durationSec: info.durationSec, extra });
-          const cues = existsSync(raw) ? wordCues(parseSrt(readFileSync(raw, "utf8"))) : [];
-          writeFileSync(output, formatSrt(cues));
-          const text = cues.map((c) => c.text.replace(/\n/g, " ")).join(" ");
-          return okResponse({
-            // outputPath as every other tool names its file (#489); srtPath kept.
-            outputPath: output,
-            srtPath: output,
-            cues: cues.length,
-            text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text,
-            ...(cues.length === 0 ? { note: "No speech was recognised." } : {}),
-          });
-        } finally {
-          rmSync(raw, { force: true });
-        }
-      } catch (error) {
-        return errorResponse(error);
+      // whisper writes (appends) to its destination; use a fresh temp file,
+      // then tidy it into the output.
+      const raw = tempPath(".srt");
+      try {
+        // As a tracked job (#494): progress over the audio's length (a
+        // long CPU whisper pass runs for minutes), a stall watchdog, and
+        // cancelled by a server shutdown.
+        await runAuxJob(buildTranscribeArgs(args.input, model, raw, args.language ?? "auto", args.words), { durationSec: info.durationSec, extra });
+        const cues = existsSync(raw) ? wordCues(parseSrt(readFileSync(raw, "utf8"))) : [];
+        writeFileSync(output, formatSrt(cues));
+        const text = cues.map((c) => c.text.replace(/\n/g, " ")).join(" ");
+        return okResponse({
+          // outputPath as every other tool names its file (#489); srtPath kept.
+          outputPath: output,
+          srtPath: output,
+          cues: cues.length,
+          text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text,
+          ...(cues.length === 0 ? { note: "No speech was recognised." } : {}),
+        });
+      } finally {
+        rmSync(raw, { force: true });
       }
     },
   );

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -41,38 +41,34 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        for (const f of args.clips) {
-          requireInput(f);
-        }
-        const infos = await Promise.all(args.clips.map((c) => probeMedia(c)));
-        const durations = requireClipLengths(infos, args.clips);
-        const clipHasAudio = infos.map((i) => i.audioCodec !== null);
-        const output = editOutput(args.output, "highlights", ".mp4", { overwrite: args.overwrite });
-        const ffArgs = buildAssembleArgs(
-          args.clips,
-          durations,
-          output,
-          {
-            transition: args.transition,
-            duration: args.duration,
-            width: args.width,
-            height: args.height,
-            fps: args.fps,
-          },
-          clipHasAudio,
-        );
-        await runEditJob(ffArgs, { output, durationSec: durations.reduce((a, d) => a + d, 0) || null, extra });
-        return okResponse({
-          outputPath: output,
-          clips: args.clips.length,
-          transition: args.transition ?? "cut",
-          audio: clipHasAudio.some(Boolean),
-        });
-      } catch (error) {
-        return errorResponse(error);
+      requireFfmpeg();
+      for (const f of args.clips) {
+        requireInput(f);
       }
+      const infos = await Promise.all(args.clips.map((c) => probeMedia(c)));
+      const durations = requireClipLengths(infos, args.clips);
+      const clipHasAudio = infos.map((i) => i.audioCodec !== null);
+      const output = editOutput(args.output, "highlights", ".mp4", { overwrite: args.overwrite });
+      const ffArgs = buildAssembleArgs(
+        args.clips,
+        durations,
+        output,
+        {
+          transition: args.transition,
+          duration: args.duration,
+          width: args.width,
+          height: args.height,
+          fps: args.fps,
+        },
+        clipHasAudio,
+      );
+      await runEditJob(ffArgs, { output, durationSec: durations.reduce((a, d) => a + d, 0) || null, extra });
+      return okResponse({
+        outputPath: output,
+        clips: args.clips.length,
+        transition: args.transition ?? "cut",
+        audio: clipHasAudio.some(Boolean),
+      });
     },
   );
 }

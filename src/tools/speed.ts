@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -32,48 +32,44 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        if ((args.factor === undefined) === (args.segments === undefined)) {
-          // Say which mistake it is: both given, or neither (#489).
-          throw new ScreencastError(
-            args.factor === undefined
-              ? "Pass factor (the whole clip) or segments (ranges)."
-              : "Pass factor (the whole clip) or segments (ranges), not both.",
-          );
-        }
-        const { audioCodec, durationSec, fps } = await probeMedia(args.input);
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "speed", ext, { overwrite: args.overwrite });
-        const hasAudio = audioCodec !== null;
-        if (args.segments) {
-          const ranges = checkSpeedRanges(args.segments, durationSec);
-          const saved = rangesSavedSec(ranges);
-          await runEditJob(buildSpeedRangesArgs(args.input, output, ranges, { withAudio: hasAudio, fps }), {
-            output,
-            durationSec: durationSec !== null ? durationSec - saved : null,
-            inputDurationSec: durationSec,
-            extra,
-          });
-          return okResponse({ outputPath: output, segments: ranges, savedSec: Number(saved.toFixed(2)), audio: hasAudio });
-        }
-        const factor = args.factor!;
-        if (args.interpolate && factor >= 1) throw new ScreencastError("interpolate is for slow motion (factor below 1).");
-        const ffArgs = buildSpeedArgs(args.input, output, factor, hasAudio, undefined, args.interpolate && {
-          filter: fpsFilter(fps ?? 30, args.interpolate, durationSec !== null ? durationSec / factor : null),
-        });
-        // Progress follows the output; the timeout follows the input ffmpeg decodes (#237).
-        await runEditJob(ffArgs, {
+      requireFfmpeg();
+      requireInput(args.input);
+      if ((args.factor === undefined) === (args.segments === undefined)) {
+        // Say which mistake it is: both given, or neither (#489).
+        throw new ScreencastError(
+          args.factor === undefined
+            ? "Pass factor (the whole clip) or segments (ranges)."
+            : "Pass factor (the whole clip) or segments (ranges), not both.",
+        );
+      }
+      const { audioCodec, durationSec, fps } = await probeMedia(args.input);
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "speed", ext, { overwrite: args.overwrite });
+      const hasAudio = audioCodec !== null;
+      if (args.segments) {
+        const ranges = checkSpeedRanges(args.segments, durationSec);
+        const saved = rangesSavedSec(ranges);
+        await runEditJob(buildSpeedRangesArgs(args.input, output, ranges, { withAudio: hasAudio, fps }), {
           output,
-          durationSec: durationSec !== null ? durationSec / factor : null,
+          durationSec: durationSec !== null ? durationSec - saved : null,
           inputDurationSec: durationSec,
           extra,
         });
-        return okResponse({ outputPath: output, factor, audio: hasAudio });
-      } catch (error) {
-        return errorResponse(error);
+        return okResponse({ outputPath: output, segments: ranges, savedSec: Number(saved.toFixed(2)), audio: hasAudio });
       }
+      const factor = args.factor!;
+      if (args.interpolate && factor >= 1) throw new ScreencastError("interpolate is for slow motion (factor below 1).");
+      const ffArgs = buildSpeedArgs(args.input, output, factor, hasAudio, undefined, args.interpolate && {
+        filter: fpsFilter(fps ?? 30, args.interpolate, durationSec !== null ? durationSec / factor : null),
+      });
+      // Progress follows the output; the timeout follows the input ffmpeg decodes (#237).
+      await runEditJob(ffArgs, {
+        output,
+        durationSec: durationSec !== null ? durationSec / factor : null,
+        inputDurationSec: durationSec,
+        extra,
+      });
+      return okResponse({ outputPath: output, factor, audio: hasAudio });
     },
   );
 }

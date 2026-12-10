@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, runCapture, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob, jobTimeoutMs } from "../utils/jobs.js";
@@ -39,35 +39,31 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        const { ffmpeg } = requireFfmpeg();
-        requireInput(args.input);
-        const info = await probeMedia(args.input);
-        requireAudio(info, args.input);
-        const t = loudnessTarget(args.target as LoudnessPreset | number | undefined);
-        const ext = editOutputExt(args.input, { audio: true });
-        const output = editOutput(args.output, "loudnorm", ext, { overwrite: args.overwrite });
+      const { ffmpeg } = requireFfmpeg();
+      requireInput(args.input);
+      const info = await probeMedia(args.input);
+      requireAudio(info, args.input);
+      const t = loudnessTarget(args.target as LoudnessPreset | number | undefined);
+      const ext = editOutputExt(args.input, { audio: true });
+      const output = editOutput(args.output, "loudnorm", ext, { overwrite: args.overwrite });
 
-        const timeout = jobTimeoutMs(info.durationSec);
-        const before = await runCapture(ffmpeg, buildLoudnessMeasureArgs(args.input, t), timeout, { signal: extra.signal });
-        const measured = parseLoudnorm(before.stderr);
-        await runEditJob(buildLoudnessApplyArgs(args.input, output, t, measured), {
-          output,
-          durationSec: info.durationSec,
-          extra,
-        });
-        const after = parseLoudnorm(
-          (await runCapture(ffmpeg, buildLoudnessMeasureArgs(output, t), timeout, { signal: extra.signal })).stderr,
-        );
-        return okResponse({
-          outputPath: output,
-          target: { lufs: t.i, truePeakDb: t.tp, lra: t.lra },
-          before: { lufs: measured.input_i, truePeakDb: measured.input_tp },
-          after: { lufs: after.input_i, truePeakDb: after.input_tp },
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      const timeout = jobTimeoutMs(info.durationSec);
+      const before = await runCapture(ffmpeg, buildLoudnessMeasureArgs(args.input, t), timeout, { signal: extra.signal });
+      const measured = parseLoudnorm(before.stderr);
+      await runEditJob(buildLoudnessApplyArgs(args.input, output, t, measured), {
+        output,
+        durationSec: info.durationSec,
+        extra,
+      });
+      const after = parseLoudnorm(
+        (await runCapture(ffmpeg, buildLoudnessMeasureArgs(output, t), timeout, { signal: extra.signal })).stderr,
+      );
+      return okResponse({
+        outputPath: output,
+        target: { lufs: t.i, truePeakDb: t.tp, lra: t.lra },
+        before: { lufs: measured.input_i, truePeakDb: measured.input_tp },
+        after: { lufs: after.input_i, truePeakDb: after.input_tp },
+      });
     },
   );
 }

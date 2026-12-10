@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import { probeMedia } from "../utils/ffmpeg.js";
 
@@ -30,12 +30,8 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args) => {
-      try {
-        requireInput(args.input);
-        return okResponse({ input: args.input, ...(await probeMedia(args.input)) });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireInput(args.input);
+      return okResponse({ input: args.input, ...(await probeMedia(args.input)) });
     },
   );
 }

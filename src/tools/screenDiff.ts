@@ -2,7 +2,7 @@ import { z } from "zod";
 import { rmSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runCapture, runFfmpeg, runFfmpegBuffer, probeMedia } from "../utils/ffmpeg.js";
 import {
@@ -57,55 +57,51 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        for (const f of [args.a, args.b]) {
-          requireInput(f);
-        }
-        const [ia, ib] = await Promise.all([probeMedia(args.a), probeMedia(args.b)]);
-        if (!ia.width || !ia.height) throw new ScreencastError(`Could not read the size of ${args.a}.`);
-        const size = detectionSize(ia.width, ia.height);
-        const [ra, rb, ssimRun] = await Promise.all([
-          runFfmpegBuffer(buildRawFrameArgs(args.a, size), 30_000, { signal: extra.signal }),
-          runFfmpegBuffer(buildRawFrameArgs(args.b, size), 30_000, { signal: extra.signal }),
-          runCapture(requireFfmpeg().ffmpeg, buildSsimArgs(args.a, args.b, size), 30_000, { signal: extra.signal }),
-        ]);
-        // Map boxes onto b's own pixels so they can be drawn on (and clicked in)
-        // b, per axis: b was stretched to a's aspect ratio (#211).
-        const diff = diffFrames(ra, rb, size.width, size.height, {
-          scaleX: (ib.width ?? ia.width) / size.width,
-          scaleY: (ib.height ?? ia.height) / size.height,
-          pixelThreshold: args.pixelThreshold,
-          ...(args.ignoreRegions?.length ? { ignore: args.ignoreRegions } : {}),
-        });
-
-        const images = [];
-        if (args.returnImage !== false) {
-          // Only returned inline, so it is not left on disk (#209).
-          const highlighted = join(tmpdir(), `screencast-diff-${stamp()}-${rand()}.png`);
-          try {
-            await runFfmpeg(buildHighlightArgs(args.b, diff.regions, highlighted), 30_000, { signal: extra.signal });
-            images.push(...(await encodeInlineImages([highlighted], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
-          } finally {
-            rmSync(highlighted, { force: true });
-          }
-        }
-        return okResponse(
-          {
-            identical: diff.regions.length === 0,
-            ssim: parseSsim(ssimRun.stderr),
-            meanDiff: Number(diff.meanDiff.toFixed(4)),
-            changedFraction: Number(diff.changedFraction.toFixed(4)),
-            regions: diff.regions,
-            ...(ib.width !== ia.width || ib.height !== ia.height
-              ? { note: `b (${ib.width}x${ib.height}) was compared at a's size (${ia.width}x${ia.height}).` }
-              : {}),
-          },
-          images,
-        );
-      } catch (error) {
-        return errorResponse(error);
+      requireFfmpeg();
+      for (const f of [args.a, args.b]) {
+        requireInput(f);
       }
+      const [ia, ib] = await Promise.all([probeMedia(args.a), probeMedia(args.b)]);
+      if (!ia.width || !ia.height) throw new ScreencastError(`Could not read the size of ${args.a}.`);
+      const size = detectionSize(ia.width, ia.height);
+      const [ra, rb, ssimRun] = await Promise.all([
+        runFfmpegBuffer(buildRawFrameArgs(args.a, size), 30_000, { signal: extra.signal }),
+        runFfmpegBuffer(buildRawFrameArgs(args.b, size), 30_000, { signal: extra.signal }),
+        runCapture(requireFfmpeg().ffmpeg, buildSsimArgs(args.a, args.b, size), 30_000, { signal: extra.signal }),
+      ]);
+      // Map boxes onto b's own pixels so they can be drawn on (and clicked in)
+      // b, per axis: b was stretched to a's aspect ratio (#211).
+      const diff = diffFrames(ra, rb, size.width, size.height, {
+        scaleX: (ib.width ?? ia.width) / size.width,
+        scaleY: (ib.height ?? ia.height) / size.height,
+        pixelThreshold: args.pixelThreshold,
+        ...(args.ignoreRegions?.length ? { ignore: args.ignoreRegions } : {}),
+      });
+
+      const images = [];
+      if (args.returnImage !== false) {
+        // Only returned inline, so it is not left on disk (#209).
+        const highlighted = join(tmpdir(), `screencast-diff-${stamp()}-${rand()}.png`);
+        try {
+          await runFfmpeg(buildHighlightArgs(args.b, diff.regions, highlighted), 30_000, { signal: extra.signal });
+          images.push(...(await encodeInlineImages([highlighted], DEFAULT_MAX_IMAGE_WIDTH, 1)).images);
+        } finally {
+          rmSync(highlighted, { force: true });
+        }
+      }
+      return okResponse(
+        {
+          identical: diff.regions.length === 0,
+          ssim: parseSsim(ssimRun.stderr),
+          meanDiff: Number(diff.meanDiff.toFixed(4)),
+          changedFraction: Number(diff.changedFraction.toFixed(4)),
+          regions: diff.regions,
+          ...(ib.width !== ia.width || ib.height !== ia.height
+            ? { note: `b (${ib.width}x${ib.height}) was compared at a's size (${ia.width}x${ia.height}).` }
+            : {}),
+        },
+        images,
+      );
     },
   );
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { runEditJob, jobTimeoutMs } from "../utils/jobs.js";
@@ -31,37 +31,33 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const info = await probeMedia(args.input);
-        requireAudio(info, args.input);
-        const strength = (args.strength as DenoiseStrength | undefined) ?? "medium";
-        const ext = editOutputExt(args.input, { audio: true });
-        const output = editOutput(args.output, "denoise", ext, { overwrite: args.overwrite });
-        // Measure the noise floor first: afftdn only works when told roughly how
-        // loud the noise is.
-        const scan = await runCapture(requireFfmpeg().ffmpeg, buildNoiseFloorArgs(args.input), jobTimeoutMs(info.durationSec), {
-          signal: extra.signal,
-        });
-        // A failed scan is an error, as chapters' and contact_sheet's are,
-        // not a silent fall back to the default setting (#489).
-        if (scan.code !== 0) throw runFailure("Noise-floor scan", scan);
-        const floor = parseNoiseFloor(scan.stdout);
-        await runEditJob(buildDenoiseArgs(args.input, output, strength, floor), {
-          output,
-          durationSec: info.durationSec,
-          extra,
-        });
-        return okResponse({
-          outputPath: output,
-          strength,
-          noiseFloorDb: floor === null ? null : Number(floor.toFixed(1)),
-          note: "Works best on steady noise (fans, hum, hiss); it does little for intermittent sounds.",
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const info = await probeMedia(args.input);
+      requireAudio(info, args.input);
+      const strength = (args.strength as DenoiseStrength | undefined) ?? "medium";
+      const ext = editOutputExt(args.input, { audio: true });
+      const output = editOutput(args.output, "denoise", ext, { overwrite: args.overwrite });
+      // Measure the noise floor first: afftdn only works when told roughly how
+      // loud the noise is.
+      const scan = await runCapture(requireFfmpeg().ffmpeg, buildNoiseFloorArgs(args.input), jobTimeoutMs(info.durationSec), {
+        signal: extra.signal,
+      });
+      // A failed scan is an error, as chapters' and contact_sheet's are,
+      // not a silent fall back to the default setting (#489).
+      if (scan.code !== 0) throw runFailure("Noise-floor scan", scan);
+      const floor = parseNoiseFloor(scan.stdout);
+      await runEditJob(buildDenoiseArgs(args.input, output, strength, floor), {
+        output,
+        durationSec: info.durationSec,
+        extra,
+      });
+      return okResponse({
+        outputPath: output,
+        strength,
+        noiseFloorDb: floor === null ? null : Number(floor.toFixed(1)),
+        note: "Works best on steady noise (fans, hum, hiss); it does little for intermittent sounds.",
+      });
     },
   );
 }

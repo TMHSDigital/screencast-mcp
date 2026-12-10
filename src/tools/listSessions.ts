@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import { sessionAlive } from "../utils/sessions.js";
 import { listArms } from "../utils/triggers.js";
@@ -27,45 +27,41 @@ export function register(server: McpServer): void {
       annotations: READ_ONLY,
     },
     async (args) => {
-      try {
-        const all = getStore().list();
-        const q = args.query?.toLowerCase();
-        const picked = all
-          .filter((s) => !args.status || args.status.includes(s.status))
-          .filter((s) => !q || [s.label, s.id, s.target, s.outputPath].some((v) => v?.toLowerCase().includes(q)))
-          .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-          .slice(0, args.limit ?? Infinity);
-        // A summary by default (#366): a full record carries segments,
-        // markers, sidecar summaries and the capture plan, and a hundred of
-        // them is tens of KB in the model's context.
-        const sessions = picked.map((s) => {
-          const alive = sessionAlive(s);
-          if (args.full) return { ...s, alive };
-          return {
-            id: s.id,
-            ...(s.label ? { label: s.label } : {}),
-            status: s.status,
-            target: s.target,
-            outputPath: s.outputPath,
-            startedAt: s.startedAt,
-            ...(s.stoppedAt ? { stoppedAt: s.stoppedAt } : {}),
-            durationSec: s.durationSec ?? null,
-            ...(s.endReason ? { endReason: s.endReason } : {}),
-            ...(s.error ? { error: s.error.split("\n")[0] } : {}),
-            alive,
-          };
-        });
-        // Triggered recordings still waiting, and what earlier ones became (#336).
-        const armed = listArms();
-        return okResponse({
-          count: sessions.length,
-          ...(sessions.length < all.length ? { total: all.length } : {}),
-          sessions,
-          ...(armed.length ? { armed } : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      const all = getStore().list();
+      const q = args.query?.toLowerCase();
+      const picked = all
+        .filter((s) => !args.status || args.status.includes(s.status))
+        .filter((s) => !q || [s.label, s.id, s.target, s.outputPath].some((v) => v?.toLowerCase().includes(q)))
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+        .slice(0, args.limit ?? Infinity);
+      // A summary by default (#366): a full record carries segments,
+      // markers, sidecar summaries and the capture plan, and a hundred of
+      // them is tens of KB in the model's context.
+      const sessions = picked.map((s) => {
+        const alive = sessionAlive(s);
+        if (args.full) return { ...s, alive };
+        return {
+          id: s.id,
+          ...(s.label ? { label: s.label } : {}),
+          status: s.status,
+          target: s.target,
+          outputPath: s.outputPath,
+          startedAt: s.startedAt,
+          ...(s.stoppedAt ? { stoppedAt: s.stoppedAt } : {}),
+          durationSec: s.durationSec ?? null,
+          ...(s.endReason ? { endReason: s.endReason } : {}),
+          ...(s.error ? { error: s.error.split("\n")[0] } : {}),
+          alive,
+        };
+      });
+      // Triggered recordings still waiting, and what earlier ones became (#336).
+      const armed = listArms();
+      return okResponse({
+        count: sessions.length,
+        ...(sessions.length < all.length ? { total: all.length } : {}),
+        sessions,
+        ...(armed.length ? { armed } : {}),
+      });
     },
   );
 }

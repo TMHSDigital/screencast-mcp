@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -51,52 +51,48 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      requireFfmpeg();
+      requireInput(args.input);
+      const plan: BadgePlanOptions = { clicks: args.clicks, typing: args.typing, keys: args.keys, lingerSec: args.lingerSec };
+      const { badges, shortcutsLogged } = loadBadges(args.input, args.events, plan);
+      const note =
+        shortcutsLogged === 0
+          ? 'The log names no shortcuts (recorded with keys: "masked"), so only clicks and typing can show.'
+          : undefined;
+      if (badges.length === 0) {
+        return okResponse({ badges: 0, note: "Nothing to show: the log has no clicks, shortcuts, or typing; nothing written." });
+      }
+      const groups = groupBadges(badges);
+      if (args.dryRun) {
+        const assets = prepareKeystrokeAssets(groups.map((g) => g.label), null, "", args.fontFile);
+        return okResponse({
+          dryRun: true,
+          badges: badges.length,
+          plan: badges,
+          ...(assets.fallbackFont && { fallbackFont: assets.fallbackFont }),
+          ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
+          ...(note && { note }),
+        });
+      }
+      const info = await probeMedia(args.input);
+      if (!info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
+      const output = editOutput(args.output, "keys", editOutputExt(args.input), { overwrite: args.overwrite });
+      const work = mkdtempSync(join(tmpdir(), "screencast-keys-"));
       try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const plan: BadgePlanOptions = { clicks: args.clicks, typing: args.typing, keys: args.keys, lingerSec: args.lingerSec };
-        const { badges, shortcutsLogged } = loadBadges(args.input, args.events, plan);
-        const note =
-          shortcutsLogged === 0
-            ? 'The log names no shortcuts (recorded with keys: "masked"), so only clicks and typing can show.'
-            : undefined;
-        if (badges.length === 0) {
-          return okResponse({ badges: 0, note: "Nothing to show: the log has no clicks, shortcuts, or typing; nothing written." });
-        }
-        const groups = groupBadges(badges);
-        if (args.dryRun) {
-          const assets = prepareKeystrokeAssets(groups.map((g) => g.label), null, "", args.fontFile);
-          return okResponse({
-            dryRun: true,
-            badges: badges.length,
-            plan: badges,
-            ...(assets.fallbackFont && { fallbackFont: assets.fallbackFont }),
-            ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
-            ...(note && { note }),
-          });
-        }
-        const info = await probeMedia(args.input);
-        if (!info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-        const output = editOutput(args.output, "keys", editOutputExt(args.input), { overwrite: args.overwrite });
-        const work = mkdtempSync(join(tmpdir(), "screencast-keys-"));
-        try {
-          const assets = prepareKeystrokeAssets(groups.map((g) => g.label), work, "", args.fontFile);
-          const style = { position: args.position, size: args.size, color: args.color };
-          const ffArgs = buildKeystrokeArgs(args.input, output, groups, assets, style, { height: info.height });
-          await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
-          return okResponse({
-            outputPath: output,
-            badges: badges.length,
-            labels: groups.map((g) => g.label),
-            ...(assets.fallbackFont && { fallbackFont: assets.fallbackFont }),
-            ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
-            ...(note && { note }),
-          });
-        } finally {
-          rmSync(work, { recursive: true, force: true });
-        }
-      } catch (error) {
-        return errorResponse(error);
+        const assets = prepareKeystrokeAssets(groups.map((g) => g.label), work, "", args.fontFile);
+        const style = { position: args.position, size: args.size, color: args.color };
+        const ffArgs = buildKeystrokeArgs(args.input, output, groups, assets, style, { height: info.height });
+        await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
+        return okResponse({
+          outputPath: output,
+          badges: badges.length,
+          labels: groups.map((g) => g.label),
+          ...(assets.fallbackFont && { fallbackFont: assets.fallbackFont }),
+          ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
+          ...(note && { note }),
+        });
+      } finally {
+        rmSync(work, { recursive: true, force: true });
       }
     },
   );

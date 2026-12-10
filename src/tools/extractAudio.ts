@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, requireAudio, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { probeMedia, requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -42,25 +42,21 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const format = args.format as AudioFormat;
-        // One probe (#489): every format needs an audio stream, and copy's
-        // codec picks the container.
-        const info = await probeMedia(args.input);
-        requireAudio(info, args.input);
-        const ext = format === "copy" ? copyAudioExtension(info.audioCodec) : EXTENSION[format];
-        const output = editOutput(args.output, "audio", `.${ext}`, { overwrite: args.overwrite, anyContainer: true });
-        await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: info.durationSec, extra });
-        return okResponse({
-          outputPath: output,
-          format,
-          ...(format === "copy" ? { sourceAudioCodec: info.audioCodec } : {}),
-        });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const format = args.format as AudioFormat;
+      // One probe (#489): every format needs an audio stream, and copy's
+      // codec picks the container.
+      const info = await probeMedia(args.input);
+      requireAudio(info, args.input);
+      const ext = format === "copy" ? copyAudioExtension(info.audioCodec) : EXTENSION[format];
+      const output = editOutput(args.output, "audio", `.${ext}`, { overwrite: args.overwrite, anyContainer: true });
+      await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: info.durationSec, extra });
+      return okResponse({
+        outputPath: output,
+        format,
+        ...(format === "copy" ? { sourceAudioCodec: info.audioCodec } : {}),
+      });
     },
   );
 }

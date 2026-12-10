@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { requireInput } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { looseOutput } from "../utils/toolSpec.js";
 import { assertOutputAllowed } from "../utils/paths.js";
 import {
@@ -71,73 +71,69 @@ export function register(server: McpServer): void {
       annotations: EDITS_MARKERS,
     },
     async (args) => {
-      try {
-        if (!args.sessionId && !args.input) throw new ScreencastError("Pass sessionId or input.");
-        const action = args.action ?? "add";
-        const store = getStore();
+      if (!args.sessionId && !args.input) throw new ScreencastError("Pass sessionId or input.");
+      const action = args.action ?? "add";
+      const store = getStore();
 
-        if (action === "list") {
-          let markers: Marker[];
-          let path: string;
-          if (args.sessionId) {
-            const record = store.get(args.sessionId);
-            if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-            markers = [...(record.markers ?? [])].sort((a, b) => a.t - b.t);
-            path = markersPath(record.outputPath);
-          } else {
-            requireInput(args.input!);
-            markers = readMarkers(args.input!);
-            path = markersPath(args.input!);
-          }
-          return okResponse({ markers: numbered(markers), count: markers.length, markersPath: path });
-        }
-
-        if (action !== "add") {
-          const edit = markerEdit(args);
-          if (args.sessionId) {
-            const res = editSessionMarker(store, args.sessionId, edit);
-            return okResponse({
-              sessionId: args.sessionId,
-              markers: numbered(res.markers),
-              count: res.count,
-              markersPath: res.markersPath,
-              ...(res.warning ? { warning: res.warning } : {}),
-            });
-          }
-          const input = args.input!;
-          requireInput(input);
-          assertOutputAllowed(markersPath(input));
-          const markers = editMarker(readMarkers(input), edit);
-          const path = writeMarkers(input, markers);
-          return okResponse({ markers: numbered(markers), count: markers.length, markersPath: path });
-        }
-
-        if (!args.label) throw new ScreencastError("Pass label for the new marker.");
+      if (action === "list") {
+        let markers: Marker[];
+        let path: string;
         if (args.sessionId) {
-          const res = addSessionMarker(store, args.sessionId, args.label, args.at);
+          const record = store.get(args.sessionId);
+          if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
+          markers = [...(record.markers ?? [])].sort((a, b) => a.t - b.t);
+          path = markersPath(record.outputPath);
+        } else {
+          requireInput(args.input!);
+          markers = readMarkers(args.input!);
+          path = markersPath(args.input!);
+        }
+        return okResponse({ markers: numbered(markers), count: markers.length, markersPath: path });
+      }
+
+      if (action !== "add") {
+        const edit = markerEdit(args);
+        if (args.sessionId) {
+          const res = editSessionMarker(store, args.sessionId, edit);
           return okResponse({
             sessionId: args.sessionId,
-            marker: { t: r3(res.t), label: cleanLabel(args.label) },
+            markers: numbered(res.markers),
             count: res.count,
             markersPath: res.markersPath,
-            ...(res.live ? { live: true } : {}),
             ...(res.warning ? { warning: res.warning } : {}),
           });
         }
         const input = args.input!;
-        if (args.at === undefined) throw new ScreencastError("Pass at (video seconds) to mark a file.");
         requireInput(input);
         assertOutputAllowed(markersPath(input));
-        const markers = insertMarker(readMarkers(input), { t: args.at, label: args.label, at: new Date().toISOString() });
+        const markers = editMarker(readMarkers(input), edit);
         const path = writeMarkers(input, markers);
-        return okResponse({
-          marker: { t: r3(args.at), label: cleanLabel(args.label) },
-          count: markers.length,
-          markersPath: path,
-        });
-      } catch (error) {
-        return errorResponse(error);
+        return okResponse({ markers: numbered(markers), count: markers.length, markersPath: path });
       }
+
+      if (!args.label) throw new ScreencastError("Pass label for the new marker.");
+      if (args.sessionId) {
+        const res = addSessionMarker(store, args.sessionId, args.label, args.at);
+        return okResponse({
+          sessionId: args.sessionId,
+          marker: { t: r3(res.t), label: cleanLabel(args.label) },
+          count: res.count,
+          markersPath: res.markersPath,
+          ...(res.live ? { live: true } : {}),
+          ...(res.warning ? { warning: res.warning } : {}),
+        });
+      }
+      const input = args.input!;
+      if (args.at === undefined) throw new ScreencastError("Pass at (video seconds) to mark a file.");
+      requireInput(input);
+      assertOutputAllowed(markersPath(input));
+      const markers = insertMarker(readMarkers(input), { t: args.at, label: args.label, at: new Date().toISOString() });
+      const path = writeMarkers(input, markers);
+      return okResponse({
+        marker: { t: r3(args.at), label: cleanLabel(args.label) },
+        count: markers.length,
+        markersPath: path,
+      });
     },
   );
 }

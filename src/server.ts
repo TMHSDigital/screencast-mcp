@@ -179,20 +179,22 @@ export function createServer(options: { toolsets?: string } = {}): McpServer {
 
 /** Records every tool registered from here on, by name, so toolsets can
  * remove the ones not selected (#214), and checks every call's path
- * arguments before its handler runs (network paths, input confinement). */
-function captureRegisteredTools(server: McpServer): Map<string, RegisteredTool> {
+ * arguments before its handler runs (network paths, input confinement).
+ * Whatever a handler throws becomes an error result here, once, for every
+ * tool (#500), so no handler needs its own try/catch for that. */
+export function captureRegisteredTools(server: McpServer): Map<string, RegisteredTool> {
   const tools = new Map<string, RegisteredTool>();
   const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
   server.registerTool = ((...args: unknown[]) => {
     const last = args.length - 1;
     const handler = args[last] as (input: unknown, extra: unknown) => unknown;
-    args[last] = (input: unknown, extra: unknown) => {
+    args[last] = async (input: unknown, extra: unknown) => {
       try {
         assertArgPaths(input);
+        return await handler(input, extra);
       } catch (err) {
         return errorResponse(err);
       }
-      return handler(input, extra);
     };
     const tool = register(...args);
     tools.set(args[0] as string, tool);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { resumeSession } from "../utils/recorder.js";
@@ -21,34 +21,30 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args) => {
-      try {
-        const store = getStore();
-        const record = store.get(args.sessionId);
-        if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
-        assertNoOtherSessionOp(store, record.id, "resume");
-        if (record.status === "recording") {
-          return okResponse({
-            sessionId: record.id,
-            status: "recording",
-            recordedSec: r3(recordedSec(record.segments?.parts ?? [])),
-            note: "Already recording.",
-          });
-        }
-        const { ffmpeg } = requireFfmpeg();
-        // Resuming continues the capture the user approved at start (same
-        // target, settings, and cap), so it is not asked again.
-        const res = await resumeSession(store, record, ffmpeg);
-        logMessage("notice", `Recording ${record.id} resumed.`, { sessionId: record.id });
+      const store = getStore();
+      const record = store.get(args.sessionId);
+      if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
+      assertNoOtherSessionOp(store, record.id, "resume");
+      if (record.status === "recording") {
         return okResponse({
           sessionId: record.id,
           status: "recording",
-          recordedSec: r3(res.recordedSec),
-          pid: res.record.pid,
-          ...(res.capSec > 0 ? { remainingSec: res.capSec } : {}),
+          recordedSec: r3(recordedSec(record.segments?.parts ?? [])),
+          note: "Already recording.",
         });
-      } catch (error) {
-        return errorResponse(error);
       }
+      const { ffmpeg } = requireFfmpeg();
+      // Resuming continues the capture the user approved at start (same
+      // target, settings, and cap), so it is not asked again.
+      const res = await resumeSession(store, record, ffmpeg);
+      logMessage("notice", `Recording ${record.id} resumed.`, { sessionId: record.id });
+      return okResponse({
+        sessionId: record.id,
+        status: "recording",
+        recordedSec: r3(res.recordedSec),
+        pid: res.record.pid,
+        ...(res.capSec > 0 ? { remainingSec: res.capSec } : {}),
+      });
     },
   );
 }

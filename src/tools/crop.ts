@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -28,23 +28,19 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        const { width, height, durationSec } = await probeMedia(args.input);
-        const ext = editOutputExt(args.input);
-        const output = editOutput(args.output, "crop", ext, { overwrite: args.overwrite });
-        const ffArgs = buildCropArgs(
-          args.input,
-          output,
-          { x: args.x, y: args.y, width: args.width, height: args.height },
-          { width, height },
-        );
-        await runEditJob(ffArgs, { output, durationSec, extra });
-        return okResponse({ outputPath: output });
-      } catch (error) {
-        return errorResponse(error);
-      }
+      requireFfmpeg();
+      requireInput(args.input);
+      const { width, height, durationSec } = await probeMedia(args.input);
+      const ext = editOutputExt(args.input);
+      const output = editOutput(args.output, "crop", ext, { overwrite: args.overwrite });
+      const ffArgs = buildCropArgs(
+        args.input,
+        output,
+        { x: args.x, y: args.y, width: args.width, height: args.height },
+        { width, height },
+      );
+      await runEditJob(ffArgs, { output, durationSec, extra });
+      return okResponse({ outputPath: output });
     },
   );
 }
