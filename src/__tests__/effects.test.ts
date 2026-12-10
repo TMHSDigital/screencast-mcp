@@ -14,7 +14,18 @@ describe("filterColor", () => {
   it("accepts names and hex, and refuses anything that could break the graph", () => {
     expect(filterColor(undefined)).toBe("black");
     expect(filterColor("#ff8800")).toBe("0xff8800");
-    expect(() => filterColor("red:enable=1")).toThrow(/Not a color/);
+    expect(() => filterColor("red:enable=1")).toThrow(/Invalid color/);
+  });
+  it("takes what every other color option takes: 0x hex and @alpha (#501)", () => {
+    expect(filterColor("0xFF8800")).toBe("0xFF8800");
+    expect(filterColor("white@0.5")).toBe("white@0.5");
+    expect(filterColor("#ff8800@0.25")).toBe("0xff8800@0.25");
+    expect(fadeParts({ in: 1, color: "white@0.5" }, { width: 320, height: 240, fps: 30 }, 10, "t").video).toBe("fade=t=in:st=0:d=1:color=white@0.5");
+  });
+  it("names the field, and refuses @alpha where asked", () => {
+    expect(() => filterColor("blurple", "white", "border color")).toThrow(/Invalid border color "blurple": not a color name ffmpeg knows/);
+    expect(() => filterColor("green@0.5", "black", "key color", { alpha: false })).toThrow(/key color "green@0.5": this color takes no @alpha/);
+    expect(filterColor("green", "black", "key color", { alpha: false })).toBe("green");
   });
 });
 

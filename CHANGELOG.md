@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- One color check for every tool and pipeline step. A color is a name ffmpeg knows, or a hex value (`#RRGGBB`, `#RRGGBBAA`, or the same with `0x`), each optionally with `@alpha` (`white@0.5`). Before, the same string could work in one step and be refused in another.
+  - `fade`, and an overlay layer's `border`, now take `0x` hex and `@alpha`, as callouts, redaction, title cards, backdrops, keystroke badges and click rings already did.
+  - Those others now refuse a color ffmpeg would not accept (an unknown name, `#FFF`, an alpha above 1) before any work starts, with the reason, instead of failing inside ffmpeg mid-render. `grey` gets a hint: ffmpeg spells it `gray`.
+  - An overlay layer's `key` color still takes no `@alpha`: it is matched, not drawn.
+
 ## [0.67.0] - 2026-12-09
 
 ### Added

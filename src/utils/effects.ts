@@ -9,6 +9,7 @@
  */
 import { ScreencastError } from "./errors.js";
 import { r3 } from "./num.js";
+import { validateColor } from "./validate.js";
 
 /** Reverse buffers every frame of the range in memory. */
 export const MAX_REVERSE_SEC = 30;
@@ -29,10 +30,10 @@ export interface Frame {
   fps: number;
 }
 
-/** A color the filters accept: a name or #rrggbb, nothing that could break out of the graph. */
-export function filterColor(c: string | undefined, fallback = "black"): string {
-  const v = c ?? fallback;
-  if (!/^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-zA-Z]{3,20})$/.test(v)) throw new ScreencastError(`Not a color: "${v}" (a name like black, or #rrggbb).`);
+/** A color for a filter option that wants hex as 0x: checked by the one
+ * color check (validateColor), then #rrggbb becomes 0xrrggbb. */
+export function filterColor(c: string | undefined, fallback = "black", label = "color", opts: { alpha?: boolean } = {}): string {
+  const v = validateColor(c ?? fallback, label, opts);
   return v.startsWith("#") ? `0x${v.slice(1)}` : v;
 }
 

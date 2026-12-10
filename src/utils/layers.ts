@@ -161,7 +161,7 @@ export function decorParts(l: Layer, w: number, h: number, tag: string): { fragm
   let W = w;
   let H = h;
   if (l.key) {
-    const c = filterColor(l.key.color);
+    const c = filterColor(l.key.color, "black", "key color", { alpha: false });
     f.push(`colorkey=color=${c}:similarity=${l.key.similarity ?? 0.3}:blend=${l.key.blend ?? 0.1}`);
     // Green or blue spill on the edges goes grey.
     if (/^0x(00ff00|00b140)$/i.test(c) || c === "green" || c === "lime") f.push("despill=type=green");
@@ -179,7 +179,7 @@ export function decorParts(l: Layer, w: number, h: number, tag: string): { fragm
   if (l.border) {
     if (l.key) throw new ScreencastError("border does not combine with key: the plate behind would show through the keyed color.");
     const b = l.border.width;
-    const color = filterColor(l.border.color, "white");
+    const color = filterColor(l.border.color, "white", "border color");
     const W2 = W + 2 * b;
     const H2 = H + 2 * b;
     const plate = `color=c=${color}:s=${W2}x${H2},format=rgba${r > 0 ? `,${roundedMask(r + b, "255")}` : ""}`;

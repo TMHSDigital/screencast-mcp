@@ -90,6 +90,12 @@ describe("layerSteps", () => {
 });
 
 describe("webcam framing (#425)", () => {
+  it("a border may be see-through; a key color may not carry an alpha (#501)", () => {
+    expect(decorParts({ file: "cam.mp4", border: { width: 4, color: "white@0.5" } }, 320, 240, "t").fragment).toContain("color=c=white@0.5:s=328x248");
+    expect(decorParts({ file: "cam.mp4", key: { color: "0x00FF00" } }, 320, 240, "t").fragment).toContain("colorkey=color=0x00FF00");
+    expect(() => decorParts({ file: "cam.mp4", key: { color: "green@0.5" } }, 320, 240, "t")).toThrow(/key color "green@0.5": this color takes no @alpha/);
+    expect(() => decorParts({ file: "cam.mp4", border: { width: 4, color: "blurple" } }, 320, 240, "t")).toThrow(/border color/);
+  });
   it("keys a green screen and despills it", () => {
     const d = decorParts({ file: "cam.mp4", key: { color: "#00ff00" } }, 320, 240, "t");
     expect(d.fragment).toBe("colorkey=color=0x00ff00:similarity=0.3:blend=0.1,despill=type=green");
