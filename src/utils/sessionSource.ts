@@ -9,7 +9,6 @@ import { existsSync } from "node:fs";
 import { getStore } from "../context.js";
 import { ScreencastError } from "./errors.js";
 import { eventPaths } from "./events.js";
-import { whenFinalized } from "./finalizers.js";
 import { readMarkers, type Marker } from "./chapters.js";
 import type { SessionRecord } from "./sessions.js";
 
@@ -27,12 +26,13 @@ export interface SessionMedia {
 /** A stopped, finalized session by id. Throws with the shared wording when it
  * is unknown, still running, or its recording is gone. */
 export async function resolveSession(sessionId: string): Promise<SessionRecord> {
-  const record = getStore().get(sessionId);
+  const store = getStore();
+  const record = store.get(sessionId);
   if (!record) throw new ScreencastError(`No session with id "${sessionId}".`);
   if (record.status === "recording" || record.status === "paused") {
     throw new ScreencastError("The recording is still running; stop_recording it first.");
   }
-  await whenFinalized(record.id);
+  await store.whenFinalized(record.id);
   if (!existsSync(record.outputPath)) throw new ScreencastError(`The session's recording is missing: ${record.outputPath}`);
   return record;
 }

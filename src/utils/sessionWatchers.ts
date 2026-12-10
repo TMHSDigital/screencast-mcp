@@ -30,7 +30,6 @@ import { editOutput } from "./editTool.js";
 import { logMessage } from "./logging.js";
 import { MAX_LABEL } from "./chapters.js";
 import { eventPaths, prepareEventPaths, stopEventLogger, summarizeEvents, writeEventsFile, type CaptureFrame, type HotkeyAction, type KeyMode } from "./events.js";
-import { trackFinalizer } from "./finalizers.js";
 
 /** start_recording's saveWhen (#356). */
 export interface SaveWhen {
@@ -95,12 +94,12 @@ export function trackEventLog(
 ): void {
   if (o.replay) {
     const exited = new Promise<void>((resolve) => o.child.once("exit", () => resolve()));
-    trackFinalizer(id, exited.then(() => stopEventLogger(o.logger)));
+    store.trackFinalizer(id, exited.then(() => stopEventLogger(o.logger)));
     return;
   }
   const frame = o.frame;
   if (!frame) return;
-  trackFinalizer(
+  store.trackFinalizer(
     id,
     store.sessionEnded(id)
       .then(async () => {
@@ -144,7 +143,7 @@ export function trackPerf(store: SessionStore, id: string, o: { output: string; 
   sampler.start();
   const path = perfPath(o.output);
   store.tryUpdate(id, { perf: { path } });
-  trackFinalizer(
+  store.trackFinalizer(
     id,
     store.sessionEnded(id).then(async () => {
       try {
@@ -167,7 +166,7 @@ export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<Log
   const path = logsPath(o.output);
   const sources = o.logs.map((l) => l.label ?? basename(l.path));
   store.tryUpdate(id, { logs: { path, sources } });
-  trackFinalizer(
+  store.trackFinalizer(
     id,
     store.sessionEnded(id).then(async () => {
       try {

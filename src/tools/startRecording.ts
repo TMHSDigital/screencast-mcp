@@ -60,7 +60,6 @@ import { MAX_REPLAY_SEC, MIN_REPLAY_SEC, discardReplay, planReplayBuffer, prepar
 import { overwriteField } from "../utils/editTool.js";
 import { DEFAULT_KEY_MODE, eventPaths, hotkeysTaken, prepareEventPaths, startEventLogger, stopEventLogger, type HotkeyAction, type KeyMode } from "../utils/events.js";
 import { parseCaptureStart } from "../utils/clock.js";
-import { trackFinalizer } from "../utils/finalizers.js";
 import { hotkeyHandler, markRestores, textWatcher, trackEventLog, trackLogs, trackPerf, watchSaveWhen, watchStopWhen, windowExists } from "../utils/sessionWatchers.js";
 // Moved to utils/sessionWatchers.ts (#480); tests import them from here.
 export { hotkeyHandler, textOnTarget, textWatcher, trackLogs, trackPerf, watchSaveWhen } from "../utils/sessionWatchers.js";
@@ -658,9 +657,9 @@ async function startOnce(
   res.handOff();
   const logger = res.logger;
   const pin = res.pin;
-  if (pin) trackFinalizer(id, store.sessionEnded(id).then(() => pin.release()));
+  if (pin) store.trackFinalizer(id, store.sessionEnded(id).then(() => pin.release()));
   // A window restored for the recording is minimized again when it ends (#387).
-  if (prep.capture.restored) trackFinalizer(id, store.sessionEnded(id).then(() => minimizeRestored(prep.capture)));
+  if (prep.capture.restored) store.trackFinalizer(id, store.sessionEnded(id).then(() => minimizeRestored(prep.capture)));
   if (backend === "wgc") markRestores(store, id, child);
   if (logger && evPaths) trackEventLog(store, id, { logger, evPaths, keyMode, startMs, frame, replay, child });
   // Keep the on-disk record consistent if the child dies on its own: a

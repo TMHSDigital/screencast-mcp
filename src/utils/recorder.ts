@@ -8,7 +8,6 @@ import { mkdirSync, rmSync } from "node:fs";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { logMessage, StderrWatch , type CaptureStats } from "./logging.js";
 import { parseCaptureStart } from "./clock.js";
-import { whenFinalized } from "./finalizers.js";
 import { buildCaptureArgs } from "./targets.js";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
 import { joinSegments, withSessionOp } from "./lifecycle.js";
@@ -178,7 +177,7 @@ async function probeEnded(store: SessionStore, record: SessionRecord): Promise<v
 
 async function finalizeSegments(store: SessionStore, record: SessionRecord): Promise<void> {
   const tools = requireFfmpeg();
-  await whenFinalized(record.id);
+  await store.whenFinalized(record.id);
   const { patch, error } = await joinSegments(record, tools);
   const durationSec = await probeDuration(record.outputPath, { ffprobe: tools.ffprobe });
   store.tryUpdate(record.id, { ...patch, durationSec: durationSec ?? undefined, ...(error ? { error } : {}) });

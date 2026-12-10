@@ -20,7 +20,7 @@ import {
   stopEventLogger,
   writeEventsFile,
 } from "../utils/events.js";
-import { trackFinalizer, whenFinalized } from "../utils/finalizers.js";
+import { SessionStore } from "../utils/sessions.js";
 import { commandLineLength } from "../utils/powershell.js";
 
 type FakeHelper = EventEmitter & {
@@ -196,15 +196,17 @@ describe("writeEventsFile (#298)", () => {
 });
 
 describe("whenFinalized (#298)", () => {
+  // Finalizers live on the store (#483); these never touch its file.
+  const store = new SessionStore(join(tmpdir(), "sc-finalizers-unused.json"));
   it("resolves at once for a session with no finalizer", async () => {
-    await expect(whenFinalized("nobody")).resolves.toBeUndefined();
+    await expect(store.whenFinalized("nobody")).resolves.toBeUndefined();
   });
 
   it("waits for the tracked conversion", async () => {
     let done!: () => void;
-    trackFinalizer("fin-1", new Promise<void>((r) => (done = r)));
+    store.trackFinalizer("fin-1", new Promise<void>((r) => (done = r)));
     let resolved = false;
-    const p = whenFinalized("fin-1").then(() => (resolved = true));
+    const p = store.whenFinalized("fin-1").then(() => (resolved = true));
     await new Promise((r) => setTimeout(r, 10));
     expect(resolved).toBe(false);
     done();
@@ -213,9 +215,9 @@ describe("whenFinalized (#298)", () => {
   });
 
   it("gives up on a conversion that hangs", async () => {
-    trackFinalizer("fin-2", new Promise<void>(() => {}));
+    store.trackFinalizer("fin-2", new Promise<void>(() => {}));
     const t0 = Date.now();
-    await whenFinalized("fin-2", 30);
+    await store.whenFinalized("fin-2", 30);
     expect(Date.now() - t0).toBeLessThan(1000);
   });
 });

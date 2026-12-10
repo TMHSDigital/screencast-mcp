@@ -51,7 +51,6 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 const { getStore } = await import("../context.js");
 const { hotkeyHandler, trackLogs, trackPerf, watchSaveWhen } = await import("../tools/startRecording.js");
-const { whenFinalized } = await import("../utils/finalizers.js");
 const store = getStore();
 
 let n = 0;
@@ -203,7 +202,7 @@ describe("perf and logs sidecars (#484)", () => {
     const path = store.get(id)!.perf!.path;
     expect(store.get(id)!.perf).toEqual({ path });
     store.endSession(id);
-    await whenFinalized(id);
+    await store.whenFinalized(id);
     const lines = readFileSync(path, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l) as { t: number; cpu: number });
     expect(lines.map((l) => l.t)).toEqual([1, 2, 3]);
     expect(store.get(id)!.perf!.summary).toMatchObject({ samples: 3, peakSysCpu: 60, peakCpu: 97, peakRssMB: 130, rssGrowthMB: 30, process: { pid: 4242, exe: "app.exe" } });
@@ -226,7 +225,7 @@ describe("perf and logs sidecars (#484)", () => {
     expect(followed).toBe(true);
     expect(store.get(id)!.logs).toMatchObject({ sources: ["app", "worker.log"] });
     store.endSession(id);
-    await whenFinalized(id);
+    await store.whenFinalized(id);
     const rec = store.get(id)!.logs!;
     expect(rec).toMatchObject({ count: 2, errors: 1 });
     const lines = readFileSync(rec.path, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l) as { t: number; line: string });
@@ -238,7 +237,7 @@ describe("perf and logs sidecars (#484)", () => {
     const tailer = { follow: () => {}, stop: async () => Promise.reject(new Error("log rotated away")) };
     trackLogs(store, id, { tailer, logs: [{ path: "C:/logs/app.log" }], output: store.get(id)!.outputPath, startMs: Date.now() });
     store.endSession(id);
-    await whenFinalized(id);
+    await store.whenFinalized(id);
     expect(store.get(id)!.logs).toMatchObject({ error: "log rotated away" });
     expect(store.get(id)!.logs!.count).toBeUndefined();
   });
@@ -250,7 +249,7 @@ describe("perf and logs sidecars (#484)", () => {
     await settle();
     expect(store.get(id)!.perf!.summary).toBeUndefined();
     store.endSession(id);
-    await whenFinalized(id);
+    await store.whenFinalized(id);
     expect(store.get(id)!.perf!.summary).toMatchObject({ samples: 0 });
   });
 });

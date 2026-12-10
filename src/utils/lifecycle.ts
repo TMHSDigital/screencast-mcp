@@ -10,7 +10,6 @@ import { rmSync, writeFileSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
 import { finishReplay, replayEventsPatch, type ReplayStopResult } from "./replay.js";
-import { whenFinalized } from "./finalizers.js";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { wgcStopFile } from "./wgc.js";
 import { encoderArgs } from "./gpu.js";
@@ -363,7 +362,7 @@ async function runStop(
     store.endSession(record.id);
     store.clearPaused(record.id);
     // The input event log converts once ffmpeg has exited (#118).
-    await whenFinalized(record.id);
+    await store.whenFinalized(record.id);
     // Segments after pauses are joined into outputPath, and a webcam lined up
     // with the recording (#200).
     let segments: StopResult["segments"];

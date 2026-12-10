@@ -7,13 +7,16 @@ import { describe, it, expect, afterAll, beforeEach, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { SessionRecord } from "../utils/sessions.js";
+import { SessionStore, type SessionRecord } from "../utils/sessions.js";
 
 const sessions = new Map<string, Partial<SessionRecord>>();
-vi.mock("../context.js", () => ({ getStore: () => ({ get: (id: string) => sessions.get(id) }) }));
+// Finalizers come from a real store (#483); records from the map.
+const finalizers = new SessionStore(join(tmpdir(), "sc-sessionsource-unused.json"));
+vi.mock("../context.js", () => ({
+  getStore: () => ({ get: (id: string) => sessions.get(id), whenFinalized: (id: string) => finalizers.whenFinalized(id) }),
+}));
 
 const { resolveSession, resolveSessionMedia } = await import("../utils/sessionSource.js");
-const { trackFinalizer } = await import("../utils/finalizers.js");
 
 const dir = mkdtempSync(join(tmpdir(), "sessionsource-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -55,7 +58,7 @@ describe("resolveSessionMedia (#395)", () => {
     add("fin", { events: { path: events } as SessionRecord["events"] });
     let finish!: () => void;
     // The event log only appears once the finalizer runs, as after ffmpeg exits.
-    trackFinalizer("fin", new Promise<void>((r) => (finish = r)).then(() => writeFileSync(events, "")));
+    finalizers.trackFinalizer("fin", new Promise<void>((r) => (finish = r)).then(() => writeFileSync(events, "")));
     let settled = false;
     const pending = resolveSessionMedia({ sessionId: "fin" }).then((m) => {
       settled = true;

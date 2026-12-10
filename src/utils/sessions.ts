@@ -497,6 +497,29 @@ export class SessionStore {
     return this.endEntry(id).promise;
   }
 
+  /** Work that finishes a session's sidecars after ffmpeg exits (the event
+   * log, app logs, perf samples), per store (#483). */
+  private finalizers = new Map<string, Promise<void>>();
+
+  /** Track work that finishes a session's sidecars; several (the event log,
+   * app logs) combine into one wait. */
+  trackFinalizer(id: string, work: Promise<void>): void {
+    const prev = this.finalizers.get(id);
+    const done = prev ? Promise.all([prev, work]).then(() => {}) : work;
+    this.finalizers.set(id, done);
+    void done.finally(() => {
+      if (this.finalizers.get(id) === done) this.finalizers.delete(id);
+    });
+  }
+
+  /** Wait for the session's finalizers, at most `timeoutMs`: stop_recording
+   * reports the finished event log instead of racing it. */
+  async whenFinalized(id: string, timeoutMs = 10_000): Promise<void> {
+    const done = this.finalizers.get(id);
+    if (!done) return;
+    await Promise.race([done, new Promise((r) => setTimeout(r, timeoutMs))]);
+  }
+
   /** Mark the session's capture as over. Idempotent. */
   endSession(id: string): void {
     this.endEntry(id).resolve();
