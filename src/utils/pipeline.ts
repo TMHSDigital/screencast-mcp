@@ -491,6 +491,25 @@ interface StepCtx {
   trimRange: (s: { start: number; end?: number; duration?: number; }, at: number) => { start: number; end: number; };
 }
 
+/** The bookkeeping of a step that changes the clock (#478): its video and
+ * audio filters go on, the audio is re-encoded, the length becomes
+ * `newDur(length)` when it is known, and `timeOp` (if any) tells later steps
+ * and the sidecars how times moved. Forgetting one of these gave a silently
+ * wrong render or sidecar timing, so the six timing planners share it. */
+function retime(
+  state: PlanState,
+  chain: (filter: string) => void,
+  parts: { video: string; audio: string },
+  timeOp: TimeOp | null,
+  newDur: (dur: number) => number,
+): void {
+  chain(parts.video);
+  state.audio.push(parts.audio);
+  state.audioReencode = true;
+  if (state.dur !== null) state.dur = newDur(state.dur);
+  if (timeOp) state.timeOps.push(timeOp);
+}
+
 /** One planner per op (#478). The mapped type makes a new op a compile
  * error until it has a planner here. */
 const PLANNERS: { [K in PipelineStep["op"]]: (s: Extract<PipelineStep, { op: K }>, state: PlanState, ctx: StepCtx) => void } = {
@@ -571,25 +590,19 @@ function planSpeed(s: Extract<PipelineStep, { op: "speed" }>, state: PlanState, 
   if (s.segments) {
     // Ranged fast-forward (#320), on this step's clock.
     const ranges = checkSpeedRanges(s.segments, state.dur);
-    const f = speedRangeFilters(ranges, state.fps);
-    chain(f.video);
-    state.audio.push(f.audio);
-    state.audioReencode = true;
     const saved = rangesSavedSec(ranges);
-    if (state.dur !== null) state.dur -= saved;
-    state.timeOps.push({ op: "cut", spans: ranges });
+    retime(state, chain, speedRangeFilters(ranges, state.fps), { op: "cut", spans: ranges }, (d) => d - saved);
     state.summary.push(`speed up ${ranges.length} range(s), ${r3(saved)}s saved`);
     return;
   }
   const factor = s.factor!;
   if (!Number.isFinite(factor) || factor <= 0) throw new ScreencastError(`step ${at}: speed factor must be positive.`);
   if (s.interpolate && factor >= 1) throw new ScreencastError(`step ${at}: interpolate is for slow motion (factor below 1).`);
-  if (state.dur !== null) state.dur /= factor;
-  // Slow motion fills the stretched gaps with blended or synthesized frames (#421).
-  chain(`setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, state.dur)}` : ""}`);
-  state.audio.push(atempoChain(factor));
-  state.audioReencode = true;
-  state.timeOps.push({ op: "speed", factor });
+  // Slow motion fills the stretched gaps with blended or synthesized frames
+  // (#421), over the new length.
+  const newDur = state.dur === null ? null : state.dur / factor;
+  const video = `setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, newDur)}` : ""}`;
+  retime(state, chain, { video, audio: atempoChain(factor) }, { op: "speed", factor }, (d) => d / factor);
   state.summary.push(`speed x${factor}${s.interpolate ? `, ${s.interpolate} interpolated` : ""}`);
 }
 
@@ -699,11 +712,7 @@ function planCut(s: Extract<PipelineStep, { op: "cut" }>, state: PlanState, ctx:
   if (state.dur !== null && removed >= state.dur - 0.05) throw new ScreencastError(`step ${at}: the cuts remove the whole video.`);
   const f = cutFilters(cuts);
   for (const c of cuts) mark(c.end, `step ${at} cut join`);
-  chain(f.video);
-  state.audio.push(f.audio);
-  state.audioReencode = true;
-  if (state.dur !== null) state.dur -= removed;
-  state.timeOps.push({ op: "cut", spans: cuts });
+  retime(state, chain, f, { op: "cut", spans: cuts }, (d) => d - removed);
   state.summary.push(`cut ${cuts.length} range(s), ${r3(removed)}s removed`);
 }
 
@@ -719,24 +728,15 @@ function planCutIdle(s: Extract<PipelineStep, { op: "cut_idle" }>, state: PlanSt
     // Fast-forward the idle stretches instead of cutting them (#320).
     const factor = s.factor ?? DEFAULT_IDLE_FACTOR;
     const ranges = cuts.map((c) => ({ ...c, factor }));
-    const f = speedRangeFilters(ranges, state.fps);
-    chain(f.video);
-    state.audio.push(f.audio);
-    state.audioReencode = true;
     const saved = rangesSavedSec(ranges);
-    if (state.dur !== null) state.dur -= saved;
-    state.timeOps.push({ op: "cut", spans: ranges });
+    retime(state, chain, speedRangeFilters(ranges, state.fps), { op: "cut", spans: ranges }, (d) => d - saved);
     state.summary.push(`cut_idle ${cuts.length} stretch(es) sped up x${factor}, ${r3(saved)}s saved`);
     return;
   }
   const f = cutFilters(cuts);
   for (const c of cuts) mark(c.end, `step ${at} cut join`);
-  chain(f.video);
-  state.audio.push(f.audio);
-  state.audioReencode = true;
   const removed = cuts.reduce((sum, c) => sum + (c.end - c.start), 0);
-  if (state.dur !== null) state.dur -= removed;
-  state.timeOps.push({ op: "cut", spans: cuts });
+  retime(state, chain, f, { op: "cut", spans: cuts }, (d) => d - removed);
   state.summary.push(`cut_idle ${cuts.length} stretch(es), ${r3(removed)}s removed`);
 }
 
@@ -972,11 +972,7 @@ function planFade(s: Extract<PipelineStep, { op: "fade" }>, state: PlanState, ct
 function planFreeze(s: Extract<PipelineStep, { op: "freeze" }>, state: PlanState, ctx: StepCtx): void {
   const { at, chain, mark, tag } = ctx;
   const f = freezeParts(s.at, s.duration, state.dur, tag);
-  chain(f.video);
-  state.audio.push(f.audio);
-  state.audioReencode = true;
-  if (state.dur !== null) state.dur += s.duration;
-  state.timeOps.push({ op: "shift", sec: s.duration, at: s.at });
+  retime(state, chain, f, { op: "shift", sec: s.duration, at: s.at }, (d) => d + s.duration);
   // After its own shift: the held frame starts where the freeze is.
   mark(s.at, `step ${at} freeze`);
   state.summary.push(`freeze ${s.duration}s at ${s.at}s`);
@@ -987,13 +983,9 @@ function planReverse(s: Extract<PipelineStep, { op: "reverse" }>, state: PlanSta
   const mode = s.mode ?? "replace";
   const f = reverseParts(s.start, s.end, mode, state.dur, tag);
   mark(s.start, `step ${at} reverse`);
-  chain(f.video);
-  state.audio.push(f.audio);
-  state.audioReencode = true;
-  if (f.addedSec > 0) {
-    state.timeOps.push({ op: "shift", sec: f.addedSec, at: Math.min(s.end, state.dur ?? s.end) });
-    if (state.dur !== null) state.dur += f.addedSec;
-  }
+  // A boomerang adds its reversed copy after the range; replace keeps the length.
+  const shift: TimeOp | null = f.addedSec > 0 ? { op: "shift", sec: f.addedSec, at: Math.min(s.end, state.dur ?? s.end) } : null;
+  retime(state, chain, f, shift, (d) => (shift ? d + f.addedSec : d));
   state.summary.push(`reverse ${s.start}-${s.end}s${mode === "boomerang" ? " (boomerang)" : ""}`);
 }
 
