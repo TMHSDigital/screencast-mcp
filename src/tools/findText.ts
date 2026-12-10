@@ -174,17 +174,8 @@ export function register(server: McpServer): void {
   );
 }
 
-type Args = {
-  input?: string;
-  target?: string;
-  scanEverySec?: number;
-  maxFrames?: number;
-  query?: string;
-  regex?: boolean;
-  redact?: boolean;
-  returnImage?: boolean;
-  language?: string;
-};
+/** The tool's arguments, inferred from its schema so the two cannot disagree (#500). */
+type Args = z.infer<z.ZodObject<typeof inputSchema>>;
 
 /** Whole-clip scan (#204): OCR a frame every scanEverySec seconds (widened to
  * fit maxFrames) and report each match with its time. A redaction window runs
