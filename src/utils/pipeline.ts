@@ -31,7 +31,7 @@ import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
 import { keyframesToViews, planClickZoom, ringFilters, zoomFilter, DEFAULT_RING_COLOR, DEFAULT_TRANSITION_SEC, MAX_RINGS, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
-import { encodeTail, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
+import { encodeTail, DEFAULT_AUDIO_RATE, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
 import { movesContent } from "./stepEffects.js";
 import type { AnimExportOptions } from "./animExport.js";
 import type { TimeOp } from "./chapters.js";
@@ -754,7 +754,7 @@ function planAudio(s: Extract<PipelineStep, { op: "audio" }>, state: PlanState, 
       state.summary.push("audio: the input has no audio; skipped");
       return;
     }
-    state.graph.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${r3(state.dur)}[${tag}q]`);
+    state.graph.push(`anullsrc=channel_layout=stereo:sample_rate=${DEFAULT_AUDIO_RATE},atrim=duration=${r3(state.dur)}[${tag}q]`);
     state.audioIn = `[${tag}q]`;
     // Earlier steps' audio filters had nothing to act on.
     state.audio.length = 0;
@@ -785,7 +785,7 @@ function planAudio(s: Extract<PipelineStep, { op: "audio" }>, state: PlanState, 
     const t = loudnessTarget(s.normalize);
     if (!m?.loudness) pend("loudness");
     // loudnorm works at 192 kHz internally; set the rate back.
-    state.audio.push(loudnormFilter(t, m?.loudness), "aresample=48000");
+    state.audio.push(loudnormFilter(t, m?.loudness), `aresample=${DEFAULT_AUDIO_RATE}`);
     did.push(`normalize to ${t.i} LUFS${m?.loudness ? ` (measured ${m.loudness.input_i})` : ""}`);
   }
   // Files mixed in go last: the probes above cannot open extra inputs.
@@ -1026,8 +1026,8 @@ function planTitleCard(s: Extract<PipelineStep, { op: "title_card" }>, state: Pl
   if (state.hasAudio) {
     // The audio so far closes here; the card gets silence of its length.
     state.graph.push(
-      `${state.audioIn}${[...state.audio, "aresample=48000", "aformat=channel_layouts=stereo"].join(",")}[${tag}a]`,
-      `anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${card.duration}[${tag}s]`,
+      `${state.audioIn}${[...state.audio, `aresample=${DEFAULT_AUDIO_RATE}`, "aformat=channel_layouts=stereo"].join(",")}[${tag}a]`,
+      `anullsrc=channel_layout=stereo:sample_rate=${DEFAULT_AUDIO_RATE},atrim=duration=${card.duration}[${tag}s]`,
     );
     const pair = (k: string) => `[${tag}${k}][${tag}${k === "c" ? "s" : "a"}]`;
     state.graph.push(`${pair(first)}${pair(second)}concat=n=2:v=1:a=1${out}[${tag}m]`);

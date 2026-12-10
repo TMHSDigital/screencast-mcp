@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { sumExpr } from "./expr.js";
 import { audioNormalizeChain } from "./produce.js";
+import { DEFAULT_AUDIO_RATE } from "./encode.js";
 
 const n4 = (v: number) => Number(v.toFixed(4));
 const range = z.object({ start: z.number().nonnegative(), end: z.number().positive() });
@@ -146,14 +147,14 @@ export function mixInParts(
   const labels: string[] = [];
   layers.forEach((l, k) => {
     inputs.push("-i", l.file);
-    const chain = [audioNormalizeChain(48000)];
+    const chain = [audioNormalizeChain(DEFAULT_AUDIO_RATE)];
     if (l.len !== undefined) chain.push(`atrim=duration=${l.len}`);
     if (l.gain) chain.push(`volume=${l.gain}dB`);
     if (l.at > 0) chain.push(`adelay=delays=${Math.round(l.at * 1000)}:all=1`);
     parts.push(`[${firstInput + k}:a]${chain.join(",")}[${tag}m${k}]`);
     labels.push(`[${tag}m${k}]`);
   });
-  const head = [...pre, audioNormalizeChain(48000)].join(",");
+  const head = [...pre, audioNormalizeChain(DEFAULT_AUDIO_RATE)].join(",");
   const fragment =
     `${head}[${tag}m];${parts.join(";")};` +
     `[${tag}m]${labels.join("")}amix=inputs=${layers.length + 1}:duration=first:dropout_transition=0:normalize=0`;

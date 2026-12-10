@@ -10,6 +10,7 @@ import { extname } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { isAudioOnlyPath } from "./container.js";
 import { z } from "zod";
+import { aacArgs, AUDIO_TOOL_BITRATE, DEFAULT_AUDIO_RATE } from "./encode.js";
 
 export const LOUDNESS_PRESET_NAMES = ["youtube", "podcast", "broadcast"] as const;
 export type LoudnessPreset = (typeof LOUDNESS_PRESET_NAMES)[number];
@@ -104,9 +105,9 @@ export function audioCodecFor(output: string): string[] {
     case ".wav":
       return ["-c:a", "pcm_s16le"];
     case ".mp3":
-      return ["-c:a", "libmp3lame", "-b:a", "192k"];
+      return ["-c:a", "libmp3lame", "-b:a", AUDIO_TOOL_BITRATE];
     default:
-      return ["-c:a", "aac", "-b:a", "192k"];
+      return aacArgs(AUDIO_TOOL_BITRATE);
   }
 }
 
@@ -127,7 +128,7 @@ export function buildLoudnessApplyArgs(input: string, output: string, t: Loudnes
     "-y", "-hide_banner", "-i", input,
     ...keepVideoArgs(output),
     "-af", `${loudnormFilter(t, m)}:print_format=json`,
-    "-ar", "48000",
+    "-ar", String(DEFAULT_AUDIO_RATE),
     ...audioCodecFor(output),
     output,
   ];
@@ -144,7 +145,7 @@ export const DENOISE_NR: Record<DenoiseStrength, number> = { light: 6, medium: 1
 export function buildNoiseFloorArgs(input: string): string[] {
   return [
     "-hide_banner", "-nostats", "-i", input, "-vn",
-    "-af", "aresample=48000,asetnsamples=4800,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
+    "-af", `aresample=${DEFAULT_AUDIO_RATE},asetnsamples=${DEFAULT_AUDIO_RATE / 10},astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-`,
     "-f", "null", "-",
   ];
 }

@@ -19,6 +19,7 @@ import { isAudioOnlyPath } from "./container.js";
 import type { Marker } from "./chapters.js";
 import type { Cue } from "./captions.js";
 import { r3 } from "./num.js";
+import { DEFAULT_AUDIO_RATE } from "./encode.js";
 
 export const MAX_LINES = 200;
 export const MAX_LINE_CHARS = 1_000;
@@ -157,7 +158,7 @@ export function buildNarrateArgs(
   const mix = (n: number) => `amix=inputs=${n}:duration=longest:dropout_transition=0:normalize=0`;
   const parts = placed.map((p, i) => {
     const ms = Math.round(p.t * 1000);
-    return `[${i + 1}:a]aresample=48000,aformat=channel_layouts=mono,adelay=${ms}[l${i}]`;
+    return `[${i + 1}:a]aresample=${DEFAULT_AUDIO_RATE},aformat=channel_layouts=mono,adelay=${ms}[l${i}]`;
   });
   const lines = placed.map((_, i) => `[l${i}]`).join("");
   // The mix keeps a mono original mono; otherwise it is stereo. The voice is
@@ -168,7 +169,7 @@ export function buildNarrateArgs(
   const voice = opts.hasAudio ? "voice" : "aout";
   parts.push(placed.length > 1 ? `${lines}${mix(placed.length)},${bus}[${voice}]` : `[l0]${bus}[${voice}]`);
   if (opts.hasAudio) {
-    parts.push(`[0:a]aresample=48000,aformat=channel_layouts=${stereo ? "stereo" : "mono"}[orig]`);
+    parts.push(`[0:a]aresample=${DEFAULT_AUDIO_RATE},aformat=channel_layouts=${stereo ? "stereo" : "mono"}[orig]`);
     if (opts.duck ?? true) {
       parts.push("[voice]asplit=2[vo][key]");
       parts.push("[orig][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[bed]");

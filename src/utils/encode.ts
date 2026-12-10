@@ -31,8 +31,18 @@ export function resolveQuality(quality: Quality): string[] {
  * final output matched the source as closely (SSIM 0.987 either way). */
 export const INTERMEDIATE_VIDEO: readonly string[] = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
 
-/** House AAC bitrate for re-encoded audio (#312). */
+/** House AAC bitrate for re-encoded audio (#312): what an edit that has to
+ * re-encode a video's sound writes. */
 export const AAC_BITRATE = "160k";
+
+/** The bitrate of the tools whose result is the audio itself: extract_audio's
+ * AAC, music_bed, narrate, and the audio-only outputs of normalize_audio and
+ * denoise. Higher than the house rate on purpose (#501). */
+export const AUDIO_TOOL_BITRATE = "192k";
+
+/** The sample rate audio is brought to wherever tracks are mixed, joined or
+ * generated, so every part of a graph agrees. */
+export const DEFAULT_AUDIO_RATE = 48000;
 
 /** AAC audio at `bitrate`; null leaves the bitrate to ffmpeg's default. */
 export function aacArgs(bitrate: string | null = AAC_BITRATE): string[] {

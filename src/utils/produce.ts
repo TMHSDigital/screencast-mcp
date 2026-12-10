@@ -10,7 +10,7 @@
 import { ScreencastError } from "./errors.js";
 import { r3 } from "./num.js";
 import { type Quality } from "./targets.js";
-import { encodeTail, FASTSTART } from "./encode.js";
+import { encodeTail, AUDIO_TOOL_BITRATE, DEFAULT_AUDIO_RATE, FASTSTART } from "./encode.js";
 import { escapeFilterPath } from "./fonts.js";
 import { subtitlesFilter } from "./captions.js";
 import { titleAss, type TextAnimation } from "./textScene.js";
@@ -24,7 +24,7 @@ import {
 export const DEFAULT_PRODUCE_WIDTH = 1920;
 export const DEFAULT_PRODUCE_HEIGHT = 1080;
 export const DEFAULT_PRODUCE_FPS = 30;
-export const DEFAULT_AUDIO_RATE = 48000;
+export { DEFAULT_AUDIO_RATE };
 export const DEFAULT_TRANSITION_DUR = 1;
 const DEFAULT_QUALITY: Quality = "standard";
 
@@ -296,7 +296,7 @@ export function buildTitleCard(
   const args = [
     "-y",
     "-f", "lavfi", "-i", card.color,
-    "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+    "-f", "lavfi", "-i", `anullsrc=channel_layout=stereo:sample_rate=${DEFAULT_AUDIO_RATE}`,
     "-vf", card.draw,
     "-shortest",
     ...encodeTail({ quality: opts.quality ?? DEFAULT_QUALITY, audio: "aac", faststart: true }),
@@ -452,7 +452,7 @@ export function buildMusicBedArgs(
     "-map", "0:v", "-map", "[aout]",
     "-t", String(videoDuration),
     // Music beds get a higher audio bitrate than speech.
-    ...encodeTail({ video: ["-c:v", "copy"], audio: "aac", bitrate: "192k", faststart: true }),
+    ...encodeTail({ video: ["-c:v", "copy"], audio: "aac", bitrate: AUDIO_TOOL_BITRATE, faststart: true }),
     output,
   ];
 }
@@ -533,7 +533,7 @@ export const PLATFORM_PRESETS: Record<Platform, PresetSpec> = {
   square: { aspect: "1:1", fps: 30, videoBitrate: "6M", bufsize: "12M", audioBitrate: "160k" },
   steam_trailer: {
     aspect: "16:9", fps: 30, videoBitrate: "5.5M", bufsize: "11M", audioBitrate: "192k",
-    cbr: true, loudness: { sampleRate: 48000 },
+    cbr: true, loudness: { sampleRate: DEFAULT_AUDIO_RATE },
   },
   vertical_reel: {
     aspect: "9:16", fps: 30, videoBitrate: "6M", bufsize: "12M", audioBitrate: "160k",

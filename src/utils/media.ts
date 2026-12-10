@@ -9,7 +9,7 @@
  */
 import { ScreencastError } from "./errors.js";
 import { type Quality } from "./targets.js";
-import { encodeTail, aacArgs, DROP_CHAPTERS } from "./encode.js";
+import { encodeTail, aacArgs, AUDIO_TOOL_BITRATE, DROP_CHAPTERS } from "./encode.js";
 import { requireNonNegativeInt, requirePositiveInt, validateEvenDimension, validatePositive } from "./validate.js";
 import { enableExpr } from "./expr.js";
 import type { MediaInfo } from "./probe.js";
@@ -418,7 +418,7 @@ export type AudioFormat = "mp3" | "aac" | "wav" | "copy";
 
 const AUDIO_CODEC: Record<AudioFormat, string[]> = {
   mp3: ["-c:a", "libmp3lame", "-q:a", "2"],
-  aac: aacArgs("192k"),
+  aac: aacArgs(AUDIO_TOOL_BITRATE),
   wav: ["-c:a", "pcm_s16le"],
   copy: ["-c:a", "copy"],
 };

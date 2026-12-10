@@ -10,7 +10,10 @@ import { spawnSync } from "node:child_process";
 import { ScreencastError } from "./errors.js";
 import { requireFfmpeg, runCapture } from "./ffmpeg.js";
 import type { Quality } from "./encode.js";
-import { QUALITY_PRESETS } from "./encode.js";
+import { AAC_BITRATE, QUALITY_PRESETS } from "./encode.js";
+
+/** Opus at this rate is about as clear as AAC at the house rate. */
+const OPUS_BITRATE = "128k";
 
 export const EXPORT_CODECS = ["h264", "hevc", "av1", "vp9", "prores"] as const;
 export const EXPORT_ENCODERS = ["auto", "cpu", "nvenc", "qsv", "amf"] as const;
@@ -122,12 +125,12 @@ export function exportArgs(
   const audioCodec = spec.audioCodec ?? (container === "webm" ? "opus" : codec === "prores" ? "pcm" : "aac");
   if (container === "webm" && audioCodec !== "opus") throw new ScreencastError("A webm file needs opus audio.");
   if (container === "mp4" && audioCodec === "pcm") throw new ScreencastError("An mp4 file cannot hold pcm audio; use mov or mkv.");
-  const audioBps = audioCodec === "pcm" ? 1_536_000 : parseRate(spec.audioBitrate ?? (audioCodec === "opus" ? "128k" : "160k"));
+  const audioBps = audioCodec === "pcm" ? 1_536_000 : parseRate(spec.audioBitrate ?? (audioCodec === "opus" ? OPUS_BITRATE : AAC_BITRATE));
   const audio = !hasAudio
     ? []
     : audioCodec === "pcm"
       ? ["-c:a", "pcm_s16le"]
-      : ["-c:a", audioCodec === "opus" ? "libopus" : "aac", "-b:a", spec.audioBitrate ?? (audioCodec === "opus" ? "128k" : "160k")];
+      : ["-c:a", audioCodec === "opus" ? "libopus" : "aac", "-b:a", spec.audioBitrate ?? (audioCodec === "opus" ? OPUS_BITRATE : AAC_BITRATE)];
 
   if (codec === "prores") {
     // A fixed-quality intermediate (#487): no size or quality target applies,

@@ -10,6 +10,7 @@ import { audioNormalizeChain, videoNormalizeChain } from "./produce.js";
 import { validateTransition } from "./validate.js";
 import { layerSteps, type Layer, type LayerMedia } from "./layers.js";
 import { r3 } from "./num.js";
+import { DEFAULT_AUDIO_RATE } from "./encode.js";
 
 export const MAX_CLIPS = 50;
 export const MAX_AUDIO_TRACKS = 10;
@@ -57,7 +58,7 @@ export function planSequence(
   if (audio.length > MAX_AUDIO_TRACKS) throw new ScreencastError(`At most ${MAX_AUDIO_TRACKS} audio tracks.`);
   const { width: W, height: H, fps } = frame;
   const vn = videoNormalizeChain(W, H, fps);
-  const an = audioNormalizeChain(48000);
+  const an = audioNormalizeChain(DEFAULT_AUDIO_RATE);
   const withAudio = clips.some((c) => c.hasAudio && !c.mute) || audio.length > 0;
   const inputs: string[] = [];
   const graph: string[] = [];
@@ -71,7 +72,7 @@ export function planSequence(
     if (c.hasAudio && !c.mute) {
       graph.push(`[${k}:a]${an},asetpts=PTS-STARTPTS,apad,atrim=duration=${r3(c.len)}${c.gain ? `,volume=${c.gain}dB` : ""}[ca${k}]`);
     } else {
-      graph.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${r3(c.len)}[ca${k}]`);
+      graph.push(`anullsrc=channel_layout=stereo:sample_rate=${DEFAULT_AUDIO_RATE},atrim=duration=${r3(c.len)}[ca${k}]`);
     }
   });
   // Join the main track in order: a cut concatenates; a transition overlaps.
