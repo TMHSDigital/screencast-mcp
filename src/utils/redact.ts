@@ -3,15 +3,13 @@
  * region checks, the box, blur and pixelate styles, motion tracking, and the
  * ffmpeg arguments (#501: split from media.ts).
  */
-import { extname } from "node:path";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { encodeTail } from "./encode.js";
 import { enableExpr } from "./expr.js";
 import { maxGrow, pathExpr, type PathPoint } from "./track.js";
-import { isStillImage, stillOutput } from "./paths.js";
+import { stillOutput } from "./paths.js";
 import { requireNonNegativeInt, requirePositiveInt, validateColor } from "./validate.js";
-import { assertEditContainer, editOutputExt } from "./container.js";
 
 // --- Phase 2 safety redaction ---------------------------------------------
 //
@@ -204,21 +202,6 @@ export function redactSteps(
     prev = `${tag}c${i}`;
   });
   return { steps, out: `[${tag}out]` };
-}
-
-/** For an edit tool that takes a video or a still (#319): whether `input` is
- * a still image, and the default output extension. A still writes an image
- * (a .jpg input keeps .jpg, anything else becomes .png); a video keeps the
- * usual container rules. */
-export function stillEdit(input: string, output?: string): { still: boolean; ext: string } {
-  if (!isStillImage(input)) {
-    assertEditContainer(output);
-    return { still: false, ext: editOutputExt(input) };
-  }
-  if (output && !isStillImage(output)) {
-    throw new ScreencastError("An image input writes an image: give the output a .png or .jpg extension.");
-  }
-  return { still: true, ext: /\.jpe?g$/i.test(input) ? extname(input).toLowerCase() : ".png" };
 }
 
 /** Redact declared rectangles. `box` (default) draws an irreversible solid fill;

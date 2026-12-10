@@ -2551,7 +2551,7 @@
         "input": {
           "type": "string",
           "minLength": 1,
-          "description": "Path to the source video or image (png/jpg)."
+          "description": "Path to the source video or image (png/jpg/webp)."
         },
         "preset": {
           "description": "Gradient: desktop (default, dark slate), rec (red), amber, light.",
@@ -2612,7 +2612,7 @@
           ]
         },
         "output": {
-          "description": "Optional output path. Defaults under SCREENCAST_HOME/edits (screenshots for an image).",
+          "description": "Output path; default SCREENCAST_HOME/edits.",
           "type": "string"
         },
         "overwrite": {

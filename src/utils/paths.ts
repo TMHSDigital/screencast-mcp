@@ -55,9 +55,12 @@ export function sequencePattern(dir: string, name: string): string {
   return join(dir.replace(/%/g, "%%"), name);
 }
 
-const STILL_IMAGE = /\.(png|jpe?g|bmp|tiff?)$/i;
+// WebP counts (#501): the only .webp ffmpeg reads is a still one. It cannot
+// decode an animated WebP at all, so there is no video to mistake it for.
+const STILL_IMAGE = /\.(png|jpe?g|bmp|tiff?|webp)$/i;
 
-/** True for a still-image path (png, jpg, bmp, tiff). */
+/** True for a still-image path (png, jpg, bmp, tiff, webp): the one test
+ * every tool and step uses. */
 export function isStillImage(path: string): boolean {
   return STILL_IMAGE.test(path);
 }

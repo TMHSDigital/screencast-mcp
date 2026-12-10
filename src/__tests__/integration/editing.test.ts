@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { binaryWorks, hasFilter, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
+import { binaryWorks, hasFilter, probeMedia, runCapture, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
 import { hasEncoder } from "../../utils/export.js";
 import { readMarkers, writeMarkers } from "../../utils/chapters.js";
 import { editSpecPath } from "../../utils/editSpec.js";
@@ -75,6 +75,29 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     if (res.isError) throw new Error(text);
     return JSON.parse(text) as Record<string, unknown>;
   }
+
+  it("a .webp still is an image to callout, redact_region and backdrop alike, written under edits/ (#501)", async () => {
+    const shot = p("shot.webp");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-frames:v", "1", shot]);
+    const results = [
+      await call("callout", { input: shot, items: [{ type: "box", x: 10, y: 10, width: 60, height: 40 }] }),
+      await call("redact_region", { input: shot, regions: [{ x: 10, y: 10, width: 60, height: 40 }] }),
+      await call("backdrop", { input: shot }),
+    ];
+    for (const r of results) {
+      const out = String(r.outputPath);
+      // One image, not a one-frame video, and in the folder every edit goes to.
+      expect(out).toMatch(/[\\/]edits[\\/][^\\/]+\.png$/);
+      const info = await probeMedia(out);
+      expect(info.videoCodec).toBe("png");
+      expect(info.width).toBeGreaterThanOrEqual(320);
+    }
+    // A % in a .webp output name is kept, as for every other still.
+    const named = p("50%done.webp");
+    expect((await call("callout", { input: shot, items: [{ type: "box", x: 10, y: 10, width: 60, height: 40 }], output: named })).outputPath).toBe(named);
+    expect(existsSync(named)).toBe(true);
+    await expect(call("backdrop", { input: shot, output: p("shot-out.mp4") })).rejects.toThrow(/An image input writes an image/);
+  });
 
   it("fade dips to black mid-video and fades the ends (#420)", async () => {
     const out = p("fade.mp4");

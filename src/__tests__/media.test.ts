@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { lookWindow, buildTrimArgs, trimSpan, buildConcatListContent, buildConcatArgs, buildConvertArgs, buildConvertPaletteArgs, buildCropArgs, buildScaleArgs, atempoChain, buildSpeedArgs, buildOverlayArgs, hasHiddenFrames, concatCopyBlocker, buildCompressArgs, buildExtractAudioArgs, buildClipArgs, copyAudioExtension } from "../utils/media.js";
 import { parseFrameRate, parseMediaInfo, buildProbeArgs, type MediaInfo } from "../utils/probe.js";
 import { buildSampleByFpsArgs, pickFramePrefix, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_MAX_FRAMES, buildSampleAtTimestampArgs } from "../utils/sampling.js";
-import { buildRedactArgs, stillEdit, blurRadius, pixelateFilter } from "../utils/redact.js";
+import { buildRedactArgs, blurRadius, pixelateFilter } from "../utils/redact.js";
+import { stillEdit } from "../utils/container.js";
 import { enableExpr } from "../utils/expr.js";
 import { editOutputExt, assertEditContainer, isAudioOnlyPath } from "../utils/container.js";
 import { planPipeline } from "../utils/pipeline.js";
@@ -481,6 +482,12 @@ describe("still edits (#319)", () => {
     expect(stillEdit("a.bmp")).toEqual({ still: true, ext: ".png" });
     expect(() => stillEdit("a.png", "out.mp4")).toThrow(/image/);
     expect(stillEdit("a.mov")).toEqual({ still: false, ext: ".mov" });
+  });
+  it("treats .webp as a still, in and out (#501)", () => {
+    expect(stillEdit("shot.webp")).toEqual({ still: true, ext: ".png" });
+    expect(stillEdit("shot.WEBP", "out.webp")).toEqual({ still: true, ext: ".png" });
+    expect(stillEdit("shot.png", "out.webp")).toEqual({ still: true, ext: ".png" });
+    expect(() => stillEdit("shot.webp", "out.mp4")).toThrow(/An image input writes an image/);
   });
   it("redacts a still without time ranges and writes one image", () => {
     const a = buildRedactArgs("in.png", "o.png", [{ x: 0, y: 0, width: 4, height: 4, start: 1, end: 2 }], {}, undefined, true);

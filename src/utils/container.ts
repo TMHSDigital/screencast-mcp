@@ -4,6 +4,7 @@
  */
 import { extname } from "node:path";
 import { ScreencastError } from "./errors.js";
+import { isStillImage } from "./paths.js";
 
 /** The default output extension for an edit that encodes libx264/AAC: the
  * input's own container when it can hold those codecs, else .mp4 (a WebM
@@ -34,4 +35,19 @@ export function assertEditContainer(output: string | undefined): void {
         `output, then convert (format: "webm") or export_gif the result.`,
     );
   }
+}
+
+/** For an edit tool that takes a video or a still (#319): whether `input` is
+ * a still image, and the default output extension. A still writes an image
+ * (a .jpg input keeps .jpg, anything else becomes .png); a video keeps the
+ * usual container rules. callout, redact_region and backdrop all ask here. */
+export function stillEdit(input: string, output?: string): { still: boolean; ext: string } {
+  if (!isStillImage(input)) {
+    assertEditContainer(output);
+    return { still: false, ext: editOutputExt(input) };
+  }
+  if (output && !isStillImage(output)) {
+    throw new ScreencastError("An image input writes an image: give the output an image extension, such as .png or .jpg.");
+  }
+  return { still: true, ext: /\.jpe?g$/i.test(input) ? extname(input).toLowerCase() : ".png" };
 }

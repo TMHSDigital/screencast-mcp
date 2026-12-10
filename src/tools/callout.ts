@@ -10,7 +10,7 @@ import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
 import { buildCalloutArgs, type Callout, calloutItemSchema, fontFileSchema } from "../utils/callout.js";
 import { prepareCalloutAssets } from "../utils/calloutAssets.js";
-import { stillEdit } from "../utils/redact.js";
+import { stillEdit } from "../utils/container.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Path to the source video or image (png/jpg; from/to are ignored for an image)."),

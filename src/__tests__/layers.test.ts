@@ -25,6 +25,7 @@ describe("layerSize", () => {
   it("knows stills by extension", () => {
     expect(isStillPath("C:/x/logo.PNG")).toBe(true);
     expect(isStillPath("cam.mp4")).toBe(false);
+    expect(isStillPath("logo.webp")).toBe(true);
   });
 });
 

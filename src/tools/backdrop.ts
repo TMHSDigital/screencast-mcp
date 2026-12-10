@@ -1,21 +1,17 @@
 import { z } from "zod";
-import { extname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { requireInput, overwriteField } from "../utils/editTool.js";
+import { editOutput, editOutputField, requireInput, overwriteField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildBackdropArgs, type BackdropOptions, backdropOptionsSchema } from "../utils/backdrop.js";
-import { editOutputExt, assertEditContainer } from "../utils/container.js";
-import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
-
-const STILL = /\.(png|jpe?g|bmp|tiff?|webp)$/i;
+import { stillEdit } from "../utils/container.js";
 
 const o = backdropOptionsSchema;
 
 const inputSchema = {
-  input: z.string().min(1).describe("Path to the source video or image (png/jpg)."),
+  input: z.string().min(1).describe("Path to the source video or image (png/jpg/webp)."),
   preset: o.preset.describe("Gradient: desktop (default, dark slate), rec (red), amber, light."),
   colors: o.colors.describe("Instead: 1 color = solid, 2-4 = diagonal gradient."),
   image: o.image.describe("Instead: a wallpaper image, scaled to cover."),
@@ -24,7 +20,7 @@ const inputSchema = {
   shadow: o.shadow.describe("Shadow blur px (default ~2.5%; 0 = none)."),
   shadowOpacity: o.shadowOpacity.describe("Default 0.5."),
   aspect: o.aspect.describe("Output on this aspect's canvas (1920x1080, ...), content scaled to fit."),
-  output: z.string().optional().describe("Optional output path. Defaults under SCREENCAST_HOME/edits (screenshots for an image)."),
+  output: editOutputField,
   overwrite: overwriteField,
 };
 
@@ -45,20 +41,12 @@ export function register(server: McpServer): void {
         requireFfmpeg();
         requireInput(args.input);
         if (args.image) requireInput(args.image, "Background image");
-        const still = STILL.test(args.input);
-        if (still && args.output && !STILL.test(args.output)) {
-          throw new ScreencastError("An image input writes an image: give the output a .png or .jpg extension.");
-        }
-        if (!still) assertEditContainer(args.output);
+        // An image input writes an image (#319), by the rule callout and
+        // redact_region use, into the same folder as theirs (#501).
+        const { still, ext } = stillEdit(args.input, args.output);
         const info = await probeMedia(args.input);
         if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
-        const ext = still ? (/\.jpe?g$/i.test(args.input) ? extname(args.input).toLowerCase() : ".png") : editOutputExt(args.input);
-        const output = resolveOutput(
-          args.output,
-          subdir(still ? "screenshots" : "edits"),
-          `backdrop-${stamp()}-${rand()}${ext}`,
-          args.overwrite,
-        );
+        const output = editOutput(args.output, "backdrop", ext, { overwrite: args.overwrite, anyContainer: true });
         const opts: BackdropOptions = {
           preset: args.preset,
           colors: args.colors,

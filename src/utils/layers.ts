@@ -11,6 +11,7 @@ import { ScreencastError } from "./errors.js";
 import { sumExpr } from "./expr.js";
 import { CIRCLE_MASK, circleMask } from "./media.js";
 import { filterColor } from "./effects.js";
+import { isStillImage } from "./paths.js";
 
 export const LAYER_ANIMS = ["fade", "slide_left", "slide_right", "slide_up", "slide_down", "pop"] as const;
 export const EASES = ["linear", "in", "out", "inOut"] as const;
@@ -74,7 +75,7 @@ export interface LayerMedia {
 
 const n = (v: number) => Number(v.toFixed(4)).toString();
 
-export const isStillPath = (p: string) => /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(p);
+export const isStillPath = isStillImage;
 
 /** An easing of s in [0, 1] as an ffmpeg expression. */
 export function easeExpr(ease: Ease, s: string): string {

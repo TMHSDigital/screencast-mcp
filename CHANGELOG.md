@@ -13,6 +13,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
   - `fade`, and an overlay layer's `border`, now take `0x` hex and `@alpha`, as callouts, redaction, title cards, backdrops, keystroke badges and click rings already did.
   - Those others now refuse a color ffmpeg would not accept (an unknown name, `#FFF`, an alpha above 1) before any work starts, with the reason, instead of failing inside ffmpeg mid-render. `grey` gets a hint: ffmpeg spells it `gray`.
   - An overlay layer's `key` color still takes no `@alpha`: it is matched, not drawn.
+- A `.webp` image is a still image to every tool. `callout` and `redact_region` used to treat `shot.webp` as a video and write an `.mp4`; they now write one image, as `backdrop` and overlay layers already did. A `.webp` output name is allowed for a still, and a `%` in it is kept. (An animated WebP is not readable as input; ffmpeg cannot decode one.)
+- `backdrop` on an image writes under `SCREENCAST_HOME/edits` by default, like `callout` and `redact_region`, not under `screenshots`. A given `output` path is used as before.
 
 ## [0.67.0] - 2026-12-09
 

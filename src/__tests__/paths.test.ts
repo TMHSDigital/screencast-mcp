@@ -79,5 +79,7 @@ describe("% in output paths (#238)", () => {
   });
   it("leaves non-image outputs alone", () => {
     expect(stillOutput("out.mp4")).toEqual(["out.mp4"]);
+    // A .webp still goes through the same muxer, so it needs the same guard (#501).
+    expect(stillOutput("50%done.webp")).toEqual(["-update", "1", "50%done.webp"]);
   });
 });
