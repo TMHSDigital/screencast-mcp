@@ -156,14 +156,21 @@ describe.skipIf(!existsSync(RECORDER))("wgc recorder process (#296)", { timeout:
   it("'q' on stdin finalizes: exit 0, a start banner, about fps x seconds frames", async () => {
     const r = run("normal");
     await r.started();
+    const t0 = Date.now();
     await sleep(1000);
+    const elapsed = Date.now() - t0;
     r.child.stdin.write("q");
     const res = await r.result();
     expect(res.code, res.stderr).toBe(0);
     expect(res.enc!.uniform).toBe(true);
     expect(res.enc!.leftover).toBe(0);
-    expect(res.enc!.frames).toBeGreaterThanOrEqual(8);
-    expect(res.enc!.frames).toBeLessThanOrEqual(16);
+    // Measured against the time that really passed, not the 1000 ms asked
+    // for (#503): on a loaded runner the timer fires late and the recorder
+    // has rightly written more frames by then. The slack covers the banner
+    // being seen up to a poll late and the recorder acting on "q".
+    const due = (elapsed * 10) / 1000;
+    expect(res.enc!.frames).toBeGreaterThanOrEqual(Math.floor(due) - 2);
+    expect(res.enc!.frames).toBeLessThanOrEqual(Math.ceil(due) + 6);
     expect(res.roles).toMatch(/grab[\s\S]*nudge|nudge[\s\S]*grab/);
     expect(res.leftChildren).toEqual([]);
   });

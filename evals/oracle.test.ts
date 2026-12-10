@@ -49,11 +49,16 @@ describe.runIf(RUN)("eval harness (oracle mode)", () => {
 
   const pick = (...ids: string[]) => TASKS.filter((t) => ids.includes(t.id));
 
-  it("passes the redaction and dead-air tasks with the oracle's calls", async () => {
-    const summary = await runSuite(pick("redact-api-key", "cut-dead-air"), oracleAgent, ctx, connect);
-    expect(summary.tasks).toBe(2);
-    for (const s of summary.scores) expect(s, JSON.stringify(s.checks)).toMatchObject({ pass: true });
-  }, 120_000);
+  // Every task, not a sample (#503): the oracle's calls and each task's
+  // outcome check are otherwise run by nothing in CI, so a tool whose result
+  // changed shape could break a task with the suite still green.
+  it("passes every task with the oracle's calls", async () => {
+    const summary = await runSuite(TASKS, oracleAgent, ctx, connect);
+    expect(summary.tasks).toBe(TASKS.length);
+    expect(summary.tasks).toBeGreaterThanOrEqual(10);
+    const failed = summary.scores.filter((s) => !s.pass).map((s) => `${s.id}: ${JSON.stringify(s.checks)}`);
+    expect(failed).toEqual([]);
+  }, 300_000);
 
   it("scores a wrong-tool agent down and never runs its capture call", async () => {
     const screenshotter: EvalAgent = {
