@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -34,8 +33,7 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      const work = mkdtempSync(join(tmpdir(), "screencast-perf-"));
-      try {
+      return await withWorkDir("perf", async (work) => {
         requireFfmpeg();
         requireInput(args.input);
         const track = args.perf ?? perfPath(args.input);
@@ -65,11 +63,7 @@ export function register(server: McpServer): void {
         });
         await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
         return okResponse({ outputPath: output, metric, samples: samples.length });
-      } catch (error) {
-        return errorResponse(error);
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }

@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { dirname, join } from "node:path";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, hasFilter, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs, progressReporter, runAuxJob, type ToolExtra } from "../utils/jobs.js";
@@ -47,6 +46,7 @@ import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
 import { mapPool } from "../utils/pool.js";
 import { ocrLanguage, ocrLanguageField } from "../utils/ocr.js";
+import { withWorkDir } from "../utils/editTool.js";
 
 /** Keyframes per OCR run: the job checks for cancellation between batches. */
 const OCR_BATCH = 8;
@@ -74,8 +74,7 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      const work = mkdtempSync(join(tmpdir(), "screencast-index-"));
-      try {
+      return await withWorkDir("index", async (work) => {
         const { ffmpeg } = requireFfmpeg();
         const source = await resolveSessionMedia(getStore(), args);
         const info = await probeMedia(source.path);
@@ -114,7 +113,7 @@ export function register(server: McpServer): void {
 
         let segments: IndexSegment[];
         let framesRead = 0;
-        let ocr = false;
+        let ocr: boolean;
         if (cached) {
           segments = prior.segments;
           framesRead = prior.framesRead;
@@ -227,11 +226,7 @@ export function register(server: McpServer): void {
             "search_recording { query } returns timecoded hits. Secret-shaped screen text is stored masked; the rest " +
             "of the index is plain text, so treat it like the video.",
         });
-      } catch (error) {
-        return errorResponse(error);
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }
