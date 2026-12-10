@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.68.0] - 2026-12-09
+
 ### Changed
 
 - One color check for every tool and pipeline step. A color is a name ffmpeg knows, or a hex value (`#RRGGBB`, `#RRGGBBAA`, or the same with `0x`), each optionally with `@alpha` (`white@0.5`). Before, the same string could work in one step and be refused in another.
