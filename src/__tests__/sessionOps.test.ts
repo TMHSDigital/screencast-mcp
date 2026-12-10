@@ -139,7 +139,10 @@ describe("double resume (#252)", () => {
     expect(store.get(rec.id)).toMatchObject({ status: "recording" });
     expect(store.get(rec.id)?.segments?.current?.path).toBe(partPath(rec.outputPath, 1));
     expect(sessionOpInFlight(store, rec.id)).toBeNull();
-  });
+    // The resume waits a real 1.2 s for the capture to survive
+    // (settleCapture); on a loaded Windows runner that took 5.7 s and hit
+    // the 5 s default once.
+  }, 20_000);
 
   it("rejects a resume while a pause is running", async () => {
     const store = newStore();
