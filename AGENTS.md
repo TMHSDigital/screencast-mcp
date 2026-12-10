@@ -13,7 +13,7 @@ returns frames the model can see, and edits media with ffmpeg.
 - **`src/index.ts`** -- entry point: connects the server over stdio, or hands a subcommand (`setup`, `record`, `call`) to `src/cli.ts` (`setup` lives in `src/setup.ts`)
 - **`src/cli.ts`** -- the headless CLI: drives the same tool handlers through an in-memory client (used by `action.yml`)
 - **`src/server.ts`** -- builds the `McpServer` and wires every tool, prompt, and resource (no transport, so tests connect it in memory)
-- **`src/tools/`** -- one MCP tool per file; each exports `register(server)`, which `src/server.ts` calls
+- **`src/tools/`** -- one MCP tool per file; each exports `register(server)`, listed in `src/tools/index.ts`, which `src/server.ts` registers in order
 - **`src/utils/`** -- pure helpers: ffmpeg argument builders (input in, args out), target resolution, sessions, jobs, OCR, and so on. Keep logic here so it is unit-testable without ffmpeg
 - **`src/prompts.ts`, `src/resources.ts`** -- MCP prompts and resources
 - **`src/wgcRecorder.ts`** -- the recorder process `start_recording` spawns for `backend: "wgc"` (Windows Graphics Capture)
@@ -36,7 +36,7 @@ text mode, `bug_report`, `step_guide`) and `narrate` are Windows-only.
 ## Adding a tool
 
 1. Add `src/tools/<camelName>.ts` exporting `register(server)`; keep ffmpeg argument building in a pure helper under `src/utils/`
-2. Wire it up in `src/server.ts`
+2. Add its `register` to `src/tools/index.ts` (the order there is the tools/list order) and its name to a toolset in `TOOLSETS` (`src/utils/toolsets.ts`)
 3. Run `npm run docs`: it regenerates `mcp-tools.json`, the README and `docs/index.html` tool tables, and `docs/tools/<name>.html` from the registry (the docs test fails on a stale copy). Never edit between the `<!-- tools:... -->` markers by hand
 4. Add vitest tests: unit tests for the builder, plus a case in `src/__tests__/integration/` for anything that produces media
 5. Add a `CHANGELOG.md` entry under `## Unreleased`

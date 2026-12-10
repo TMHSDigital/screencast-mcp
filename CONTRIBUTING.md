@@ -81,7 +81,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 
 ### Tools
 
-- One tool per file in `src/tools/`, exporting `register(server)`; wire it up in `src/server.ts`
+- One tool per file in `src/tools/`, exporting `register(server)`; list it in `src/tools/index.ts` and add it to a toolset in `src/utils/toolsets.ts`
 - Keep ffmpeg argument building in pure helpers under `src/utils/` (string in, args out) so it is unit-testable without ffmpeg
 - Run `npm run docs` to regenerate `mcp-tools.json`, the tool tables, and the tool's reference page (a test fails when they are stale)
 - Add vitest tests: unit tests for the builder, plus an ffmpeg-backed case in `src/__tests__/integration/` for anything that produces media

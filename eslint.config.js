@@ -41,8 +41,10 @@ export default tseslint.config(
   },
   {
     // A tool module registers one tool; shared schemas and helpers live in
-    // src/utils, so no tool imports another (#311).
+    // src/utils, so no tool imports another (#311). index.ts is the list
+    // the server registers, not a tool (#500).
     files: ["src/tools/**/*.ts"],
+    ignores: ["src/tools/index.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

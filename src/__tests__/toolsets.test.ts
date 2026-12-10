@@ -64,6 +64,7 @@ const TOOLS_LIST_BUDGET_BYTES = 132_000;
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "mcp-tools.json"), "utf8")) as Array<{
   name: string;
   toolset?: string;
+  appOnly?: boolean;
 }>;
 
 async function connect(toolsets?: string) {
@@ -161,6 +162,20 @@ describe("tools/list", () => {
       // dialect line (stripSchemaDialect in src/server.ts).
       expect(text).not.toContain('"$schema"');
       expect(text).not.toMatch(/"(\$ref|\$defs|definitions|dependencies|additionalItems|prefixItems|\$recursiveRef|\$dynamicRef)"|"items":\[/);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("registers exactly the tools TOOLSETS names (#500)", async () => {
+    // A tool missing from TOOLSETS already fails at startup; this catches a
+    // TOOLSETS entry whose tool is not in src/tools/index.ts.
+    const client = await connect();
+    try {
+      const names = (await client.listTools()).tools.map((t) => t.name).sort();
+      // App-only tools (drawn by an MCP App) are registered but not listed.
+      const appOnly = new Set(manifest.filter((t) => t.appOnly).map((t) => t.name));
+      expect(names).toEqual(Object.values(TOOLSETS).flat().filter((n) => !appOnly.has(n)).sort());
     } finally {
       await client.close();
     }
