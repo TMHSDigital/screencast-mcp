@@ -476,5 +476,7 @@ describe("search cost (#346)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+    // 160 small file writes and reads: about 0.4 s on a Windows runner, but
+    // one run stalled past the 5 s default. It checks cache identity, not time.
+  }, 20_000);
 });
