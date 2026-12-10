@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { join } from "node:path";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, overwriteField, editOutputField, requireSize, withWorkDir } from "../utils/editTool.js";
+import { okResponse } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
@@ -50,7 +49,7 @@ export function register(server: McpServer): void {
       requireFfmpeg();
       requireInput(args.input);
       const info = await probeMedia(args.input);
-      if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
+      const { width, height } = requireSize(info, args.input);
       const plan = transformCursor(loadCursor(args.input, args.events, args, info.durationSec));
       const summary = {
         segments: plan.path.length,
@@ -59,19 +58,16 @@ export function register(server: McpServer): void {
       };
       if (args.dryRun) return okResponse({ dryRun: true, ...summary, visible: plan.visible });
       const output = editOutput(args.output, "cursor", editOutputExt(args.input), { overwrite: args.overwrite });
-      const work = mkdtempSync(join(tmpdir(), "screencast-cursor-"));
-      try {
+      return await withWorkDir("cursor", async (work) => {
         const cmdFile = join(work, "cursor.cmd");
         const { args: ffArgs, commands } = buildCursorArgs(
           args.input, output, plan, { size: args.size, clicks: args.clicks, spotlight: args.spotlight },
-          { width: info.width, height: info.height }, cursorSpritePath(), cmdFile,
+          { width, height }, cursorSpritePath(), cmdFile,
         );
         writeFileSync(cmdFile, commands);
         await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
         return okResponse({ outputPath: output, ...summary });
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }

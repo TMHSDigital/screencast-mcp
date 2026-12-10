@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { join } from "node:path";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
@@ -75,13 +72,13 @@ export function register(server: McpServer): void {
         });
       }
       const info = await probeMedia(args.input);
-      if (!info.height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
+      const height = info.height;
+      if (!height) throw new ScreencastError(`Could not read the size of ${args.input}.`);
       const output = editOutput(args.output, "keys", editOutputExt(args.input), { overwrite: args.overwrite });
-      const work = mkdtempSync(join(tmpdir(), "screencast-keys-"));
-      try {
+      return await withWorkDir("keys", async (work) => {
         const assets = prepareKeystrokeAssets(groups.map((g) => g.label), work, "", args.fontFile);
         const style = { position: args.position, size: args.size, color: args.color };
-        const ffArgs = buildKeystrokeArgs(args.input, output, groups, assets, style, { height: info.height });
+        const ffArgs = buildKeystrokeArgs(args.input, output, groups, assets, style, { height });
         await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
         return okResponse({
           outputPath: output,
@@ -91,9 +88,7 @@ export function register(server: McpServer): void {
           ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
           ...(note && { note }),
         });
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }

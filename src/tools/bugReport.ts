@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, release, version as osVersion } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { release, version as osVersion } from "node:os";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
@@ -44,6 +44,7 @@ import { logsPath, parseLogsJsonl } from "../utils/logTail.js";
 import { parsePerfJsonl, perfPath } from "../utils/perf.js";
 import { redactRegionSchema } from "../utils/redact.js";
 import { r3 } from "../utils/num.js";
+import { requireSize, withWorkDir } from "../utils/editTool.js";
 
 const serverVersion = packageVersion();
 
@@ -111,7 +112,7 @@ export function register(server: McpServer): void {
         const { ffmpeg } = requireFfmpeg();
         const source = await resolveSessionMedia(getStore(), args);
         const info = await probeMedia(source.path);
-        if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${source.path}.`);
+        const { width, height } = requireSize(info, source.path);
         const duration = info.videoDurationSec ?? info.durationSec;
         if (duration === null) throw new ScreencastError(`Could not read the duration of ${source.path}.`);
         const needMarkers = args.marker !== undefined || (args.start === undefined && args.end === undefined && args.clipSec === undefined);
@@ -148,8 +149,7 @@ export function register(server: McpServer): void {
         const warnings: string[] = [];
         if (marked?.note) warnings.push(marked.note);
 
-        const work = mkdtempSync(join(tmpdir(), "screencast-bug-"));
-        try {
+        return await withWorkDir("bug", async (work) => {
           // 1. One OCR scan of the clip window, for both the secret scan and
           //    the error text: nothing is encoded before redaction is known.
           let ocr: BugReportData["ocr"] = "unavailable";
@@ -186,8 +186,8 @@ export function register(server: McpServer): void {
             ...(regions.length > 0 ? [{ op: "redact" as const, regions, style: "box" as const }] : []),
           ];
           const plan = planPipeline(source.path, paths.clip, steps, {
-            width: info.width,
-            height: info.height,
+            width,
+            height,
             fps: info.fps ?? 30,
             durationSec: info.durationSec,
             hasAudio: info.audioCodec !== null,
@@ -241,7 +241,7 @@ export function register(server: McpServer): void {
             ...(record?.backend ? [["Capture backend", record.backend] as [string, string]] : []),
             [
               "Recording",
-              `${info.width}x${info.height}${info.fps ? ` @ ${Math.round(info.fps * 100) / 100} fps` : ""}, ` +
+              `${width}x${height}${info.fps ? ` @ ${Math.round(info.fps * 100) / 100} fps` : ""}, ` +
                 `${r3(duration)} s${info.videoCodec ? `, ${info.videoCodec}` : ""}`,
             ],
             ["ffmpeg", ff.version ?? "unknown"],
@@ -254,7 +254,7 @@ export function register(server: McpServer): void {
             ...(args.expected ? { expected: args.expected } : {}),
             ...(args.actual ? { actual: args.actual } : {}),
             createdAt: new Date().toISOString(),
-            clip: { start: window.start, end: window.end, recordingDurationSec: r3(duration), width: info.width, height: info.height },
+            clip: { start: window.start, end: window.end, recordingDurationSec: r3(duration), width, height },
             files: {
               clip: REPORT_FILES.clip,
               ...(anim ? { gif: REPORT_FILES.gif(format) } : {}),
@@ -309,9 +309,7 @@ export function register(server: McpServer): void {
             },
             images,
           );
-        } finally {
-          rmSync(work, { recursive: true, force: true });
-        }
+        });
       } catch (error) {
         // Never leave half a package behind.
         if (createdDir) rmSync(createdDir, { recursive: true, force: true });

@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
@@ -38,6 +37,7 @@ import {
   type GuideFormat,
 } from "../utils/stepGuide.js";
 import { mapPool } from "../utils/pool.js";
+import { requireSize, withWorkDir } from "../utils/editTool.js";
 
 /** Frames OCR'd per PowerShell run, so a cancel lands between batches. */
 const OCR_BATCH = 10;
@@ -82,7 +82,7 @@ export function register(server: McpServer): void {
           );
         }
         const info = await probeMedia(source.path);
-        if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${source.path}.`);
+        const { width, height } = requireSize(info, source.path);
         const duration = info.videoDurationSec ?? info.durationSec;
         if (duration === null) throw new ScreencastError(`Could not read the duration of ${source.path}.`);
         const fps = info.fps ?? 30;
@@ -122,8 +122,7 @@ export function register(server: McpServer): void {
           mkdirSync(dir, { recursive: true });
           createdDir = dir;
         }
-        const work = mkdtempSync(join(tmpdir(), "screencast-guide-"));
-        try {
+        return await withWorkDir("guide", async (work) => {
           const progress = progressReporter(extra);
           const total = shots.length * (useOcr ? 3 : 2) || 1;
           let done = 0;
@@ -166,7 +165,7 @@ export function register(server: McpServer): void {
           }
           mkdirSync(imageDir, { recursive: true });
           let redactions = 0;
-          const frameSize = { width: info.width, height: info.height };
+          const frameSize = { width, height };
           const rendered = await mapPool(shots, async ({ i }, k) => {
             const step = steps[i]!;
             const file = GUIDE_FILES.image(step.n);
@@ -188,7 +187,7 @@ export function register(server: McpServer): void {
           const data: GuideData = {
             title: args.title?.trim() || "Step-by-step guide",
             createdAt: new Date().toISOString(),
-            recording: { durationSec: Math.round(duration * 1000) / 1000, width: info.width, height: info.height },
+            recording: { durationSec: Math.round(duration * 1000) / 1000, width, height },
             steps,
             ...(all.length > MAX_GUIDE_STEPS ? { stepsOmitted: all.length - MAX_GUIDE_STEPS } : {}),
             ...(stepsNote ? { stepsNote } : {}),
@@ -283,9 +282,7 @@ export function register(server: McpServer): void {
               ? "Captions are OCR-based templates: rewrite them in guide.md as needed. The secret scan is best-effort: look at the screenshots before sharing."
               : "Not scanned for secrets: look at the screenshots before sharing.",
           });
-        } finally {
-          rmSync(work, { recursive: true, force: true });
-        }
+        });
       } catch (error) {
         // Never leave half a guide behind.
         if (createdDir) rmSync(createdDir, { recursive: true, force: true });

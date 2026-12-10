@@ -4,7 +4,9 @@
  * Kept in one place so a cross-cutting fix (#187 containers, #221 output
  * confinement) lands in every tool at once.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { assertEditContainer } from "./container.js";
@@ -18,9 +20,28 @@ export const overwriteField = z.boolean().optional().describe("Replace an existi
 /** The `output` field of a tool that writes under SCREENCAST_HOME/edits. */
 export const editOutputField = z.string().optional().describe("Output path; default SCREENCAST_HOME/edits.");
 
+/** Run `fn` with a new temp folder named screencast-<tag>-*, always removed
+ * after it settles (#500): one shape for the 17 tools that need scratch
+ * files, instead of a hand-written mkdtemp and finally in each. */
+export async function withWorkDir<T>(tag: string, fn: (work: string) => Promise<T> | T): Promise<T> {
+  const work = mkdtempSync(join(tmpdir(), `screencast-${tag}-`));
+  try {
+    return await fn(work);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 /** Throw "<label> not found: <path>" unless `path` exists. */
 export function requireInput(path: string, label = "Input file"): void {
   if (!existsSync(path)) throw new ScreencastError(`${label} not found: ${path}`);
+}
+
+/** A probed video's frame size, or "Could not read the size of <path>." (#500:
+ * one wording, and sizes that stay non-null inside callbacks). */
+export function requireSize(info: { width: number | null; height: number | null }, path: string): { width: number; height: number } {
+  if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${path}.`);
+  return { width: info.width, height: info.height };
 }
 
 /** Throw "Input has no audio stream: <path>" unless the probe found one

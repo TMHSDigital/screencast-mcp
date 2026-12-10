@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { join } from "node:path";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
+import { editOutput, requireInput, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
 import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
@@ -47,8 +44,7 @@ export function register(server: McpServer): void {
       const { still, ext } = stillEdit(args.input, args.output);
       const output = editOutput(args.output, "callout", ext, { overwrite: args.overwrite, anyContainer: true });
       // Text files and rendered arrows live in a private temp dir.
-      const work = mkdtempSync(join(tmpdir(), "screencast-callout-"));
-      try {
+      return await withWorkDir("callout", async (work) => {
         const assets = await prepareCalloutAssets(items, work, "", args.fontFile);
         const ffArgs = buildCalloutArgs(args.input, output, items, assets, undefined, still);
         await runEditJob(ffArgs, { output, durationSec: still ? null : await probeDuration(args.input), extra });
@@ -58,9 +54,7 @@ export function register(server: McpServer): void {
           ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
           ...(assets.warnings.length > 0 && { warnings: assets.warnings }),
         });
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }

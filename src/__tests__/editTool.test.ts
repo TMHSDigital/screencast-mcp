@@ -3,7 +3,7 @@
  * guard that tools use them instead of re-pasting the checks.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const home = mkdtempSync(join(tmpdir(), "sc-edittool-"));
 process.env.SCREENCAST_HOME = home;
 afterAll(() => rmSync(home, { recursive: true, force: true }));
-const { requireInput, requireAudio, sourceVideo, editOutput } = await import("../utils/editTool.js");
+const { requireInput, requireAudio, requireSize, sourceVideo, editOutput, withWorkDir } = await import("../utils/editTool.js");
 
 describe("requireInput", () => {
   let file: string;
@@ -24,6 +24,37 @@ describe("requireInput", () => {
     expect(() => requireInput(file)).not.toThrow();
     expect(() => requireInput(join(home, "nope.mp4"))).toThrow(/^Input file not found: .*nope\.mp4$/);
     expect(() => requireInput(join(home, "bg.png"), "Background image")).toThrow(/^Background image not found:/);
+  });
+});
+
+describe("withWorkDir and requireSize (#500)", () => {
+  it("hands over a fresh folder and removes it once the work is done", async () => {
+    let seen = "";
+    const out = await withWorkDir("test", async (work) => {
+      seen = work;
+      expect(existsSync(work)).toBe(true);
+      writeFileSync(join(work, "f.txt"), "x");
+      return 42;
+    });
+    expect(out).toBe(42);
+    expect(seen).toMatch(/screencast-test-/);
+    expect(existsSync(seen)).toBe(false);
+  });
+
+  it("removes the folder when the work throws, and passes the error on", async () => {
+    let seen = "";
+    await expect(
+      withWorkDir("test", (work) => {
+        seen = work;
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    expect(existsSync(seen)).toBe(false);
+  });
+
+  it("returns a probed size, or says it could not be read", () => {
+    expect(requireSize({ width: 640, height: 480 }, "a.mp4")).toEqual({ width: 640, height: 480 });
+    expect(() => requireSize({ width: 640, height: null }, "a.mp4")).toThrow("Could not read the size of a.mp4.");
   });
 });
 

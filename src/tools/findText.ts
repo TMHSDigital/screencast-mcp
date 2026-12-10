@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { extname, join } from "node:path";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { requireInput } from "../utils/editTool.js";
+import { requireInput, withWorkDir } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
@@ -94,8 +92,7 @@ export function register(server: McpServer): void {
       if ((args.target === undefined) === (args.input === undefined)) {
         throw new ScreencastError("Provide exactly one of: target (live screen) or input (a file).");
       }
-      const work = mkdtempSync(join(tmpdir(), "screencast-ocr-"));
-      try {
+      return await withWorkDir("ocr", async (work) => {
         if (args.scanEverySec !== undefined) return await scanClip(args, work, extra.signal);
 
         // 1. Get the source as one PNG frame.
@@ -172,9 +169,7 @@ export function register(server: McpServer): void {
           },
           images,
         );
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
     },
   );
 }
