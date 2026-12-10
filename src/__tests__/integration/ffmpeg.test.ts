@@ -41,6 +41,7 @@ import { planBadges, groupBadges, buildKeystrokeArgs } from "../../utils/keystro
 import { buildBurnSubtitlesArgs, buildTranscribeArgs, parseSrt, normalizeCues } from "../../utils/captions.js";
 import { buildIdleScanArgs, parseFreezes, parseSilences, intersect, cutsFor, buildCutIdleArgs, MAX_CUTS } from "../../utils/idle.js";
 import { keyframesToViews, buildZoomArgs, planClickZoom, cutSpans, zoomFilter, zoomGraph, zoomedSpans } from "../../utils/zoom.js";
+import { roundedMask, roundedMaskOnce } from "../../utils/layers.js";
 import { loudnessTarget, buildLoudnessMeasureArgs, buildLoudnessApplyArgs, parseLoudnorm, buildDenoiseArgs, buildNoiseFloorArgs, parseNoiseFloor } from "../../utils/audio.js";
 import { analysisSize, diffFrames, buildRawFrameArgs, buildSsimArgs, parseSsim } from "../../utils/diff.js";
 import { evenTimes, formatTimecode, sheetGrid, buildTileArgs, buildSheetArgs, buildPosterArgs } from "../../utils/sheet.js";
@@ -490,6 +491,24 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const info = await probeMedia(zoomed);
     expect([info.width, info.height]).toEqual([320, 240]);
     expect(info.durationSec).toBeCloseTo(3, 0);
+  });
+
+  it("a rounded mask drawn once gives the same pixels as testing every frame (#498)", async () => {
+    // A moving picture with holes in it (a keyed colour), so the source's own
+    // alpha varies by pixel and by frame.
+    const source = "testsrc2=s=160x120:r=10:d=1.5,format=rgba,colorkey=color=0x00FF00:similarity=0.4:blend=0.2";
+    const hashes = async (mask: string) => {
+      const res = await runCapture(FFMPEG, ["-hide_banner", "-v", "error", "-f", "lavfi", "-i", source, "-filter_complex", `[0:v]${mask}[v]`, "-map", "[v]", "-pix_fmt", "rgba", "-f", "framemd5", "-"]);
+      expect(res.code, res.stderr.slice(-300)).toBe(0);
+      return res.stdout.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split(",").at(-1)?.trim());
+    };
+    const perFrame = await hashes(roundedMask(18));
+    expect(perFrame).toHaveLength(15);
+    expect(await hashes(roundedMaskOnce(18, "t", "source"))).toEqual(perFrame);
+    // The plate form: solid inside the shape, whatever the source's alpha.
+    expect(await hashes(roundedMaskOnce(18, "t", "opaque"))).toEqual(await hashes(roundedMask(18, "255")));
+    // The mask does something: the corners are cleared.
+    expect(await hashes("null")).not.toEqual(perFrame);
   });
 
   it("a cut zoom gives the old filter's frames where it zooms and the source's frames elsewhere (#475)", async () => {

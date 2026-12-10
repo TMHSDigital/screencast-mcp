@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A rounded overlay layer, and the border plate behind a rounded or circle one, draw their shape once instead of testing every pixel of every frame (#498). 60 s of 1080p with a 400 px rounded, bordered layer rendered in 29.9 s and now takes 11.4 s, with the same pixels.
 - A zoom costs render time only where the picture is zoomed (#475). `zoom` and the pipeline's zoom step used to upscale and resample every frame of the video, zoomed or not; now only the zoomed stretches go through that, and the frames between them pass through untouched. 60 s of 1080p30 with one four-second zoom rendered in 13.6 s and now takes 8.2 s, the same as with no zoom. The zoomed frames are identical to before, and the others are now the source's own frames instead of a resampled copy. Stretches of less than 2 s between zooms are not cut out, and a video with more than 16 separate zooms is handled as before.
 
 ## [0.68.0] - 2026-12-09
