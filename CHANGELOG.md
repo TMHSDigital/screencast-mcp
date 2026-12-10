@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.68.1] - 2026-12-09
+
 ### Fixed
 
 - `wait_for_change` no longer leaves a `screencast-wait-*` folder in the temp directory when it fails before the wait starts, for example on a target with no area (#500).
