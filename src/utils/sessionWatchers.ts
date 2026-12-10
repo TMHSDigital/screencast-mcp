@@ -23,7 +23,7 @@ import { findMatches } from "./ocr.js";
 import { contentGate, repeatOnSeen, waitForConditions, ARM_POLL_MS, DEFAULT_AUTO_SAVES, DEFAULT_POST_ROLL_SEC } from "./triggers.js";
 import { LogTailer, convertLogLines, formatLogsJsonl, logsPath } from "./logTail.js";
 import { PerfSampler, convertPerfSamples, formatPerfJsonl, perfPath, summarizePerf } from "./perf.js";
-import { eventClock, sessionEnded } from "./pause.js";
+import { eventClock } from "./pause.js";
 import { basename, join } from "node:path";
 import { saveReplay } from "./replay.js";
 import { editOutput } from "./editTool.js";
@@ -102,7 +102,7 @@ export function trackEventLog(
   if (!frame) return;
   trackFinalizer(
     id,
-    sessionEnded(id)
+    store.sessionEnded(id)
       .then(async () => {
         await stopEventLogger(o.logger);
         try {
@@ -146,7 +146,7 @@ export function trackPerf(store: SessionStore, id: string, o: { output: string; 
   store.tryUpdate(id, { perf: { path } });
   trackFinalizer(
     id,
-    sessionEnded(id).then(async () => {
+    store.sessionEnded(id).then(async () => {
       try {
         const samples = convertPerfSamples(sampler.stop(), eventClock(store.get(id)?.segments, o.startMs, Date.now()));
         writeFileSync(path, formatPerfJsonl(samples));
@@ -169,7 +169,7 @@ export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<Log
   store.tryUpdate(id, { logs: { path, sources } });
   trackFinalizer(
     id,
-    sessionEnded(id).then(async () => {
+    store.sessionEnded(id).then(async () => {
       try {
         const lines = convertLogLines(await o.tailer.stop(), eventClock(store.get(id)?.segments, o.startMs, Date.now()));
         writeFileSync(path, formatLogsJsonl(lines));
@@ -208,7 +208,7 @@ export function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyA
 /** stopWhen (#336): stop once the text is on target; ends with the session. */
 export function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string; backend: CaptureBackend }): void {
   const done = new AbortController();
-  void sessionEnded(id).then(() => done.abort());
+  void store.sessionEnded(id).then(() => done.abort());
   void waitForConditions({
     checks: [textWatcher(o.target, o.exactTitle, o.text, o.backend)],
     timeoutMs: Number.POSITIVE_INFINITY,
@@ -225,7 +225,7 @@ export function watchStopWhen(store: SessionStore, id: string, o: { target: stri
  * Exported for tests (#484), which shorten the poll with `intervalMs`. */
 export function watchSaveWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; when: SaveWhen; intervalMs?: number }): void {
   const done = new AbortController();
-  void sessionEnded(id).then(() => done.abort());
+  void store.sessionEnded(id).then(() => done.abort());
   const save = async (): Promise<boolean> => {
     const cur = store.get(id);
     if (!cur?.replay || cur.status !== "recording") return false;

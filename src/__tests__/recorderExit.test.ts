@@ -24,7 +24,7 @@ vi.mock("../utils/lifecycle.js", async (orig) => ({
 
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
 import { attachExitHandler, captureHealthWarning, resumeSession, settleCapture, type CaptureWatch } from "../utils/recorder.js";
-import { partPath, sessionEnded } from "../utils/pause.js";
+import { partPath } from "../utils/pause.js";
 import { WGC_WINDOW_CLOSED_EXIT } from "../utils/wgc.js";
 
 type FakeChild = EventEmitter & {
@@ -170,13 +170,24 @@ describe("unrequested exits (#297)", () => {
     const store = newStore();
     const a = running(store);
     exit(a.child, 0);
-    expect(await settled(sessionEnded(a.rec.id))).toBe(true);
+    expect(await settled(store.sessionEnded(a.rec.id))).toBe(true);
 
     const b = running(store);
     store.beginQuit(b.rec.id, "pause");
     exit(b.child, 0);
-    expect(await settled(sessionEnded(b.rec.id))).toBe(false);
+    expect(await settled(store.sessionEnded(b.rec.id))).toBe(false);
     store.endQuit(b.rec.id);
+  });
+
+  it("resolves sessionEnded once the capture really ends, and for a late waiter", async () => {
+    const store = newStore();
+    const ended = store.sessionEnded("rec-x");
+    expect(await settled(ended)).toBe(false);
+    store.endSession("rec-x");
+    expect(await settled(ended)).toBe(true);
+    expect(await settled(store.sessionEnded("rec-x"))).toBe(true);
+    // Per store (#483): another store's session of the same id has not ended.
+    expect(await settled(newStore().sessionEnded("rec-x"))).toBe(false);
   });
 });
 

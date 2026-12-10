@@ -476,6 +476,34 @@ export class SessionStore {
     return this.quitting.has(id);
   }
 
+  /** When each session's capture finally ends (not at a pause), per store
+   * (#483): it was a process-wide map keyed by id alone. */
+  private ends = new Map<string, { promise: Promise<void>; resolve: () => void }>();
+
+  private endEntry(id: string): { promise: Promise<void>; resolve: () => void } {
+    let e = this.ends.get(id);
+    if (!e) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      e = { promise, resolve };
+      this.ends.set(id, e);
+    }
+    return e;
+  }
+
+  /** Resolves when the session's last segment has ended (not at a pause): the
+   * event log converts then. */
+  sessionEnded(id: string): Promise<void> {
+    return this.endEntry(id).promise;
+  }
+
+  /** Mark the session's capture as over. Idempotent. */
+  endSession(id: string): void {
+    this.endEntry(id).resolve();
+    // Keep the resolved entry briefly so a late sessionEnded() still resolves.
+    setTimeout(() => this.ends.delete(id), 60_000).unref?.();
+  }
+
   /**
    * Reconcile persisted "recording" sessions at boot: kill any ffmpeg child
    * that outlived the previous server, and mark records accordingly. Returns

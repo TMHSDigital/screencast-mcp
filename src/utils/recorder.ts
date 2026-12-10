@@ -13,7 +13,6 @@ import { buildCaptureArgs } from "./targets.js";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
 import { joinSegments, withSessionOp } from "./lifecycle.js";
 import {
-  endSession,
   partPath,
   partsDir,
   recordedSec,
@@ -134,7 +133,7 @@ export function attachExitHandler(
       const sum = before.captureStats ?? { frames: 0, dropped: 0, duplicated: 0 };
       store.tryUpdate(id, { captureStats: { frames: sum.frames + part.frames, dropped: sum.dropped + part.dropped, duplicated: sum.duplicated + part.duplicated } });
     }
-    if (store.quitReason(id) !== "pause") endSession(id);
+    if (store.quitReason(id) !== "pause") store.endSession(id);
     const cur = store.get(id);
     if (!cur || cur.status !== "recording" || store.isStopping(id)) return;
     const verdict = classifyUnrequestedExit({

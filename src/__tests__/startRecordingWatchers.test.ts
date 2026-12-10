@@ -52,7 +52,6 @@ afterAll(() => rmSync(home, { recursive: true, force: true }));
 const { getStore } = await import("../context.js");
 const { hotkeyHandler, trackLogs, trackPerf, watchSaveWhen } = await import("../tools/startRecording.js");
 const { whenFinalized } = await import("../utils/finalizers.js");
-const { endSession } = await import("../utils/pause.js");
 const store = getStore();
 
 let n = 0;
@@ -106,7 +105,7 @@ describe("saveWhen (#484)", () => {
     expect(rec.autoSaves![0]).toMatchObject({ durationSec: 12.5 });
     expect(rec.autoSaves![0]!.outputPath).toMatch(/replay.*\.mp4$/);
     expect(rec.markers?.map((m) => m.label)).toEqual(["saveWhen: Build failed"]);
-    endSession(id);
+    store.endSession(id);
   });
 
   it("records a failed save as an autoSaves error and keeps recording", async () => {
@@ -120,7 +119,7 @@ describe("saveWhen (#484)", () => {
     expect(rec.autoSaves![0]!.outputPath).toBeUndefined();
     expect(rec.status).toBe("recording");
     expect(rec.markers ?? []).toEqual([]);
-    endSession(id);
+    store.endSession(id);
   });
 
   it("stops after maxSaves, re-arming only once the text has gone", async () => {
@@ -132,7 +131,7 @@ describe("saveWhen (#484)", () => {
     await settle();
     expect(saveReplayMock).toHaveBeenCalledTimes(2);
     expect(store.get(id)!.autoSaves).toHaveLength(2);
-    endSession(id);
+    store.endSession(id);
   });
 
   it("does not save while paused, or without a replay buffer", async () => {
@@ -144,7 +143,7 @@ describe("saveWhen (#484)", () => {
       await settle();
       expect(saveReplayMock).not.toHaveBeenCalled();
       expect(store.get(id)!.autoSaves).toBeUndefined();
-      endSession(id);
+      store.endSession(id);
       readFramesMock.mockClear();
     }
   });
@@ -156,7 +155,7 @@ describe("saveWhen (#484)", () => {
     screens = [true];
     watchSaveWhen(store, id, { target: "full", when, intervalMs: 5 });
     await until(() => saveReplayMock.mock.calls.length > 0);
-    endSession(id);
+    store.endSession(id);
     await settle();
     fail(new Error("aborted"));
     await settle();
@@ -203,7 +202,7 @@ describe("perf and logs sidecars (#484)", () => {
     trackPerf(store, id, { output, startMs, window: { pid: 4242, exe: "app.exe" } as never });
     const path = store.get(id)!.perf!.path;
     expect(store.get(id)!.perf).toEqual({ path });
-    endSession(id);
+    store.endSession(id);
     await whenFinalized(id);
     const lines = readFileSync(path, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l) as { t: number; cpu: number });
     expect(lines.map((l) => l.t)).toEqual([1, 2, 3]);
@@ -226,7 +225,7 @@ describe("perf and logs sidecars (#484)", () => {
     trackLogs(store, id, { tailer, logs: [{ path: "C:/logs/app.log", label: "app" }, { path: "C:/logs/worker.log" }], output: store.get(id)!.outputPath, startMs });
     expect(followed).toBe(true);
     expect(store.get(id)!.logs).toMatchObject({ sources: ["app", "worker.log"] });
-    endSession(id);
+    store.endSession(id);
     await whenFinalized(id);
     const rec = store.get(id)!.logs!;
     expect(rec).toMatchObject({ count: 2, errors: 1 });
@@ -238,7 +237,7 @@ describe("perf and logs sidecars (#484)", () => {
     const id = session();
     const tailer = { follow: () => {}, stop: async () => Promise.reject(new Error("log rotated away")) };
     trackLogs(store, id, { tailer, logs: [{ path: "C:/logs/app.log" }], output: store.get(id)!.outputPath, startMs: Date.now() });
-    endSession(id);
+    store.endSession(id);
     await whenFinalized(id);
     expect(store.get(id)!.logs).toMatchObject({ error: "log rotated away" });
     expect(store.get(id)!.logs!.count).toBeUndefined();
@@ -250,7 +249,7 @@ describe("perf and logs sidecars (#484)", () => {
     trackPerf(store, id, { output: store.get(id)!.outputPath, startMs: Date.now() });
     await settle();
     expect(store.get(id)!.perf!.summary).toBeUndefined();
-    endSession(id);
+    store.endSession(id);
     await whenFinalized(id);
     expect(store.get(id)!.perf!.summary).toMatchObject({ samples: 0 });
   });

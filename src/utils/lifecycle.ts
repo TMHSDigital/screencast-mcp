@@ -15,7 +15,6 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { wgcStopFile } from "./wgc.js";
 import { encoderArgs } from "./gpu.js";
 import {
-  endSession,
   finishSegments,
   pauseBlocker,
   recordedSec,
@@ -361,7 +360,7 @@ async function runStop(
     // A paused session has nothing running: its last segment ended at the
     // pause, cleanly (#200).
     if (record.status === "paused") graceful = true;
-    endSession(record.id);
+    store.endSession(record.id);
     store.clearPaused(record.id);
     // The input event log converts once ffmpeg has exited (#118).
     await whenFinalized(record.id);

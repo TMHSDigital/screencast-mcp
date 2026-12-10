@@ -184,36 +184,6 @@ export function resumeBlocker(record: SessionRecord, owns: boolean): string | nu
 }
 
 // ---------------------------------------------------------------------------
-// In-memory: when a session's capture finally ends. (Whether it is mid-pause
-// is the store's quitReason, #483.)
-
-const ends = new Map<string, { promise: Promise<void>; resolve: () => void }>();
-
-function endEntry(id: string) {
-  let e = ends.get(id);
-  if (!e) {
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => (resolve = r));
-    e = { promise, resolve };
-    ends.set(id, e);
-  }
-  return e;
-}
-
-/** Resolves when the session's last segment has ended (not at a pause): the
- * event log converts then. */
-export function sessionEnded(id: string): Promise<void> {
-  return endEntry(id).promise;
-}
-
-/** Mark the session's capture as over. Idempotent. */
-export function endSession(id: string): void {
-  endEntry(id).resolve();
-  // Keep the resolved entry briefly so a late sessionEnded() still resolves.
-  setTimeout(() => ends.delete(id), 60_000).unref?.();
-}
-
-// ---------------------------------------------------------------------------
 // Joining
 
 /**

@@ -3,7 +3,6 @@ import { join } from "node:path";
 import {
   buildWebcamAlignArgs,
   clockSpans,
-  endSession,
   eventClock,
   partPath,
   partsDir,
@@ -11,7 +10,6 @@ import {
   recordedSec,
   remainingCapSec,
   resumeBlocker,
-  sessionEnded,
   webcamOutputPath,
   webcamPartPath,
   webcamPlacement,
@@ -116,18 +114,6 @@ describe("pause/resume state machine (#200)", () => {
     expect(isForeignLiveRecording({ ...paused, serverPid: 99 }, 1, true)).toBe(true);
     const old = Array.from({ length: 120 }, (_, i): SessionRecord => ({ ...base, id: `s${i}`, status: "stopped" }));
     expect(pruneRecords([...old, paused]).some((r) => r.status === "paused")).toBe(true);
-  });
-
-  it("resolves sessionEnded once the capture really ends", async () => {
-    const ended = sessionEnded("rec-x");
-    let done = false;
-    void ended.then(() => (done = true));
-    await Promise.resolve();
-    expect(done).toBe(false);
-    endSession("rec-x");
-    await ended;
-    expect(done).toBe(true);
-    await sessionEnded("rec-x"); // a late waiter still resolves
   });
 });
 

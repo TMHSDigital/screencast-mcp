@@ -26,7 +26,7 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 import { SessionStore, type SessionRecord } from "../utils/sessions.js";
 import { assertNoOtherSessionOp, pauseSession, sessionOpInFlight, stopSession } from "../utils/lifecycle.js";
 import { attachExitHandler, resumeSession, type CaptureWatch } from "../utils/recorder.js";
-import { partPath, partsDir, sessionEnded } from "../utils/pause.js";
+import { partPath, partsDir } from "../utils/pause.js";
 
 type FakeChild = EventEmitter & {
   pid: number | undefined;
@@ -249,7 +249,7 @@ describe("pause and stop together (#252)", () => {
     store.attachChild(rec.id, asChild(child));
     attachExitHandler(store, rec.id, asChild(child), { backend: "gdigrab", maxDurationSec: 0, spawnedAt: Date.now(), watch });
     let ended = false;
-    void sessionEnded(rec.id).then(() => (ended = true));
+    void store.sessionEnded(rec.id).then(() => (ended = true));
     // What the exit handler (registered first) saw when the capture exited.
     const atExit: Array<{ why: string | undefined; status: string | undefined }> = [];
     child.on("exit", () => atExit.push({ why: store.quitReason(rec.id), status: store.get(rec.id)?.status }));

@@ -52,7 +52,7 @@ import {
   watchStderr,
   type CaptureWatch,
 } from "../utils/recorder.js";
-import { partsDir, sessionEnded, webcamPartPath, type SegmentCapture } from "../utils/pause.js";
+import { partsDir, webcamPartPath, type SegmentCapture } from "../utils/pause.js";
 import { WGC_NO_FRAME } from "../utils/wgc.js";
 import { basename, dirname, join } from "node:path";
 import { diskCheck, freeBytesFor } from "../utils/storage.js";
@@ -658,9 +658,9 @@ async function startOnce(
   res.handOff();
   const logger = res.logger;
   const pin = res.pin;
-  if (pin) trackFinalizer(id, sessionEnded(id).then(() => pin.release()));
+  if (pin) trackFinalizer(id, store.sessionEnded(id).then(() => pin.release()));
   // A window restored for the recording is minimized again when it ends (#387).
-  if (prep.capture.restored) trackFinalizer(id, sessionEnded(id).then(() => minimizeRestored(prep.capture)));
+  if (prep.capture.restored) trackFinalizer(id, store.sessionEnded(id).then(() => minimizeRestored(prep.capture)));
   if (backend === "wgc") markRestores(store, id, child);
   if (logger && evPaths) trackEventLog(store, id, { logger, evPaths, keyMode, startMs, frame, replay, child });
   // Keep the on-disk record consistent if the child dies on its own: a
