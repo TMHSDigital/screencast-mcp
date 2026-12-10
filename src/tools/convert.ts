@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { join } from "node:path";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { editOutput, requireInput, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runFfmpeg } from "../utils/ffmpeg.js";
 import { runAuxJob, runEditJob, probeDuration, jobTimeoutMs } from "../utils/jobs.js";
@@ -37,24 +35,23 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
-      let work: string | null = null;
-      try {
-        requireFfmpeg();
-        requireInput(args.input);
-        // Say which mistake it is: neither given, or both (#489).
-        if (!args.format === !args.encode) throw new ScreencastError(args.format ? "Give format or encode, not both." : "Give format or encode.");
-        // fps and width shape a GIF only; say so rather than ignore them (#489).
-        const ignored = args.format !== "gif" && (args.fps !== undefined || args.width !== undefined)
-          ? [`fps and width apply to format gif only; ${args.encode ? "encode" : `format ${args.format}`} ignored them.`]
-          : [];
-        if (args.encode) {
-          // Codec, rate control and container (#428).
-          const spec = args.encode;
-          const info = await probeMedia(args.input);
-          const pick = await resolveExportEncoder(spec);
-          const container = spec.container ?? defaultContainer(spec.codec ?? "h264");
-          const output = editOutput(args.output, "convert", `.${container}`, { overwrite: args.overwrite, anyContainer: true });
-          work = mkdtempSync(join(tmpdir(), "screencast-convert-"));
+      requireFfmpeg();
+      requireInput(args.input);
+      // Say which mistake it is: neither given, or both (#489).
+      if (!args.format === !args.encode) throw new ScreencastError(args.format ? "Give format or encode, not both." : "Give format or encode.");
+      // fps and width shape a GIF only; say so rather than ignore them (#489).
+      const ignored = args.format !== "gif" && (args.fps !== undefined || args.width !== undefined)
+        ? [`fps and width apply to format gif only; ${args.encode ? "encode" : `format ${args.format}`} ignored them.`]
+        : [];
+      if (args.encode) {
+        // Codec, rate control and container (#428).
+        const spec = args.encode;
+        const info = await probeMedia(args.input);
+        const pick = await resolveExportEncoder(spec);
+        const container = spec.container ?? defaultContainer(spec.codec ?? "h264");
+        const output = editOutput(args.output, "convert", `.${container}`, { overwrite: args.overwrite, anyContainer: true });
+        // A two-pass encode keeps its pass log in a private folder (#500).
+        return await withWorkDir("convert", async (work) => {
           const ex = exportArgs(spec, pick.encoder, "standard", info.durationSec, info.audioCodec !== null, join(work, "pass"));
           const ffArgs = [
             "-y", "-i", args.input, "-map", "0:v:0", ...(info.audioCodec !== null ? ["-map", "0:a:0"] : []),
@@ -67,17 +64,12 @@ export function register(server: McpServer): void {
           await runEditJob(ffArgs, { output, durationSec: info.durationSec, extra });
           const warnings = [...(pick.note ? [pick.note] : []), ...ignored];
           return okResponse({ outputPath: output, encode: ex.summary, ...(warnings.length > 0 && { warnings }) });
-        }
-        const format = args.format as ConvertFormat;
-        const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
-        const durationSec = await probeDuration(args.input);
-        // A GIF builds its palette in a first pass (#473).
-        let palette: string | undefined;
-        if (format === "gif") {
-          work = mkdtempSync(join(tmpdir(), "screencast-convert-"));
-          palette = join(work, "palette.png");
-          await runAuxJob(buildConvertPaletteArgs(args.input, palette, { fps: args.fps, width: args.width }), { durationSec, extra, span: [0, 0.35] });
-        }
+        });
+      }
+      const format = args.format as ConvertFormat;
+      const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+      const durationSec = await probeDuration(args.input);
+      const encode = async (palette?: string) => {
         const ffArgs = buildConvertArgs(args.input, output, format, {
           fps: args.fps,
           width: args.width,
@@ -85,11 +77,14 @@ export function register(server: McpServer): void {
         });
         await runEditJob(ffArgs, { output, durationSec, extra, ...(palette ? { span: [0.35, 1] as const } : {}) });
         return okResponse({ outputPath: output, format, ...(ignored.length > 0 && { warnings: ignored }) });
-      } catch (error) {
-        return errorResponse(error);
-      } finally {
-        if (work) rmSync(work, { recursive: true, force: true });
-      }
+      };
+      if (format !== "gif") return await encode();
+      // A GIF builds its palette in a first pass (#473), in a private folder.
+      return await withWorkDir("convert", async (work) => {
+        const palette = join(work, "palette.png");
+        await runAuxJob(buildConvertPaletteArgs(args.input, palette, { fps: args.fps, width: args.width }), { durationSec, extra, span: [0, 0.35] });
+        return await encode(palette);
+      });
     },
   );
 }
