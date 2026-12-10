@@ -6,7 +6,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg, probeMedia, hasFilter } from "../utils/ffmpeg.js";
+import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
+import { requireFilter } from "../utils/capabilities.js";
 import { runEditJob } from "../utils/jobs.js";
 import { buildBurnSubtitlesArgs, BURN_STYLE_NAMES, parseSrt, wordCues } from "../utils/captions.js";
 import { buildWordAss, isWordStyle, wordCaptionFields } from "../utils/wordCaptions.js";
@@ -45,9 +46,7 @@ export function register(server: McpServer): void {
         requireFfmpeg();
         requireInput(args.input);
         requireInput(args.subtitles, "Subtitle file");
-        if (!hasFilter("subtitles")) {
-          throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
-        }
+        requireFilter("subtitles", "libass");
         const isAss = /\.(ass|ssa)$/i.test(args.subtitles);
         const ext = editOutputExt(args.input);
         const output = editOutput(args.output, "subtitled", ext, { overwrite: args.overwrite });

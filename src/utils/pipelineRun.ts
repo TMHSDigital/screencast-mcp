@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { probeMedia, hasFilter, runCapture, scriptLongFilters, runFailure } from "./ffmpeg.js";
+import { requireFilter } from "./capabilities.js";
 import { jobTimeoutMs, runAuxJob, type ToolExtra } from "./jobs.js";
 import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
@@ -233,8 +234,6 @@ interface CheckCtx {
 }
 type StepCheck<S> = (s: S, ctx: CheckCtx) => void;
 
-const NO_LIBASS_HINT = "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.";
-
 const mustExist = (file: string, what: string, at: number) => {
   if (!existsSync(file)) throw new ScreencastError(`step ${at}: ${what} not found: ${file}`);
 };
@@ -242,7 +241,7 @@ const mustExist = (file: string, what: string, at: number) => {
 /** Per-op checks run before any work (#478); an op without one needs none. */
 const STEP_CHECKS: { [K in PipelineStepInput["op"]]?: StepCheck<Extract<PipelineStepInput, { op: K }>> } = {
   burn_subtitles: (s, { at }) => {
-    if (!hasFilter("subtitles")) throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass).", NO_LIBASS_HINT);
+    requireFilter("subtitles", "libass");
     if (s.subtitles) mustExist(s.subtitles, "subtitles file", at);
     if (isWordStyle(s.style) && s.subtitles && /\.(ass|ssa)$/i.test(s.subtitles)) {
       throw new ScreencastError(`step ${at}: word-by-word styles need an .srt (word timing), not an .ass file.`);
@@ -265,7 +264,7 @@ const STEP_CHECKS: { [K in PipelineStepInput["op"]]?: StepCheck<Extract<Pipeline
     if (s.bgImage) mustExist(s.bgImage, "background image", at);
   },
   text: () => {
-    if (!hasFilter("subtitles")) throw new ScreencastError("This ffmpeg has no subtitles filter (it needs libass) for text.", NO_LIBASS_HINT);
+    requireFilter("subtitles", "libass", " for text");
   },
   overlay: (s, { at }) => {
     for (const l of s.layers) mustExist(l.file, "overlay file", at);

@@ -8,7 +8,8 @@
 import { execFile, spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage, ScreencastError } from "./errors.js";
+import { hasFilter } from "./ffmpeg.js";
 
 /** FFmpeg major version that transcribe (whisper) and backend "wgc" (gfxcapture) need. */
 export const FFMPEG_FEATURE_MAJOR = 8;
@@ -210,4 +211,13 @@ export const KEY_FILTERS: Array<{ filter: string; tools: string; why: string; fa
 /** Which stabilizer `enhance { stabilize: true }` uses by default (#432). Pure. */
 export function stabilizerFor(filters: Record<string, boolean>): "vidstab" | "deshake" {
   return filters.vidstabdetect && filters.vidstabtransform ? "vidstab" : "deshake";
+}
+
+/** The hint for a filter only full ffmpeg builds have. */
+export const FULL_BUILD_HINT = "Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.";
+
+/** Throw "This ffmpeg has no <name> filter (it needs <lib>)<context>." with
+ * the full-build hint unless the filter is there (#500: one wording). */
+export function requireFilter(name: string, lib: string, context = ""): void {
+  if (!hasFilter(name)) throw new ScreencastError(`This ffmpeg has no ${name} filter (it needs ${lib})${context}.`, FULL_BUILD_HINT);
 }

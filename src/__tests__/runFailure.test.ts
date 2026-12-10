@@ -1,6 +1,7 @@
-/** The shared wording for a failed helper run (#501). */
+/** The shared wording for a failed helper run (#501) and a missing filter (#500). */
 import { describe, it, expect } from "vitest";
 import { runFailure, stderrTail } from "../utils/ffmpeg.js";
+import { FULL_BUILD_HINT, requireFilter } from "../utils/capabilities.js";
 import { ScreencastError } from "../utils/errors.js";
 
 describe("stderrTail", () => {
@@ -21,5 +22,21 @@ describe("runFailure", () => {
     expect(err).toBeInstanceOf(ScreencastError);
     expect(err.message).toBe(`Scene scan failed (exit 1): ${"x".repeat(397)}end`);
     expect(runFailure("ffprobe", { code: null, stderr: " no such file " }).message).toBe("ffprobe failed (exit null): no such file");
+  });
+});
+
+describe("requireFilter (#500)", () => {
+  it("names the filter, what it needs and where it was asked for, with the full-build hint", () => {
+    // No build has this filter; with or without ffmpeg installed the probe says no.
+    let err: unknown;
+    try {
+      requireFilter("no_such_filter_500", "libnothing", " for text");
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ScreencastError);
+    expect((err as Error).message).toBe("This ffmpeg has no no_such_filter_500 filter (it needs libnothing) for text.");
+    expect((err as ScreencastError).hint).toBe(FULL_BUILD_HINT);
+    expect(FULL_BUILD_HINT).toBe("Install a full ffmpeg build, e.g. `winget install Gyan.FFmpeg`.");
   });
 });
