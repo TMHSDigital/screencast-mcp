@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { argAfter, defined } from "./testUtils.js";
-import { keyframesToViews, viewExpr, buildZoomArgs, planAutoZoom, planClickZoom, fitView, ringFilters, ringSize, RING_SEC } from "../utils/zoom.js";
+import { keyframesToViews, viewExpr, buildZoomArgs, planAutoZoom, planClickZoom, fitView, ringFilters, ringSize, cutSpans, zoomedSpans, zoomGraph, MAX_ZOOM_PARTS, RING_SEC } from "../utils/zoom.js";
 
 /** Evaluate a zoompan expression at input time `it` (clip as in ffmpeg),
  * rounded to hide float noise from the summed eases. */
@@ -67,13 +67,89 @@ describe("zoom (#119)", () => {
   });
 
   it("renders with zoompan on a 2x upscale at the source size and frame rate", () => {
-    const a = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews([{ t: 1, full: true }], W, H), { width: W, height: H, fps: 30 });
+    // Zoomed from the first frame to the last: the one chain, as a plain -vf.
+    const held = [{ t: 0, x: 0, y: 0, width: 640, height: 360 }];
+    const a = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews(held, W, H), { width: W, height: H, fps: 30 });
     const vf = argAfter(a, "-vf");
     expect(vf.startsWith("fps=30,scale=2560:1440,zoompan=z='")).toBe(true);
     expect(vf).toContain(":d=1:s=1280x720:fps=30");
     expect(vf).toContain("x='clip((");
-    const big = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews([{ t: 1, full: true }], 3840, 2160), { width: 3840, height: 2160, fps: 60 });
+    const big = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews(held, 3840, 2160), { width: 3840, height: 2160, fps: 60 });
     expect(argAfter(big, "-vf").includes(",scale=3840:2160,")).toBe(true);
+  });
+
+  describe("only the zoomed spans are rescaled (#475)", () => {
+    const size = { width: W, height: H, fps: 30 };
+    const io = { in: "[0:v]", out: "[v]", tag: "" };
+    // In by 10 s, back out by 14 s, with 0.6 s eases.
+    const inOut = keyframesToViews([{ t: 10, x: 400, y: 200, width: 640, height: 360 }, { t: 14, full: true }], W, H);
+
+    it("finds each span from the start of the ease in to the end of the ease out, in whole frames", () => {
+      expect(zoomedSpans(inOut, 0.6, 30)).toEqual([{ from: 282, to: 420 }]);
+      // A view that is never left runs to the end.
+      expect(zoomedSpans(keyframesToViews([{ t: 5, x: 0, y: 0, width: 640, height: 360 }], W, H), 0.6, 30)).toEqual([{ from: 132, to: null }]);
+      // Two zooms far apart stay two spans; close together they merge.
+      const two = (gap: number) => keyframesToViews([{ t: 2, x: 0, y: 0, width: 640, height: 360 }, { t: 3, full: true }, { t: 3 + gap, x: 0, y: 0, width: 640, height: 360 }, { t: 4 + gap, full: true }], W, H);
+      expect(zoomedSpans(two(5), 0.6, 30)).toEqual([{ from: 42, to: 90 }, { from: 222, to: 270 }]);
+      expect(zoomedSpans(two(0.6), 0.6, 30)).toEqual([{ from: 42, to: 138 }]);
+      // Moving between two full-frame views is not a zoom, whatever the centres.
+      expect(zoomedSpans(keyframesToViews([{ t: 1, full: true }, { t: 4, full: true }], W, H), 0.6, 30)).toEqual([]);
+      // An ease shorter than the transition starts at the previous keyframe.
+      expect(zoomedSpans(keyframesToViews([{ t: 0.2, x: 0, y: 0, width: 640, height: 360 }], W, H), 0.6, 30)).toEqual([{ from: 0, to: null }]);
+    });
+
+    it("cuts only where it pays: joins near spans, keeps parts two frames or longer, and gives up past the cap", () => {
+      // 30 fps: a pass-through under 2 s (60 frames) is not cut out.
+      expect(cutSpans([{ from: 282, to: 420 }], 30)).toEqual([{ from: 282, to: 420 }]);
+      expect(cutSpans([{ from: 42, to: 90 }, { from: 222, to: 270 }], 30)).toEqual([{ from: 0, to: 90 }, { from: 222, to: 270 }]);
+      expect(cutSpans([{ from: 100, to: 130 }, { from: 189, to: 200 }, { from: 400, to: null }], 30)).toEqual([{ from: 100, to: 200 }, { from: 400, to: null }]);
+      expect(cutSpans([{ from: 100, to: 130 }, { from: 150, to: null }], 30)).toEqual([{ from: 100, to: null }]);
+      // ffmpeg's concat gives a one-frame part no length, so none is ever cut.
+      expect(cutSpans([{ from: 100, to: 101 }], 30)).toEqual([{ from: 100, to: 102 }]);
+      expect(cutSpans([{ from: 0, to: 5 }, { from: 6, to: 9 }, { from: 10, to: 13 }], 10)).toEqual([{ from: 0, to: 13 }]);
+      const many = Array.from({ length: MAX_ZOOM_PARTS + 1 }, (_, k) => ({ from: 100 + k * 200, to: 150 + k * 200 }));
+      expect(cutSpans(many.slice(0, MAX_ZOOM_PARTS), 30)).toHaveLength(MAX_ZOOM_PARTS);
+      expect(cutSpans(many, 30)).toEqual([{ from: 0, to: null }]);
+      expect(cutSpans([], 30)).toEqual([]);
+    });
+
+    it("cuts by frame number, zooms only the zoomed parts, and joins them in order", () => {
+      const g = zoomGraph(inOut, size, 0.6, io);
+      expect(g).toHaveLength(5);
+      expect(g[0]).toBe("[0:v]fps=30,split=3[zs0][zs1][zs2]");
+      expect(g[1]).toBe("[zs0]trim=start_frame=0:end_frame=282,setpts=PTS-STARTPTS,setsar=1[zp0]");
+      expect(g[2]).toMatch(/^\[zs1\]trim=start_frame=282:end_frame=420,scale=2560:1440,zoompan=z='.*:d=1:s=1280x720:fps=30,setpts=PTS-STARTPTS,setsar=1\[zp1\]$/);
+      expect(g[3]).toBe("[zs2]trim=start_frame=420,setpts=PTS-STARTPTS,setsar=1[zp2]");
+      expect(g[4]).toBe("[zp0][zp1][zp2]concat=n=3:v=1:a=0[v]");
+      // Exactly one part holds the two rescales.
+      expect(g.filter((s) => s.includes("zoompan"))).toHaveLength(1);
+    });
+
+    it("starts or ends on a zoomed part without an empty one beside it, and tags its labels", () => {
+      const fromStart = zoomGraph(keyframesToViews([{ t: 0, x: 0, y: 0, width: 640, height: 360 }, { t: 3, full: true }], W, H), size, 0.6, { in: "[a]", out: "[b]", tag: "p4" });
+      expect(fromStart[0]).toBe("[a]fps=30,split=2[p4zs0][p4zs1]");
+      expect(fromStart[1]?.startsWith("[p4zs0]trim=start_frame=0:end_frame=90,scale=")).toBe(true);
+      expect(fromStart.at(-1)).toBe("[p4zp0][p4zp1]concat=n=2:v=1:a=0[b]");
+      const toEnd = zoomGraph(keyframesToViews([{ t: 5, x: 0, y: 0, width: 640, height: 360 }], W, H), size, 0.6, io);
+      expect(toEnd).toHaveLength(4);
+      expect(toEnd[2]?.startsWith("[zs1]trim=start_frame=132,scale=")).toBe(true);
+    });
+
+    it("is one statement when there is nothing to cut: never zoomed, or zoomed throughout", () => {
+      expect(zoomGraph(keyframesToViews([{ t: 1, full: true }], W, H), size, 0.6, io)).toEqual(["[0:v]fps=30[v]"]);
+      const whole = zoomGraph(keyframesToViews([{ t: 0, x: 0, y: 0, width: 640, height: 360 }], W, H), size, 0.6, io);
+      expect(whole).toHaveLength(1);
+      expect(whole[0]?.startsWith("[0:v]fps=30,scale=2560:1440,zoompan=")).toBe(true);
+    });
+
+    it("renders a cut zoom as a filter graph that keeps the audio", () => {
+      const args = buildZoomArgs("in.mp4", "o.mp4", inOut, size);
+      expect(args).not.toContain("-vf");
+      expect(argAfter(args, "-filter_complex")).toBe(zoomGraph(inOut, size, 0.6, io).join(";"));
+      expect(args.join(" ")).toContain("-map [v] -map 0:a?");
+      // Nothing to zoom is nothing to rescale.
+      expect(argAfter(buildZoomArgs("in.mp4", "o.mp4", keyframesToViews([{ t: 1, full: true }], W, H), size), "-vf")).toBe("fps=30");
+    });
   });
 
   it("fits a view around a change: padded, frame-shaped, at least min size, inside the frame", () => {
@@ -142,7 +218,7 @@ describe("zoom (#119)", () => {
     expect(steps[0]).toContain("setpts=PTS+1.5/TB[ring0]");
     expect(steps[1]).toBe(`[in][ring0]overlay=x=${100 - D / 2}:y=${80 - D / 2}:eof_action=pass[r0]`);
     expect(steps[3]?.endsWith("[out]")).toBe(true);
-    const args = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews([{ t: 1, full: true }], W, H), { width: W, height: H, fps: 30 }, 0.6, "draft", {
+    const args = buildZoomArgs("in.mp4", "o.mp4", keyframesToViews([{ t: 0, x: 0, y: 0, width: 640, height: 360 }], W, H), { width: W, height: H, fps: 30 }, 0.6, "draft", {
       clicks: [{ t: 1, x: 10, y: 10 }],
       color: "red",
     });

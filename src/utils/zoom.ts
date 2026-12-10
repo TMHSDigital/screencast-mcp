@@ -88,25 +88,143 @@ export function viewExpr(views: View[], key: "z" | "cx" | "cy", transition: numb
 
 /** The zoom as one filter chain on a W x H stream. The source is upscaled
  * (2x up to 1920 wide, else 1x) so zoompan's whole-pixel steps do not judder.
- * Shared by zoom and pipeline. Pure. */
+ * This runs every frame through both rescales, so a render uses zoomGraph,
+ * which applies it only where the view is zoomed. Pure. */
 export function zoomFilter(views: View[], size: { width: number; height: number; fps: number }, transition = DEFAULT_TRANSITION_SEC): string {
+  // zoompan writes one frame per input frame at `fps`, so the input is first
+  // made constant-rate at that fps: variable-rate video, or a sped-up stream
+  // in a pipeline, would otherwise come out the wrong length (#186).
+  return `fps=${n(size.fps)},${zoomChain(views, size, transition)}`;
+}
+
+/** The upscale and zoompan, for a stream already at a constant `fps`. */
+function zoomChain(views: View[], size: { width: number; height: number; fps: number }, transition: number): string {
   const { width: W, height: H, fps } = size;
   const up = W <= 1920 ? 2 : 1;
   const z = viewExpr(views, "z", transition);
   const cx = viewExpr(views, "cx", transition);
   const cy = viewExpr(views, "cy", transition);
-  // zoompan writes one frame per input frame at `fps`, so the input is first
-  // made constant-rate at that fps: variable-rate video, or a sped-up stream
-  // in a pipeline, would otherwise come out the wrong length (#186).
   return (
-    `fps=${n(fps)},scale=${W * up}:${H * up},` +
+    `scale=${W * up}:${H * up},` +
     `zoompan=z='${z}':x='clip((${cx})*${up}-iw/zoom/2,0,iw-iw/zoom)':y='clip((${cy})*${up}-ih/zoom/2,0,ih-ih/zoom)'` +
     `:d=1:s=${W}x${H}:fps=${n(fps)}`
   );
 }
 
-/** Render the zoom. `up` is the pre-zoompan upscale factor (2 for sources up
- * to 1920 wide, else 1, to keep frames a sane size). Pure. */
+/** A run of frames, by index at the stream's frame rate; `to` is the first
+ * frame after it, or null for "to the end". */
+export interface FrameSpan {
+  from: number;
+  to: number | null;
+}
+
+/**
+ * The spans where the view is not the whole frame (#475): from the start of
+ * the ease into a zoomed view to the end of the ease back out. Outside them
+ * every view is the full frame at zoom 1, so those frames need no rescale at
+ * all. Follows viewExpr's timing: a view holds from its keyframe, and the ease
+ * into the next one takes the last `transition` seconds before it (less when
+ * the keyframes are closer). Edges are widened to whole frames. Pure.
+ */
+export function zoomedSpans(views: View[], transition: number, fps: number): FrameSpan[] {
+  const spans: Array<[number, number]> = [];
+  views.forEach((v, i) => {
+    const prev = views[i - 1];
+    const next = views[i + 1];
+    // The ease into this view, when either end of it is zoomed.
+    if (prev && (prev.z > 1 || v.z > 1)) spans.push([v.t - Math.max(0.001, Math.min(transition, v.t - prev.t)), v.t]);
+    // This view held, until the ease into the next begins (or the video ends).
+    if (v.z > 1) spans.push([v.t, next ? next.t - Math.max(0.001, Math.min(transition, next.t - v.t)) : Infinity]);
+  });
+  const frames = spans
+    .map(([from, to]): FrameSpan => ({ from: Math.max(0, Math.floor(from * fps + 1e-6)), to: to === Infinity ? null : Math.ceil(to * fps - 1e-6) }))
+    .filter((s) => s.to === null || s.to > s.from)
+    .sort((x, y) => x.from - y.from);
+  const merged: FrameSpan[] = [];
+  for (const s of frames) {
+    const last = merged[merged.length - 1];
+    if (last && (last.to === null || s.from <= last.to)) {
+      if (last.to !== null) last.to = s.to === null ? null : Math.max(last.to, s.to);
+    } else merged.push({ ...s });
+  }
+  return merged;
+}
+
+/** A stretch with no zoom shorter than this is not worth cutting out. */
+export const MIN_PASS_SEC = 2;
+/** More zoomed spans than this and the whole stream takes the one chain: each
+ * part repeats the zoom expression, so the graph would grow with their count. */
+export const MAX_ZOOM_PARTS = 16;
+
+/**
+ * Where to cut the stream, from where it is zoomed (#475). Zoomed spans closer
+ * than MIN_PASS_SEC are joined (and one that starts that near the beginning
+ * starts at it), since the frames between them would save little; a span is
+ * at least two frames, because ffmpeg's concat gives a one-frame part no
+ * length and the next frame's timestamp then collides with it. Past
+ * MAX_ZOOM_PARTS spans, or when the cuts would leave nothing out, the answer
+ * is one span over everything. Pure.
+ */
+export function cutSpans(spans: FrameSpan[], fps: number): FrameSpan[] {
+  const minPass = Math.max(2, Math.round(MIN_PASS_SEC * fps));
+  const out: FrameSpan[] = [];
+  for (const s of spans) {
+    const span: FrameSpan = { from: s.from < minPass && out.length === 0 ? 0 : s.from, to: s.to === null ? null : Math.max(s.to, s.from + 2) };
+    const last = out[out.length - 1];
+    if (last && (last.to === null || span.from - last.to < minPass)) {
+      if (last.to !== null) last.to = span.to === null ? null : Math.max(last.to, span.to);
+    } else out.push(span);
+  }
+  return out.length > MAX_ZOOM_PARTS ? [{ from: 0, to: null }] : out;
+}
+
+/**
+ * The zoom as filtergraph statements from `io.in` to `io.out` (#475). Only
+ * the zoomed spans go through the upscale and zoompan; the frames between
+ * them pass through untouched, and the parts are joined back in order. The
+ * stream is cut by frame number after being made constant-rate, so every
+ * frame lands in exactly one part and the frame count does not change.
+ * cutSpans decides where the cuts are worth making.
+ * `io.tag` keeps the labels in between unique in a larger graph. A view that
+ * is zoomed from the first frame to the last is the one chain, as before.
+ * Pure.
+ */
+export function zoomGraph(
+  views: View[],
+  size: { width: number; height: number; fps: number },
+  transition: number,
+  io: { in: string; out: string; tag: string },
+): string[] {
+  const spans = cutSpans(zoomedSpans(views, transition, size.fps), size.fps);
+  const fpsFilter = `fps=${n(size.fps)}`;
+  // Never zoomed: only the constant frame rate the zoom would have given.
+  if (spans.length === 0) return [`${io.in}${fpsFilter}${io.out}`];
+  const chain = zoomChain(views, size, transition);
+  const [only] = spans;
+  if (spans.length === 1 && only && only.from === 0 && only.to === null) return [`${io.in}${fpsFilter},${chain}${io.out}`];
+  const parts: Array<FrameSpan & { zoom: boolean }> = [];
+  let at: number | null = 0;
+  for (const s of spans) {
+    if (at !== null && s.from > at) parts.push({ from: at, to: s.from, zoom: false });
+    parts.push({ ...s, zoom: true });
+    at = s.to;
+  }
+  if (at !== null) parts.push({ from: at, to: null, zoom: false });
+  const cut = (p: FrameSpan) => `trim=start_frame=${p.from}${p.to === null ? "" : `:end_frame=${p.to}`}`;
+  // Each part restarts at 0 for concat. zoompan reads the original time (`it`)
+  // of the frames it is given, so its expressions need no offset; a square
+  // SAR on every part lets concat accept them together.
+  const tail = "setpts=PTS-STARTPTS,setsar=1";
+  const statements = [`${io.in}${fpsFilter},split=${parts.length}${parts.map((_, k) => `[${io.tag}zs${k}]`).join("")}`];
+  parts.forEach((p, k) => {
+    statements.push(`[${io.tag}zs${k}]${cut(p)},${p.zoom ? `${chain},` : ""}${tail}[${io.tag}zp${k}]`);
+  });
+  statements.push(`${parts.map((_, k) => `[${io.tag}zp${k}]`).join("")}concat=n=${parts.length}:v=1:a=0${io.out}`);
+  return statements;
+}
+
+/** Render the zoom: zoomGraph over the video, with the click rings (if any)
+ * drawn first. Pure. */
 export function buildZoomArgs(
   input: string,
   output: string,
@@ -117,21 +235,21 @@ export function buildZoomArgs(
   rings?: { clicks: ClickPoint[]; color: string },
 ): string[] {
   const { width: W, height: H, fps } = size;
-  const vf = zoomFilter(views, size, transition);
-  if (!rings || rings.clicks.length === 0) {
-    return ["-y", "-i", input, "-vf", vf, ...encodeTail({ quality, audio: "copy" }), output];
+  const ringed = !!rings && rings.clicks.length > 0;
+  const zoom = zoomGraph(views, size, transition, { in: ringed ? "[out]" : "[0:v]", out: "[v]", tag: "" });
+  // One chain with no rings is a plain -vf, as it always was.
+  const single = zoom.length === 1 ? zoom[0]! : null;
+  if (!ringed && single) {
+    return ["-y", "-i", input, "-vf", single.slice("[0:v]".length, -"[v]".length), ...encodeTail({ quality, audio: "copy" }), output];
   }
   // Rings go on before the zoom, in source pixels, so they move with it.
-  const graph = [
-    "[0:v]null[in]",
-    ...ringFilters(rings.clicks, W, H, fps, rings.color),
-    `[out]${vf}[v]`,
-  ].join(";");
+  const graph = [...(ringed ? ["[0:v]null[in]", ...ringFilters(rings.clicks, W, H, fps, rings.color)] : []), ...zoom].join(";");
   return [
     "-y", "-i", input, "-filter_complex", graph,
     "-map", "[v]", "-map", "0:a?", ...encodeTail({ quality, audio: "copy" }), output,
   ];
 }
+
 
 export interface AutoOptions {
   /** Seconds between analysed frames (default 0.25). */

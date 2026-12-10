@@ -29,7 +29,7 @@ import { atempoChain, cropFilter, scaleFilter, scaledSize, trimSpan } from "./me
 import { redactSteps } from "./redact.js";
 import { calloutSteps, type CalloutAssets } from "./callout.js";
 import { ASPECT_DIMS, exportPresetParts, musicMixSteps, reframeFilter, titleCardParts } from "./produce.js";
-import { keyframesToViews, planClickZoom, ringFilters, zoomFilter, DEFAULT_RING_COLOR, DEFAULT_TRANSITION_SEC, MAX_RINGS, type ClickPoint } from "./zoom.js";
+import { keyframesToViews, planClickZoom, ringFilters, zoomGraph, DEFAULT_RING_COLOR, DEFAULT_TRANSITION_SEC, MAX_RINGS, type ClickPoint } from "./zoom.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, DEFAULT_AUDIO_RATE, DROP_CHAPTERS, INTERMEDIATE_VIDEO } from "./encode.js";
 import { movesContent } from "./stepEffects.js";
@@ -634,7 +634,7 @@ function planReframe(s: Extract<PipelineStep, { op: "reframe" }>, state: PlanSta
 }
 
 function planZoom(s: Extract<PipelineStep, { op: "zoom" }>, state: PlanState, ctx: StepCtx): void {
-  const { at, chain, i, mark, opts, tag } = ctx;
+  const { at, i, mark, opts, out, tag } = ctx;
   const transition = s.transitionSec ?? DEFAULT_TRANSITION_SEC;
   let kfs = s.keyframes;
   let from = "";
@@ -681,7 +681,9 @@ function planZoom(s: Extract<PipelineStep, { op: "zoom" }>, state: PlanState, ct
     ringed = `, ${clicks.length} click ring(s)`;
   }
   for (const k of kfs) mark(k.t, `step ${at} zoom`);
-  chain(zoomFilter(keyframesToViews(kfs, state.W, state.H), { width: state.W, height: state.H, fps: state.fps }, transition));
+  // Only the zoomed spans are rescaled; the rest passes through (#475).
+  state.graph.push(...zoomGraph(keyframesToViews(kfs, state.W, state.H), { width: state.W, height: state.H, fps: state.fps }, transition, { in: state.cur, out, tag }));
+  state.cur = out;
   state.geo = null;
   state.summary.push(`zoom ${kfs.length} keyframe(s)${from}${ringed}`);
 }

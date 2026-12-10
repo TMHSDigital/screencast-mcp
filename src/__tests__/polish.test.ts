@@ -173,7 +173,9 @@ describe("pipeline zoom highlightClicks (#499)", () => {
     expect(graph).toMatch(/setpts=PTS\+2\/TB\[p1ring0\]/);
     expect(graph).toMatch(/\[p0\]\[p1ring0\]overlay=[^;]*\[p1r0\];/);
     // The zoom reads the ringed picture, so the rings move with it.
-    expect(graph).toMatch(/\[p1rings\][^;]*zoompan[^;]*\[p1\]/);
+    expect(graph).toMatch(/\[p1rings\]fps=30,split=\d+\[p1zs0\]/);
+    expect(graph).toMatch(/\[p1zs\d+\]trim=[^;]*zoompan[^;]*\[p1zp\d+\]/);
+    expect(graph).toMatch(/concat=n=\d+:v=1:a=0\[p1\]/);
   });
   it("rings clicks with given keyframes too, in the step's pixels and time, in the asked colour", () => {
     const steps: PipelineStep[] = [{ op: "trim", start: 1, end: 9 }, { op: "crop", x: 100, y: 50, width: 200, height: 150 }, { op: "zoom", keyframes: [view], highlightClicks: true, highlightColor: "#FFB454" }];

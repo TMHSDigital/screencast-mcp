@@ -40,7 +40,7 @@ import { buildBackdropArgs } from "../../utils/backdrop.js";
 import { planBadges, groupBadges, buildKeystrokeArgs } from "../../utils/keystrokes.js";
 import { buildBurnSubtitlesArgs, buildTranscribeArgs, parseSrt, normalizeCues } from "../../utils/captions.js";
 import { buildIdleScanArgs, parseFreezes, parseSilences, intersect, cutsFor, buildCutIdleArgs, MAX_CUTS } from "../../utils/idle.js";
-import { keyframesToViews, buildZoomArgs, planClickZoom } from "../../utils/zoom.js";
+import { keyframesToViews, buildZoomArgs, planClickZoom, cutSpans, zoomFilter, zoomGraph, zoomedSpans } from "../../utils/zoom.js";
 import { loudnessTarget, buildLoudnessMeasureArgs, buildLoudnessApplyArgs, parseLoudnorm, buildDenoiseArgs, buildNoiseFloorArgs, parseNoiseFloor } from "../../utils/audio.js";
 import { analysisSize, diffFrames, buildRawFrameArgs, buildSsimArgs, parseSsim } from "../../utils/diff.js";
 import { evenTimes, formatTimecode, sheetGrid, buildTileArgs, buildSheetArgs, buildPosterArgs } from "../../utils/sheet.js";
@@ -490,6 +490,41 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     const info = await probeMedia(zoomed);
     expect([info.width, info.height]).toEqual([320, 240]);
     expect(info.durationSec).toBeCloseTo(3, 0);
+  });
+
+  it("a cut zoom gives the old filter's frames where it zooms and the source's frames elsewhere (#475)", async () => {
+    const src = p("zoom-cut-src.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=8", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", src]);
+    const size = { width: 320, height: 240, fps: 30 };
+    // Two zooms: in by 2 s and out by 3 s, then in by 5.5 s and out by 6.5 s.
+    const views = keyframesToViews(
+      [{ t: 2, x: 80, y: 60, width: 160, height: 120 }, { t: 3, full: true }, { t: 5.5, x: 0, y: 0, width: 160, height: 120 }, { t: 6.5, full: true }],
+      320,
+      240,
+    );
+    /** One hash per frame of what a filter makes, with no encode in the way. */
+    const hashes = async (filter: string[]) => {
+      const res = await runCapture(FFMPEG, ["-hide_banner", "-v", "error", "-i", src, ...filter, "-f", "framemd5", "-"]);
+      expect(res.code, res.stderr.slice(-300)).toBe(0);
+      return res.stdout.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split(",").map((s) => s.trim()));
+    };
+    const old = await hashes(["-vf", zoomFilter(views, size, 0.5)]);
+    const source = await hashes(["-vf", "fps=30,setsar=1"]);
+    const cut = await hashes(["-filter_complex", zoomGraph(views, size, 0.5, { in: "[0:v]", out: "[v]", tag: "" }).join(";"), "-map", "[v]"]);
+    // Zoomed over frames 45-89 and 150-194. The first is under 2 s from the
+    // start, so its part begins at frame 0; the 2 s between them is cut out.
+    expect(zoomedSpans(views, 0.5, 30)).toEqual([{ from: 45, to: 90 }, { from: 150, to: 195 }]);
+    const spans = cutSpans(zoomedSpans(views, 0.5, 30), 30);
+    expect(spans).toEqual([{ from: 0, to: 90 }, { from: 150, to: 195 }]);
+    // No frame lost or doubled at the joins, and the clock runs straight through.
+    expect(cut).toHaveLength(240);
+    expect(old).toHaveLength(240);
+    expect(cut.map((row) => Number(row[2]))).toEqual(Array.from({ length: 240 }, (_, k) => k));
+    const zoomed = (k: number) => spans.some((s) => k >= s.from && (s.to === null || k < s.to));
+    const wrong = cut.flatMap((row, k) => (row.at(-1) === (zoomed(k) ? old : source)[k]?.at(-1) ? [] : [k]));
+    expect(wrong).toEqual([]);
+    // The spans really are where the picture differs from the source.
+    expect(cut.filter((row, k) => row.at(-1) !== source[k]?.at(-1)).length).toBeGreaterThan(60);
   });
 
   it("a pipeline zoom step rings logged clicks on the step's clock (#499)", async () => {
