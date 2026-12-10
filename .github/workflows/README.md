@@ -11,6 +11,7 @@
 | `labeler.yml` (Label PRs) | `pull_request_target` | Path labels from `.github/labeler.yml`; never checks out PR code. |
 | `pages.yml` | push to `main` touching `docs/`, `assets/` or the workflow, dispatch | Uploads `docs/` in one job and deploys it in the next, retrying a failed deploy once. Deploys are never cancelled mid-way. |
 | `screencast-action.yml` (Screencast action) | push and PR to `main` touching `action.yml` or the CLI, dispatch | Runs the composite action in `action.yml` on `windows-latest` with this checkout's CLI: records the capture smoke test and uploads the GIF, contact sheet, and video. |
+| `ffmpeg-stress.yml` (FFmpeg stress) | dispatch | Loops vidstab's detect and transform passes on `windows-latest` with CI's pinned FFmpeg (pins read from `ci.yml`), several loops at once, optionally with `-threads`, to measure a rare crash (#519). A crashing ffmpeg leaves a minidump, uploaded as an artifact. |
 | `stale.yml` | weekly | Labels inactive issues (never closes them) and closes stale PRs. |
 
 Every `uses:` is pinned to a commit SHA with its version in a comment; bump them by hand (Dependabot is off). Each workflow sets top-level permissions to `{}` (`ci.yml`: `contents: read`) and grants what a job needs on that job. Every job has a `timeout-minutes`.

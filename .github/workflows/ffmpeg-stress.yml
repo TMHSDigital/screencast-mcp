@@ -1,0 +1,97 @@
+name: FFmpeg stress
+
+# Runs one ffmpeg job many times on the runner CI uses, with CI's pinned
+# FFmpeg build, to measure how often a rare crash happens (#519). Dispatch
+# only; it builds nothing from the repo and releases nothing. On a crash,
+# Windows Error Reporting writes a minidump that is uploaded as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Iterations per parallel loop
+        default: "100"
+      loops:
+        description: Loops run at once (CI runs test files in parallel)
+        default: "4"
+      threads:
+        description: Extra ffmpeg -threads value, or empty for ffmpeg's default
+        default: ""
+
+permissions: {}
+
+jobs:
+  vidstab:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows/ci.yml
+          sparse-checkout-cone-mode: false
+      - name: Download CI's pinned FFmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The pins are read from ci.yml so the two cannot drift apart.
+          version="$(sed -n 's/^ *FFMPEG_VERSION: "\(.*\)"/\1/p' .github/workflows/ci.yml)"
+          sha="$(sed -n 's/^ *FFMPEG_SHA256: \([0-9a-f]*\)$/\1/p' .github/workflows/ci.yml)"
+          cd "$RUNNER_TEMP"
+          archive="ffmpeg-${version}-full_build-shared.7z"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/GyanD/codexffmpeg/releases/download/${version}/${archive}"
+          echo "${sha}  ${archive}" | sha256sum -c -
+          7z x -y "$archive" > /dev/null
+          mv ffmpeg-*-full_build-shared ffmpeg
+          ./ffmpeg/bin/ffmpeg.exe -hide_banner -version | head -1
+      - name: Keep a minidump of any ffmpeg crash
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\ffmpeg.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value "$env:RUNNER_TEMP\dumps" -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+      - name: Loop vidstabdetect and vidstabtransform
+        shell: bash
+        env:
+          RUNS: ${{ inputs.runs }}
+          LOOPS: ${{ inputs.loops }}
+          THREADS: ${{ inputs.threads }}
+        run: |
+          set -uo pipefail
+          ff="$RUNNER_TEMP/ffmpeg/bin/ffmpeg.exe"
+          cd "$RUNNER_TEMP"
+          # The clip of the integration test (#432): one frame through a jittering window.
+          "$ff" -v error -y -f lavfi -i testsrc2=s=400x300:r=30:d=3 \
+            -vf "trim=end_frame=1,loop=loop=89:size=1,setpts=N/30/TB,crop=320:240:'40+12*sin(n*1.3)':'30+10*cos(n*1.7)'" \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p shaky.mp4
+          extra=()
+          [ -n "$THREADS" ] && extra=(-threads "$THREADS")
+          loop() {
+            local t=$1 d=0 c=0 e
+            for _ in $(seq 1 "$RUNS"); do
+              "$ff" -v error -y "${extra[@]}" -i shaky.mp4 -filter_complex "[0:v]vidstabdetect=result=$t.trf:shakiness=5:accuracy=15[d]" -map "[d]" -an -f null - 2>>"$t.err"
+              e=$?; if [ $e -ne 0 ]; then d=$((d+1)); echo "detect exit $e" >>"$t.err"; continue; fi
+              "$ff" -v error -y "${extra[@]}" -i shaky.mp4 -filter_complex "[0:v]vidstabtransform=input=$t.trf:smoothing=15:zoom=0:optzoom=1[p0]" -map "[p0]" \
+                -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -movflags +faststart "$t.mp4" 2>>"$t.err"
+              e=$?; if [ $e -ne 0 ]; then c=$((c+1)); echo "transform exit $e" >>"$t.err"; fi
+            done
+            echo "loop $t: $RUNS runs, detect failed $d, transform failed $c"
+          }
+          for i in $(seq 1 "$LOOPS"); do loop "l$i" & done
+          wait
+          cat l*.err 2>/dev/null | sort | uniq -c | sort -rn | head -20
+          fails="$(cat l*.err 2>/dev/null | grep -c ' exit ' || true)"
+          {
+            echo "### vidstab: $((RUNS * LOOPS)) detect+transform pairs, $LOOPS at once, threads '${THREADS:-default}'"
+            echo "Failed runs: $fails"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$fails" -eq 0 ]
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-dumps
+          path: ${{ runner.temp }}/dumps
+          if-no-files-found: ignore
