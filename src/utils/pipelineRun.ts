@@ -500,66 +500,87 @@ const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerC
 export async function prepareAssets(steps: readonly PipelineStep[], req: PipelineRequest, work: string, dryRun: boolean): Promise<PipelineAssets> {
   const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, textFonts: {}, layers: {} };
   for (const [i, s] of steps.entries()) {
-    if (s.op === "callout") {
-      const c = dryRun
-        ? {
-            fontFile: "<font>",
-            textFiles: s.items.map((c) => (c.type === "text" ? "<text>" : null)),
-            arrowFiles: s.items.map((c) => (c.type === "arrow" ? "<arrow.png>" : null)),
-            ...calloutFonts(s.items, s.fontFile),
-          }
-        : await prepareCalloutAssets(s.items, work, `s${i}_`, s.fontFile);
-      a.callouts[i] = c;
-      a.fallbackFonts.push(...c.fallbackFonts.map((f) => ({ step: i, ...f })));
-      req.warnings.push(...c.warnings.map((w) => stepWarning(i, w)));
-    } else if (s.op === "keystroke_overlay") {
-      const { badges } = loadBadges(req.input, s.events, s);
-      const labels = [...new Set(badges.map((b) => b.label))];
-      const k = prepareKeystrokeAssets(labels, dryRun ? null : work, `s${i}_`, s.fontFile);
-      a.keystrokes[i] = { badges, fontFile: k.fontFile, textFiles: k.textFiles };
-      req.warnings.push(...k.warnings.map((w) => stepWarning(i, w)));
-    } else if (s.op === "cursor") {
-      a.cursor[i] = {
-        plan: loadCursor(req.input, s.events, s, req.src.durationSec),
-        sprite: cursorSpritePath(),
-        commandsFile: dryRun ? `<cursor ${i}.cmd>` : join(work, `s${i}_cursor.cmd`),
-      };
-    } else if (s.op === "text") {
-      a.texts[i] = dryRun ? `<text ${i}.ass>` : join(work, `s${i}_text.ass`);
-      if (s.fontFile) {
-        const file = resolveFontFileArg(s.fontFile);
-        const family = fontFamilyName(file);
-        if (!family) throw new ScreencastError(`step ${i + 1}: could not read the family name of ${s.fontFile}.`, "Pass a .ttf, .otf or .ttc font file.");
-        // libass loads every file in fontsdir, so give it a folder with just this font.
-        const dir = dryRun ? "<fonts>" : join(work, `s${i}_fonts`);
-        if (!dryRun) {
-          mkdirSync(dir, { recursive: true });
-          copyFileSync(file, join(dir, basename(file)));
-        }
-        a.textFonts[i] = { family, dir };
-      }
-    } else if (s.op === "overlay") {
-      // Layer sizes, so slides, pops and blends know their extent (#422).
-      a.layers[i] = await Promise.all(
-        s.layers.map(async (l, k) => {
-          const info = await probeMedia(l.file);
-          if (!info.width || !info.height) throw new ScreencastError(`step ${i + 1}: could not read the size of layer ${k + 1} (${l.file}).`);
-          return { width: info.width, height: info.height, still: isStillPath(l.file) };
-        }),
-      );
-    } else if (s.op === "title_card") {
-      // The text goes in a file, like title_card's, so it needs no filter escaping (#367).
-      const font = resolveTextFont(s.text, { weight: s.bold === false ? "regular" : "bold", fontFile: s.fontFile });
-      const textFile = dryRun ? `<title ${i}.txt>` : join(work, `s${i}_title.txt`);
-      if (!dryRun) writeFileSync(textFile, s.text);
-      const styled = !!(s.subtitle || (s.animation && s.animation !== "none"));
-      a.titles[i] = { textFile, fontFile: font.fontFile, ...(styled && { assFile: dryRun ? `<title ${i}.ass>` : join(work, `s${i}_title.ass`) }) };
-      if (font.fallback) a.fallbackFonts.push({ step: i, item: 0, fontFile: font.fontFile });
-      if (font.warning) req.warnings.push(stepWarning(i, font.warning));
-    }
+    const prepare = ASSET_PREPARERS[s.op] as AssetPreparer<PipelineStep> | undefined;
+    await prepare?.(s, { a, dryRun, i, req, work });
   }
   return a;
 }
+
+/** What a step's preparer reads and fills: the assets so far, the request
+ * (for its input and warnings), the step index and the work folder. */
+interface PrepareCtx {
+  a: PipelineAssets;
+  dryRun: boolean;
+  i: number;
+  req: PipelineRequest;
+  work: string;
+}
+type AssetPreparer<S> = (s: S, ctx: PrepareCtx) => void | Promise<void>;
+
+/** Per-op asset preparation (#478); an op without one draws nothing from files. */
+const ASSET_PREPARERS: { [K in PipelineStep["op"]]?: AssetPreparer<Extract<PipelineStep, { op: K }>> } = {
+  callout: async (s, { a, dryRun, i, req, work }) => {
+    const c = dryRun
+      ? {
+          fontFile: "<font>",
+          textFiles: s.items.map((c) => (c.type === "text" ? "<text>" : null)),
+          arrowFiles: s.items.map((c) => (c.type === "arrow" ? "<arrow.png>" : null)),
+          ...calloutFonts(s.items, s.fontFile),
+        }
+      : await prepareCalloutAssets(s.items, work, `s${i}_`, s.fontFile);
+    a.callouts[i] = c;
+    a.fallbackFonts.push(...c.fallbackFonts.map((f) => ({ step: i, ...f })));
+    req.warnings.push(...c.warnings.map((w) => stepWarning(i, w)));
+  },
+  keystroke_overlay: (s, { a, dryRun, i, req, work }) => {
+    const { badges } = loadBadges(req.input, s.events, s);
+    const labels = [...new Set(badges.map((b) => b.label))];
+    const k = prepareKeystrokeAssets(labels, dryRun ? null : work, `s${i}_`, s.fontFile);
+    a.keystrokes[i] = { badges, fontFile: k.fontFile, textFiles: k.textFiles };
+    req.warnings.push(...k.warnings.map((w) => stepWarning(i, w)));
+  },
+  cursor: (s, { a, dryRun, i, req, work }) => {
+    a.cursor[i] = {
+      plan: loadCursor(req.input, s.events, s, req.src.durationSec),
+      sprite: cursorSpritePath(),
+      commandsFile: dryRun ? `<cursor ${i}.cmd>` : join(work, `s${i}_cursor.cmd`),
+    };
+  },
+  text: (s, { a, dryRun, i, work }) => {
+    a.texts[i] = dryRun ? `<text ${i}.ass>` : join(work, `s${i}_text.ass`);
+    if (!s.fontFile) return;
+    const file = resolveFontFileArg(s.fontFile);
+    const family = fontFamilyName(file);
+    if (!family) throw new ScreencastError(`step ${i + 1}: could not read the family name of ${s.fontFile}.`, "Pass a .ttf, .otf or .ttc font file.");
+    // libass loads every file in fontsdir, so give it a folder with just this font.
+    const dir = dryRun ? "<fonts>" : join(work, `s${i}_fonts`);
+    if (!dryRun) {
+      mkdirSync(dir, { recursive: true });
+      copyFileSync(file, join(dir, basename(file)));
+    }
+    a.textFonts[i] = { family, dir };
+  },
+  overlay: async (s, { a, i }) => {
+    // Layer sizes, so slides, pops and blends know their extent (#422).
+    a.layers[i] = await Promise.all(
+      s.layers.map(async (l, k) => {
+        const info = await probeMedia(l.file);
+        if (!info.width || !info.height) throw new ScreencastError(`step ${i + 1}: could not read the size of layer ${k + 1} (${l.file}).`);
+        return { width: info.width, height: info.height, still: isStillPath(l.file) };
+      }),
+    );
+  },
+  title_card: (s, { a, dryRun, i, req, work }) => {
+    // The text goes in a file, like title_card's, so it needs no filter escaping (#367).
+    const font = resolveTextFont(s.text, { weight: s.bold === false ? "regular" : "bold", fontFile: s.fontFile });
+    const textFile = dryRun ? `<title ${i}.txt>` : join(work, `s${i}_title.txt`);
+    if (!dryRun) writeFileSync(textFile, s.text);
+    const styled = !!(s.subtitle || (s.animation && s.animation !== "none"));
+    a.titles[i] = { textFile, fontFile: font.fontFile, ...(styled && { assFile: dryRun ? `<title ${i}.ass>` : join(work, `s${i}_title.ass`) }) };
+    if (font.fallback) a.fallbackFonts.push({ step: i, item: 0, fontFile: font.fontFile });
+    if (font.warning) req.warnings.push(stepWarning(i, font.warning));
+  },
+};
 
 /** Plans the steps; `chaptersFile` adds an FFMETADATA input. */
 export type Planner = (chaptersFile?: string) => PipelinePlan;
