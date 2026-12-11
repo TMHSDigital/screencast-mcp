@@ -55,7 +55,8 @@
       <table class="params">
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Path to the source video file.</td></tr>
+          <tr id="p-input"><td><a class="param-link" href="#p-input"><code>input</code></a></td><td><code class="type">string</code></td><td>Path to the source video file.</td></tr>
+          <tr id="p-sessionId"><td><a class="param-link" href="#p-sessionId"><code>sessionId</code></a></td><td><code class="type">string</code></td><td>Or a session's id; a running one shows its last 30 s by default.</td></tr>
           <tr id="p-mode"><td><a class="param-link" href="#p-mode"><code>mode</code></a></td><td><code class="type">&quot;fps&quot; | &quot;timestamps&quot; | &quot;scenes&quot;</code></td><td>scenes: only frames where the screen changed (strongest first), usually the cheapest review. Default: fps or timestamps, whichever is given.</td></tr>
           <tr id="p-fps"><td><a class="param-link" href="#p-fps"><code>fps</code></a></td><td><code class="type">number</code></td><td>Frames per second (mode fps). <span class="bounds">&gt; 0</span></td></tr>
           <tr id="p-timestamps"><td><a class="param-link" href="#p-timestamps"><code>timestamps</code></a></td><td><code class="type">number[]</code></td><td>Seconds to grab a frame at (mode timestamps).</td></tr>

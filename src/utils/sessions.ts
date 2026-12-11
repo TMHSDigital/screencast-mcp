@@ -106,6 +106,11 @@ export interface SessionRecord {
   events?: {
     path: string;
     keys: "masked" | "shortcuts";
+    /** While it runs (#527): the helper's raw log and the capture's frame,
+     * so read_events can convert what is logged so far. */
+    raw?: string;
+    /** events.ts CaptureFrame: the video's desktop position and size. */
+    frame?: { x: number; y: number; w: number; h: number };
     count?: number;
     summary?: Record<string, number>;
     error?: string;

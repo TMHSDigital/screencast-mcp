@@ -549,7 +549,7 @@
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "Session id of a recording started with events: true.",
+          "description": "Session id of a recording started with events: true (running ones too).",
           "type": "string",
           "minLength": 1
         },
@@ -788,9 +788,14 @@
       "type": "object",
       "properties": {
         "input": {
+          "description": "Path to the source video file.",
           "type": "string",
-          "minLength": 1,
-          "description": "Path to the source video file."
+          "minLength": 1
+        },
+        "sessionId": {
+          "description": "Or a session's id; a running one shows its last 30 s by default.",
+          "type": "string",
+          "minLength": 1
         },
         "mode": {
           "description": "scenes: only frames where the screen changed (strongest first), usually the cheapest review. Default: fps or timestamps, whichever is given.",
@@ -860,10 +865,7 @@
           "minimum": 16,
           "maximum": 9007199254740991
         }
-      },
-      "required": [
-        "input"
-      ]
+      }
     }
   },
   {
@@ -881,9 +883,14 @@
       "type": "object",
       "properties": {
         "input": {
+          "description": "Source video path.",
           "type": "string",
-          "minLength": 1,
-          "description": "Source video path."
+          "minLength": 1
+        },
+        "sessionId": {
+          "description": "Or a session's id; a running one shows its last 30 s by default.",
+          "type": "string",
+          "minLength": 1
         },
         "count": {
           "description": "Frames to tile (default 12).",
@@ -1011,10 +1018,7 @@
           "minimum": 16,
           "maximum": 9007199254740991
         }
-      },
-      "required": [
-        "input"
-      ]
+      }
     }
   },
   {

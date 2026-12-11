@@ -113,7 +113,7 @@ export function buildSessionRecord(f: RecordFacts): SessionRecord {
     videoStartMs: f.startMs,
     ...(f.maxDurationSec > 0 ? { maxDurationSec: f.maxDurationSec } : {}),
     ...(f.window ? { matchedWindow: f.window.matchedTitle } : {}),
-    ...(f.events && !f.replay ? { events: { path: f.events.jsonl, keys: f.events.keys } } : {}),
+    ...(f.events && !f.replay ? { events: { path: f.events.jsonl, keys: f.events.keys, ...(f.events.frame ? { raw: f.events.raw, frame: f.events.frame } : {}) } } : {}),
     ...(f.replay ? { replay: { ...f.replay, ...replayEvents } } : {}),
     backend: f.backend,
     ...(f.encoder !== "x264" ? { encoder: f.encoder } : {}),

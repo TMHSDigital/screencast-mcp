@@ -10,16 +10,18 @@ import {
   selectEvents,
   summarizeEvents,
   eventGaps,
+  type InputEvent,
 } from "../utils/events.js";
 import { resolveSession } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
+import { isRunning, liveEvents } from "../utils/liveSource.js";
 
 /** Events returned per call unless the caller asks for more. */
 const DEFAULT_EVENT_LIMIT = 200;
 const MAX_EVENT_LIMIT = 5000;
 
 const inputSchema = {
-  sessionId: z.string().min(1).optional().describe("Session id of a recording started with events: true."),
+  sessionId: z.string().min(1).optional().describe("Session id of a recording started with events: true (running ones too)."),
   input: z
     .string()
     .optional()
@@ -63,7 +65,14 @@ export function register(server: McpServer): void {
     },
     async (args) => {
       let path: string;
-      if (args.sessionId) {
+      let all: InputEvent[] | null = null;
+      const running = args.sessionId ? getStore().get(args.sessionId) : undefined;
+      if (running && isRunning(running)) {
+        // What is logged so far, converted as stop_recording will (#527).
+        if (!running.events) throw new ScreencastError(`Session "${args.sessionId}" is recording without an event log. Start the recording with events: true.`);
+        path = running.events.path;
+        all = liveEvents(running);
+      } else if (args.sessionId) {
         // Waits for the event log to finish converting (#395).
         const record = await resolveSession(getStore(), args.sessionId);
         if (!record.events) {
@@ -78,15 +87,18 @@ export function register(server: McpServer): void {
       } else {
         throw new ScreencastError("Pass sessionId or input.");
       }
-      if (!existsSync(path)) {
-        throw new ScreencastError(`No event log at ${path}. Record with start_recording events: true.`);
+      if (all === null) {
+        if (!existsSync(path)) {
+          throw new ScreencastError(`No event log at ${path}. Record with start_recording events: true.`);
+        }
+        all = parseEventsJsonl(readFileSync(path, "utf8"));
       }
-      const all = parseEventsJsonl(readFileSync(path, "utf8"));
       const matched = selectEvents(all, args);
       const limit = args.limit ?? DEFAULT_EVENT_LIMIT;
       const gaps = eventGaps(all);
       return okResponse({
         eventsPath: path,
+        ...(running && isRunning(running) ? { live: true } : {}),
         total: all.length,
         matched: matched.length,
         returned: Math.min(limit, matched.length),

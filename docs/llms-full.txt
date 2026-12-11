@@ -230,7 +230,7 @@ Read the input events (clicks, scroll, cursor, shortcuts, typing bursts) of a re
 
 Parameters:
 
-- `sessionId` (string): Session id of a recording started with events: true.
+- `sessionId` (string): Session id of a recording started with events: true (running ones too).
 - `input` (string): Or a recording path, or its .events.jsonl.
 - `from` (number; ≥ 0): Earliest video second.
 - `to` (number; ≥ 0): Latest video second.
@@ -377,7 +377,8 @@ Sample PNG frames from a video (by fps, timestamps, or scene changes) and return
 
 Parameters:
 
-- `input` (string; required): Path to the source video file.
+- `input` (string): Path to the source video file.
+- `sessionId` (string): Or a session's id; a running one shows its last 30 s by default.
 - `mode` ("fps" | "timestamps" | "scenes"): scenes: only frames where the screen changed (strongest first), usually the cheapest review. Default: fps or timestamps, whichever is given.
 - `fps` (number; > 0): Frames per second (mode fps).
 - `timestamps` (number[]): Seconds to grab a frame at (mode timestamps).
@@ -405,7 +406,8 @@ Tile timestamped frames of a video into one image to see a whole recording at a 
 
 Parameters:
 
-- `input` (string; required): Source video path.
+- `input` (string): Source video path.
+- `sessionId` (string): Or a session's id; a running one shows its last 30 s by default.
 - `count` (integer; ≥ 1, ≤ 48): Frames to tile (default 12).
 - `mode` ("even" | "scenes"): even (default) or scenes (strongest changes; static stretches take no tiles).
 - `sceneThreshold` (number; > 0, < 1): Mode scenes: change needed, 0-1 (default 0.1).
@@ -433,7 +435,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"input":"recording.mp4"}
+{}
 ```
 
 ## screen_diff
