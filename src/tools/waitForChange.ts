@@ -28,6 +28,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import { idleOptionFields } from "../utils/idle.js";
+import { findWindow, windowWaitLoop } from "../utils/windowWait.js";
 
 const inputSchema = {
   target: z
@@ -35,15 +36,15 @@ const inputSchema = {
     .describe("What to watch: full | monitor:<i> | window:<title> (or exe=/hwnd=) | region:<x>,<y>,<w>,<h>."),
   exactTitle: z.boolean().optional().describe("window: targets match the whole title only (default false)."),
   mode: z
-    .enum(["change", "settle", "text"])
+    .enum(["change", "settle", "text", "window"])
     .optional()
     .describe(
       "change (default): return once it differs from the start. settle: once it has been still for settleSec. " +
-        "text: once text appears (OCR, re-read only after a change).",
+        "text: once text appears (OCR, re-read only after a change). window: once the window: target opens; no capture.",
     ),
   text: z.string().min(1).max(MAX_QUERY_LENGTH).optional().describe("Mode text: what to wait for; tolerates OCR misreads."),
   regex: z.boolean().optional().describe("Mode text: text is a regex."),
-  gone: z.boolean().optional().describe("Mode text: wait until it disappears instead."),
+  gone: z.boolean().optional().describe("Modes text and window: wait until it disappears instead."),
   backend: z
     .enum(["gdigrab", "wgc"])
     .optional()
@@ -87,13 +88,43 @@ const inputSchema = {
     .describe("Keep the final screenshot on disk and return its path (default false)."),
 };
 
+/** Mode "window" (#526): poll the window list until the target opens or
+ * closes. Nothing is captured, so there is no consent prompt. */
+async function waitForWindow(
+  args: { target: string; exactTitle?: boolean; gone?: boolean; timeoutSec?: number; intervalMs?: number },
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  if (!args.target.startsWith("window:")) {
+    throw new ScreencastError('Mode "window" waits for a window: target, e.g. "window:Save As" or "window:exe=notepad.exe".');
+  }
+  const gone = args.gone === true;
+  const r = await windowWaitLoop({
+    probe: () => findWindow(args.target, args.exactTitle),
+    gone,
+    timeoutMs: (args.timeoutSec ?? 30) * 1000,
+    intervalMs: args.intervalMs ?? 500,
+    signal,
+  });
+  const w = gone ? null : r.window;
+  return {
+    outcome: r.outcome,
+    mode: "window",
+    elapsedSec: Number(((Date.now() - r.startedAt) / 1000).toFixed(2)),
+    ...(gone ? { gone: true } : {}),
+    regions: [],
+    ...(w?.title !== undefined ? { matchedWindow: w.title } : {}),
+    ...(w?.hwnd !== undefined ? { hwnd: w.hwnd, windowTarget: `window:hwnd=${w.hwnd}` } : {}),
+    ...(w?.minimized ? { minimized: true } : {}),
+  };
+}
+
 export function register(server: McpServer): void {
   server.registerTool(
     "wait_for_change",
     {
       title: "Wait for Screen Change",
       description:
-        "Wait until part of the screen changes, settles, or shows (or loses) some text, instead of guessing a sleep. Returns the " +
+        "Wait until part of the screen changes, settles, or shows (or loses) some text, or a window opens or closes, instead of guessing a sleep. Returns the " +
         "elapsed time, changed regions (screenshot pixels; add `origin` for desktop), and the final state.",
       inputSchema,
       outputSchema: looseOutput({
@@ -101,7 +132,7 @@ export function register(server: McpServer): void {
         mode: z.string(),
         elapsedSec: z.number(),
         regions: z.array(z.unknown()),
-        origin: looseOutput({ x: z.number(), y: z.number() }),
+        origin: looseOutput({ x: z.number(), y: z.number() }).optional(),
       }),
       annotations: READ_ONLY,
     },
@@ -111,6 +142,7 @@ export function register(server: McpServer): void {
       if ((mode === "text") !== (args.text !== undefined)) {
         throw new ScreencastError('Use text with mode "text", and mode "text" with text.');
       }
+      if (mode === "window") return okResponse(await waitForWindow(args, extra.signal));
       // The target (and a window's rectangle) is resolved once, up front; a
       // covered window picks wgc or a pin, a minimized one is restored.
       const timeoutMs = (args.timeoutSec ?? 30) * 1000;

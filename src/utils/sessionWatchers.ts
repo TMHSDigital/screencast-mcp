@@ -7,7 +7,8 @@
  */
 import { type ChildProcess } from "node:child_process";
 import { type CaptureBackend } from "./startPlan.js";
-import { MinimizedWindowError, type WindowBounds } from "./windows.js";
+import { type WindowBounds } from "./windows.js";
+import { findWindow } from "./windowWait.js";
 import { errorMessage } from "./errors.js";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
 import { stopSession } from "./lifecycle.js";
@@ -75,12 +76,7 @@ export function textWatcher(target: string, exactTitle: boolean | undefined, tex
 /** True when the window: target exists now. A minimized window exists too:
  * resolving it throws only because it cannot be captured as it is (#485). */
 export async function windowExists(target: string): Promise<boolean> {
-  try {
-    await resolveCaptureTarget(target.startsWith("window:") ? target : `window:${target}`);
-    return true;
-  } catch (err) {
-    return err instanceof MinimizedWindowError;
-  }
+  return (await findWindow(target)) !== null;
 }
 
 

@@ -1100,7 +1100,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "Wait until part of the screen changes, settles, or shows (or loses) some text, instead of guessing a sleep. Returns the elapsed time, changed regions (screenshot pixels; add `origin` for desktop), and the final state.",
+    "description": "Wait until part of the screen changes, settles, or shows (or loses) some text, or a window opens or closes, instead of guessing a sleep. Returns the elapsed time, changed regions (screenshot pixels; add `origin` for desktop), and the final state.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1113,12 +1113,13 @@
           "type": "boolean"
         },
         "mode": {
-          "description": "change (default): return once it differs from the start. settle: once it has been still for settleSec. text: once text appears (OCR, re-read only after a change).",
+          "description": "change (default): return once it differs from the start. settle: once it has been still for settleSec. text: once text appears (OCR, re-read only after a change). window: once the window: target opens; no capture.",
           "type": "string",
           "enum": [
             "change",
             "settle",
-            "text"
+            "text",
+            "window"
           ]
         },
         "text": {
@@ -1132,7 +1133,7 @@
           "type": "boolean"
         },
         "gone": {
-          "description": "Mode text: wait until it disappears instead.",
+          "description": "Modes text and window: wait until it disappears instead.",
           "type": "boolean"
         },
         "backend": {
