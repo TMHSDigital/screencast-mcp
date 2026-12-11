@@ -152,6 +152,29 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
     expect(at.data.frameCount).toBe(2);
   });
 
+  it("reads a session's files only inside the allowed folders, as it would an input", async () => {
+    const { getStore } = await import("../context.js");
+    const away = mkdtempSync(join(tmpdir(), "sc-live-away-"));
+    const prev = process.env.SCREENCAST_ALLOWED_DIRS;
+    process.env.SCREENCAST_ALLOWED_DIRS = home;
+    try {
+      const outside = join(away, "elsewhere.mp4");
+      writeFileSync(outside, "x");
+      const store = getStore();
+      store.create(base({ id: "away-live", segments: { parts: [], current: { path: outside, startMs: 1 } } as never }));
+      store.create(base({ id: "away-done", status: "stopped", outputPath: outside }));
+      await expect(lookSource(store, { sessionId: "away-live" })).rejects.toThrow(/outside the allowed directories/);
+      await expect(lookSource(store, { sessionId: "away-done" })).rejects.toThrow(/outside the allowed directories/);
+      expect(() => liveEvents(base({ events: { path: "x", keys: "masked", raw: join(away, "x.raw"), frame: { x: 0, y: 0, w: 1, h: 1 } } }))).toThrow(/outside the allowed directories/);
+      const composed = await call("compose", { inputs: [{ sessionId: "away-done" }, { path: finished }] });
+      expect(composed.text).toMatch(/Input 0 .* is outside the allowed directories/);
+    } finally {
+      if (prev === undefined) delete process.env.SCREENCAST_ALLOWED_DIRS;
+      else process.env.SCREENCAST_ALLOWED_DIRS = prev;
+      rmSync(away, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a replay session, one that wrote nothing yet, and both input and sessionId", async () => {
     expect((await call("contact_sheet", { sessionId: "live-replay" })).text).toContain("save_replay");
     expect((await call("sample_frames", { sessionId: "live-empty", fps: 1 })).text).toContain("has written nothing yet");

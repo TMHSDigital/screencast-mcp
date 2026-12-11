@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { probeMedia } from "./ffmpeg.js";
+import { assertInputAllowed } from "./paths.js";
 import { resolveSession } from "./sessionSource.js";
 import { convertEvents, type InputEvent } from "./events.js";
 import { eventClock } from "./pause.js";
@@ -58,12 +59,15 @@ export async function lookSource(
   if (!record) throw new ScreencastError(`No session with id "${args.sessionId}".`);
   if (!running(record)) {
     const done = await resolveSession(store, record.id);
+    // The registry is not the caller's argument, so its paths get the same check an input does.
+    assertInputAllowed(done.outputPath, "The session's recording");
     return { input: done.outputPath, start: args.start, end: args.end, cleanup: none };
   }
   if (record.replay) {
     throw new ScreencastError("A replay-buffer recording keeps no single file to look at while it runs.", "save_replay writes its last seconds to a file.");
   }
   const file = liveFile(record);
+  assertInputAllowed(file.path, "The session's recording");
   if (!existsSync(file.path)) throw new ScreencastError(`The running recording has written nothing yet: ${file.path}`, "Wait a few seconds and try again.");
   const dir = mkdtempSync(join(tmpdir(), "screencast-live-"));
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
@@ -96,6 +100,7 @@ export async function lookSource(
 export function liveEvents(record: SessionRecord, nowMs = Date.now()): InputEvent[] {
   const ev = record.events;
   if (!ev?.raw || !ev.frame) throw new ScreencastError(`Session "${record.id}" has no live event log to read.`, "It was recorded without events: true, or by an older version.");
+  assertInputAllowed(ev.raw, "The session's event log");
   const raw = existsSync(ev.raw) ? readFileSync(ev.raw, "utf8") : "";
   return convertEvents(raw, { ...eventClock(record.segments, record.videoStartMs ?? Date.parse(record.startedAt), nowMs), frame: ev.frame });
 }

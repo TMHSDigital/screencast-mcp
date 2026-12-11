@@ -11,6 +11,7 @@ import { markersOrChapters, markerTime } from "../utils/chapters.js";
 import { resolveTextFont } from "../utils/fonts.js";
 import { getStore } from "../context.js";
 import { resolveSession } from "../utils/sessionSource.js";
+import { assertInputAllowed } from "../utils/paths.js";
 import type { SessionRecord } from "../utils/sessions.js";
 import {
   buildComposeArgs,
@@ -90,6 +91,8 @@ export function register(server: McpServer): void {
           }
           const record = inp.sessionId !== undefined ? await resolveSession(store, inp.sessionId) : undefined;
           const path = record ? record.outputPath : inp.path!;
+          // A session's path comes from the registry, not the call: check it as an input.
+          if (record) assertInputAllowed(path, `Input ${i}`);
           requireInput(path, `Input ${i}`);
           if (args.alignClock) starts.push(recordingStart(i, record ?? recordedTo(store.list(), path)));
           const info = await probeMedia(path);
