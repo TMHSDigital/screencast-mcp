@@ -306,16 +306,21 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     const fx = p("fx.wav");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=f=1000:d=1:r=48000", fx]);
     const out = p("mixed.mp4");
-    await call("pipeline", {
-      input: left,
-      output: out,
-      steps: [{
-        op: "audio", channels: "left", offset: 0.1, enhance: "voice",
-        mute: [{ start: 1, end: 2 }], volume: [{ t: 0, gain: 0 }, { t: 4, gain: -6 }],
-        add: [{ file: fx, at: 1.5 }], replace: { file: fx, start: 5, end: 5.5 },
-      }],
-    });
+    const step = {
+      op: "audio", channels: "left", offset: 0.1, enhance: "voice",
+      mute: [{ start: 1, end: 2 }], volume: [{ t: 0, gain: 0 }, { t: 4, gain: -6 }],
+      add: [{ file: fx, at: 1.5 }], replace: { file: fx, start: 5, end: 5.5 },
+    };
+    await call("pipeline", { input: left, output: out, steps: [step] });
     const s = await streams(out);
+    if (Math.abs((s.audio ?? 0) - s.video) >= 0.15) {
+      // #521: one Windows CI run produced an almost empty audio track. Keep
+      // the evidence for the next time: every stream of the input and the
+      // output, and the ffmpeg command the pipeline ran.
+      const show = async (f: string) => (await runCapture(FFPROBE, ["-v", "error", "-show_streams", "-of", "compact", f])).stdout;
+      const plan = await call("pipeline", { input: left, output: p("mixed-plan.mp4"), dryRun: true, steps: [step] });
+      process.stdout.write(`\n#521 diagnostics\ninput:\n${await show(left)}\noutput:\n${await show(out)}\nplan: ${JSON.stringify(plan)}\n`);
+    }
     expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
     // Per-channel RMS in a window: the right channel now carries the tone; the muted second only has the added file.
     const rms = async (from: number, dur: number, ch: string) => {
