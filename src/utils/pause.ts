@@ -26,9 +26,11 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { extname, join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
-import { runCapture, stderrTail } from "./ffmpeg.js";
+import { probeMedia, runCapture, stderrTail } from "./ffmpeg.js";
+import type { MediaInfo } from "./probe.js";
 import { jobTimeoutMs } from "./jobs.js";
-import { buildConcatArgs, concatListContent } from "./media.js";
+import { buildConcatArgs, concatCopyBlocker, concatListContent } from "./media.js";
+import { buildAssembleArgs } from "./produce.js";
 import type { ClockSpan } from "./clock.js";
 import type { CaptureOptions, Target } from "./targets.js";
 import { FASTSTART } from "./encode.js";
@@ -228,6 +230,9 @@ export function buildWebcamAlignArgs(
 interface FinishSegmentsResult {
   /** Segments joined into outputPath (false: a single segment, nothing to do). */
   joined: boolean;
+  /** Why the parts were re-encoded instead of stream-copied (#528): they
+   * differ in size or codec, e.g. a window resized while paused. */
+  reencoded?: string;
   webcamPath?: string;
   error?: string;
   webcamError?: string;
@@ -253,7 +258,25 @@ export async function finishSegments(
     const list = join(dir, "segments.txt");
     const tmp = join(dir, `joined${extname(output) || ".mp4"}`);
     writeFileSync(list, concatListContent(video.map((p) => p.path)));
-    const res = await runCapture(opts.ffmpeg, buildConcatArgs(list, tmp, { quiet: true }), jobTimeoutMs(total));
+    const blocked = video.length > 1 ? await copyBlocker(video.map((p) => p.path)) : null;
+    let args = buildConcatArgs(list, tmp, { quiet: true });
+    if (blocked) {
+      // A stream copy would keep the first part's size in the track header
+      // and carry the other parts' frames at their own size (#528): re-encode
+      // every part to the first one's size, as the concat tool does (#206).
+      const { reason, infos } = blocked;
+      const [first] = infos;
+      const even = (n: number | null | undefined) => (n != null && n >= 2 ? n - (n % 2) : undefined);
+      args = buildAssembleArgs(
+        video.map((p) => p.path),
+        video.map((p) => p.durationSec),
+        tmp,
+        { transition: "cut", width: even(first?.width), height: even(first?.height), fps: first?.fps ?? undefined },
+        infos.map((i) => i.audioCodec !== null),
+      );
+      result.reencoded = reason;
+    }
+    const res = await runCapture(opts.ffmpeg, args, jobTimeoutMs(total));
     if (res.code === 0 && existsSync(tmp)) {
       try {
         renameWithRetry(tmp, output, MEDIA_RENAME_WAIT_MS);
@@ -290,6 +313,19 @@ export async function finishSegments(
   }
   if (!keepDir) rmSync(dir, { recursive: true, force: true });
   return result;
+}
+
+/** Why these parts cannot be joined by stream copy, or null. A part that
+ * cannot be probed leaves the join as it was (a stream copy), so a probe
+ * failure never blocks finalizing a recording. */
+async function copyBlocker(paths: string[]): Promise<{ reason: string; infos: MediaInfo[] } | null> {
+  try {
+    const infos = await Promise.all(paths.map((p) => probeMedia(p)));
+    const reason = concatCopyBlocker(paths, infos);
+    return reason ? { reason, infos } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Where to put the webcam over a recording for overlay: a corner, `size` of
