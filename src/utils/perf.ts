@@ -9,10 +9,11 @@
  *
  * Everything but PerfSampler is pure.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess } from "node:child_process";
 import { cpus, freemem, totalmem } from "node:os";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { existingSidecarPath } from "./sidecars.js";
+import { spawnPowerShellHelper } from "./powershell.js";
 
 const PERF_INTERVAL_MS = 1000;
 /** A stretch at or above this CPU share counts as pinned. */
@@ -204,10 +205,7 @@ export class PerfSampler {
     let prev = cpus();
     const cores = prev.length || 1;
     if (this.pid !== undefined) {
-      this.child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", procLoopScript(this.pid, process.pid, this.intervalMs)], {
-        stdio: ["ignore", "pipe", "ignore"],
-        windowsHide: true,
-      });
+      this.child = spawnPowerShellHelper(procLoopScript(this.pid, process.pid, this.intervalMs));
       this.child.on("error", () => {
         this.child = null;
       });

@@ -9,12 +9,12 @@
  * window may not repaint at all, so the still runs the recorder's tiny
  * repaint nudge while it waits (#228).
  */
-import { spawn } from "node:child_process";
 import { ScreencastError } from "./errors.js";
 import { nudgeScript } from "./wgc.js";
 import { runFfmpeg, wgcAvailable } from "./ffmpeg.js";
 import { buildScreenshotArgs, buildWgcScreenshotArgs } from "./targets.js";
 import type { ResolvedTarget } from "./resolveTarget.js";
+import { spawnPowerShellHelper } from "./powershell.js";
 
 type StillBackend = "gdigrab" | "wgc";
 
@@ -42,10 +42,7 @@ export async function captureStill(
         "Or use the default backend, which captures what is visible on screen.",
     );
   }
-  const nudge = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", nudgeScript(hwnd, 100, process.pid)], {
-    stdio: "ignore",
-    windowsHide: true,
-  });
+  const nudge = spawnPowerShellHelper(nudgeScript(hwnd, 100, process.pid), "ignore");
   nudge.on("error", () => {
     /* no nudge: a window that repaints by itself still works */
   });

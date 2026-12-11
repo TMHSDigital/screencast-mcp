@@ -16,12 +16,11 @@
  *
  * The script builders, the occlusion test and the backend choice are pure.
  */
-import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeRoot } from "./paths.js";
 import { isAlive } from "./processes.js";
-import { addTypeCached, runPowerShell, shimCacheDir } from "./powershell.js";
+import { addTypeCached, runPowerShell, shimCacheDir, spawnPowerShellHelper } from "./powershell.js";
 import type { RawWindow, WindowQuery } from "./windows.js";
 import type { CaptureBackend } from "./sessions.js";
 
@@ -223,10 +222,7 @@ export async function pinWindow(hwnd: number, timeoutMs = 15_000): Promise<Windo
     released = true;
     rmSync(flag, { force: true });
   };
-  const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", pinScript(hwnd, process.pid, flag)], {
-    stdio: ["ignore", "pipe", "ignore"],
-    windowsHide: true,
-  });
+  const child = spawnPowerShellHelper(pinScript(hwnd, process.pid, flag));
   child.unref();
   await new Promise<void>((resolve) => {
     let out = "";

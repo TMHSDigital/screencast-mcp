@@ -30,8 +30,11 @@ describe("WGC still nudge (#228)", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
     const [file, args] = spawn.mock.calls[0] as unknown as [string, string[]];
     expect(file).toBe("powershell");
-    expect(args.at(-1)).toContain("RedrawWindow([IntPtr]4242");
-    expect(args.at(-1)).toContain(`Get-Process -Id ${process.pid}`);
+    // Helpers go through the shared launcher: an encoded script, not -Command text (#501).
+    expect(args.at(-2)).toBe("-EncodedCommand");
+    const script = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
+    expect(script).toContain("RedrawWindow([IntPtr]4242");
+    expect(script).toContain(`Get-Process -Id ${process.pid}`);
     expect(defined(runFfmpeg.mock.calls[0])[0].join(" ")).toContain("gfxcapture=hwnd=4242");
     expect(kill).toHaveBeenCalledTimes(1);
   });

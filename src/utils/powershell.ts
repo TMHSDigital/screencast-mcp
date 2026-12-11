@@ -4,7 +4,7 @@
  * payload for data too big for the command line. Used for monitors,
  * windows, OCR, speech, GPU and process queries.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess, type StdioOptions } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -96,6 +96,14 @@ export function shimCacheDir(): string {
 export function powerShellArgs(script: string, payloadPath?: string): string[] {
   const full = PS_UTF8_PREAMBLE + (payloadPath === undefined ? "" : payloadPreamble(payloadPath)) + script;
   return ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(full, "utf16le").toString("base64")];
+}
+
+/** Start a long-running PowerShell helper (the perf sampler, the window pin,
+ * the WGC repaint nudge) the same way every time (#501): its script goes
+ * through powerShellArgs (encoded, with the UTF-8 preamble), never as
+ * -Command text whose quoting depends on argv. Hidden, no profile. */
+export function spawnPowerShellHelper(script: string, stdio: StdioOptions = ["ignore", "pipe", "ignore"]): ChildProcess {
+  return spawn("powershell", powerShellArgs(script), { stdio, windowsHide: true });
 }
 
 /** The length of the command line Windows sees for these args (each quoted,

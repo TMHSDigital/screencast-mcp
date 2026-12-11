@@ -34,6 +34,7 @@ import {
   WGC_CAPTURE_FAILED_EXIT,
   type WgcRecorderConfig,
 } from "./utils/wgc.js";
+import { spawnPowerShellHelper } from "./utils/powershell.js";
 
 /** Hold off writing (keeping the frames owed) once this many frames wait in
  * the encoder's pipe. */
@@ -48,10 +49,7 @@ const grab = spawn(cfg.ffmpeg, buildWgcGrabArgs(cfg.hwnd, cfg.fps, cfg.cursor !=
 // Tiny repaints for the whole recording; see nudgeScript.
 // It also restores the window, without focus, if the user minimizes it;
 // the recording holds the last frame until then.
-const nudge = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", nudgeScript(cfg.hwnd, 200, process.pid, true)], {
-  stdio: ["ignore", "pipe", "ignore"],
-  windowsHide: true,
-});
+const nudge = spawnPowerShellHelper(nudgeScript(cfg.hwnd, 200, process.pid, true));
 nudge.stdout?.on("data", (d: Buffer) => {
   if (/restored/.test(d.toString())) log(WGC_RESTORED_LINE);
 });
