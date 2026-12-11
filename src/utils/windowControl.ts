@@ -42,9 +42,11 @@ const SW_SHOWNOACTIVATE = 4;
 /** SetWindowPos: SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE. */
 const SWP_KEEP = "0x13";
 
-/** A PowerShell single-quoted literal. */
+/** A PowerShell single-quoted literal. PowerShell treats U+2018 to U+201B as
+ * single quotes too, so each is doubled like ' (a profile path such as
+ * C:\Users\O’Brien would otherwise end the string, #533). */
 function psQuote(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`;
+  return `'${s.replace(/['\u2018-\u201B]/g, "$&$&")}'`;
 }
 
 /** Restore a minimized window without activating it, behind every other

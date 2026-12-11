@@ -11,6 +11,7 @@ import {
 } from "../utils/windowControl.js";
 import { MinimizedWindowError, selectWindow, type RawWindow, type WindowQuery } from "../utils/windows.js";
 import { nudgeScript } from "../utils/wgc.js";
+import { runPowerShell } from "../utils/powershell.js";
 
 const win = (hwnd: number, l: number, t: number, r: number, b: number, extra: Partial<RawWindow> = {}): RawWindow => ({
   title: `w${hwnd}`,
@@ -121,4 +122,23 @@ describe("MinimizedWindowError", () => {
       expect((err as MinimizedWindowError).hwnd).toBe(7);
     }
   });
+});
+
+describe("pinScript quoting (#533)", () => {
+  // PowerShell ends a single-quoted string at ' and at U+2018 to U+201B.
+  const path = "C:\\Users\\O\u2019Brien \u2018x\u201A\u201B 'q'\\screencast\\pins\\1.pin";
+  const literal = (script: string) => /^\$f=(.*)$/m.exec(script)?.[1] ?? "";
+
+  it("doubles every PowerShell single-quote character in the flag path", () => {
+    const lit = literal(pinScript(1, 2, path));
+    expect(lit.startsWith("'") && lit.endsWith("'")).toBe(true);
+    const inner = lit.slice(1, -1);
+    // Each quote character appears only in doubled pairs.
+    expect(inner.replace(/(['\u2018-\u201B])\1/g, "")).not.toMatch(/['\u2018-\u201B]/);
+  });
+
+  it.skipIf(process.platform !== "win32")("reads back as the same path in PowerShell", async () => {
+    const out = await runPowerShell(`$f=${literal(pinScript(1, 2, path))}\n[Console]::Out.Write($f)`, "psQuote check");
+    expect(out).toBe(path);
+  }, 30_000);
 });

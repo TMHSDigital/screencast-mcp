@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A paused recording whose parts differ in size (a window resized or maximized while paused, or a display mode change) is now joined into one file at the first part's size, re-encoded like `concat` does for mixed inputs (#528). Before, the parts were joined by stream copy: the file declared the first part's size while the later parts kept theirs, which players that trust the header show garbled and later edits trip over. The stop result says why when it re-encodes. Parts of the same size are still joined by stream copy.
+- `alwaysOnTop` works when the user profile path contains a typographic apostrophe (for example `O’Brien`): the window pin's PowerShell script treated it as the end of a string and failed to start (#533).
 - `stop_recording` from a second server instance no longer stops a paused or resumed `backend: "wgc"` recording that another live instance owns; it refuses, as it does for gdigrab and ddagrab, instead of both instances joining the parts (#529). A wgc recording that was never paused can still be stopped from another instance through its stop file.
 
 ## [0.69.0] - 2026-12-10
