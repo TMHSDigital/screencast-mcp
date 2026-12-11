@@ -24,7 +24,7 @@ import { errorMessage } from "./utils/errors.js";
 import { whisperModelDir } from "./utils/captions.js";
 import { mustCall, type ToolClient } from "./utils/toolClient.js";
 
-export const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
+const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
 
 export interface SetupOptions {
@@ -75,7 +75,7 @@ setup exits 0 when the doctor checks pass, 1 when something still needs fixing.
 `;
 
 /** The package an MCP client should start: the same npx line connect.html shows. */
-export const PACKAGE = "@tmhs/screencast-mcp";
+const PACKAGE = "@tmhs/screencast-mcp";
 export const SERVER_NAME = "screencast";
 const NPX = { command: "npx", args: ["-y", PACKAGE] };
 export const WINGET_FFMPEG = ["install", "--id", "Gyan.FFmpeg", "-e", "--accept-source-agreements", "--accept-package-agreements"];
@@ -246,7 +246,7 @@ export function claudeCodeArgs(platform: NodeJS.Platform): string[] {
   return ["mcp", "add", "--scope", "user", SERVER_NAME, "--", ...run];
 }
 
-export type MergeResult =
+type MergeResult =
   | { status: "added"; text: string }
   | { status: "unchanged" }
   | { status: "conflict"; existing: unknown }
@@ -327,8 +327,8 @@ export function backupPath(path: string, now: Date): string {
   return `${path}.bak-${stamp}`;
 }
 
-export type CheckState = "ok" | "warn" | "fail" | "info";
-export interface CheckLine {
+type CheckState = "ok" | "warn" | "fail" | "info";
+interface CheckLine {
   state: CheckState;
   text: string;
 }

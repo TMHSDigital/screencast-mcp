@@ -8,7 +8,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { LoggingLevel } from "@modelcontextprotocol/sdk/types.js";
 
-export const LOGGER_NAME = "screencast-mcp";
+const LOGGER_NAME = "screencast-mcp";
 
 const servers = new Set<McpServer>();
 
@@ -36,7 +36,7 @@ const WARNING =
  * notice about full-range input that every PNG/JPEG conversion prints. */
 const BENIGN = /^\s*configuration:|deprecated pixel format used/i;
 /** At most this many distinct lines per job or recording. */
-export const MAX_WARNINGS = 20;
+const MAX_WARNINGS = 20;
 
 function isWarning(line: string): boolean {
   return !PROGRESS.test(line) && WARNING.test(line) && !BENIGN.test(line);

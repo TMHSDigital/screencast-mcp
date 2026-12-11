@@ -21,14 +21,14 @@ import {
   validateEvenDimension,
 } from "./validate.js";
 
-export const DEFAULT_PRODUCE_WIDTH = 1920;
-export const DEFAULT_PRODUCE_HEIGHT = 1080;
-export const DEFAULT_PRODUCE_FPS = 30;
+const DEFAULT_PRODUCE_WIDTH = 1920;
+const DEFAULT_PRODUCE_HEIGHT = 1080;
+const DEFAULT_PRODUCE_FPS = 30;
 export { DEFAULT_AUDIO_RATE };
 export const DEFAULT_TRANSITION_DUR = 1;
 const DEFAULT_QUALITY: Quality = "standard";
 
-export interface NormalizeOpts {
+interface NormalizeOpts {
   width?: number;
   height?: number;
   fps?: number;
@@ -80,7 +80,7 @@ export function xfadeOffsets(durations: number[], transitionDur: number): number
   return offsets;
 }
 
-export interface XfadeOptions extends NormalizeOpts {
+interface XfadeOptions extends NormalizeOpts {
   transition?: string;
   duration?: number;
 }
@@ -126,7 +126,7 @@ export function buildXfadeArgs(
   return buildAssembleArgs([inputA, inputB], durations, output, { ...opts, transition }, clipHasAudio);
 }
 
-export interface AssembleOptions extends NormalizeOpts {
+interface AssembleOptions extends NormalizeOpts {
   transition?: string;
   duration?: number;
 }
@@ -245,7 +245,7 @@ export function buildAssembleArgs(
   ];
 }
 
-export interface TitleCardOptions {
+interface TitleCardOptions {
   width?: number;
   height?: number;
   duration?: number;
@@ -275,7 +275,7 @@ export interface TitleCardOptions {
 }
 
 /** A card's QR code (#434): the PNG the caller writes to `file`, and how it was drawn. */
-export type CardQr = QrPlacement & { file: string };
+type CardQr = QrPlacement & { file: string };
 
 export const DEFAULT_TITLE_DURATION = 3;
 
@@ -372,7 +372,7 @@ function readTitleText(opts: { text?: string }): string {
   return opts.text;
 }
 
-export interface MusicBedOptions {
+interface MusicBedOptions {
   musicVolume?: number;
   fadeIn?: number;
   fadeOut?: number;
@@ -543,7 +543,7 @@ export const PLATFORM_PRESETS: Record<Platform, PresetSpec> = {
 
 /** A vertical-reel canvas: the footage fitted into a centred W x W square over
  * a blurred, darkened copy that fills W x H. Labels carry `tag`. Pure. */
-export function blurFillFilter(w: number, h: number, tag = ""): string {
+function blurFillFilter(w: number, h: number, tag = ""): string {
   return (
     `split=2[${tag}bg][${tag}fg];` +
     `[${tag}bg]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},boxblur=20:2,eq=brightness=-0.08[${tag}b];` +

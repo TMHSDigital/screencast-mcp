@@ -32,7 +32,7 @@ export const audioMixFields = {
     .optional(),
 };
 
-export interface AudioMixOptions {
+interface AudioMixOptions {
   enhance?: "voice";
   channels?: "left" | "right" | "mix";
   offset?: number;
@@ -43,7 +43,7 @@ export interface AudioMixOptions {
 }
 
 /** High-pass, de-mud, presence, de-ess, and gentle compression for speech. */
-export const VOICE_ENHANCE =
+const VOICE_ENHANCE =
   "highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=4000:t=q:w=1.2:g=3,deesser=i=0.4," +
   "acompressor=threshold=0.1:ratio=3:attack=10:release=150:makeup=2";
 

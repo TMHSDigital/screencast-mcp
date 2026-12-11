@@ -10,8 +10,8 @@ import type { Cue } from "./captions.js";
 import { ScreencastError } from "./errors.js";
 
 export const WORD_STYLES = ["karaoke", "pop", "word", "box"] as const;
-export type WordStyle = (typeof WORD_STYLES)[number];
-export const CAPTION_POSITIONS = ["bottom", "middle", "top"] as const;
+type WordStyle = (typeof WORD_STYLES)[number];
+const CAPTION_POSITIONS = ["bottom", "middle", "top"] as const;
 
 export const wordCaptionFields = {
   maxWords: z.number().int().min(1).max(8).optional(),
@@ -20,7 +20,7 @@ export const wordCaptionFields = {
   uppercase: z.boolean().optional(),
 };
 
-export interface WordCaptionOptions {
+interface WordCaptionOptions {
   maxWords?: number;
   position?: (typeof CAPTION_POSITIONS)[number];
   highlightColor?: string;

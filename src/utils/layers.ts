@@ -13,9 +13,9 @@ import { CIRCLE_MASK, circleMask } from "./media.js";
 import { filterColor } from "./effects.js";
 import { isStillImage } from "./paths.js";
 
-export const LAYER_ANIMS = ["fade", "slide_left", "slide_right", "slide_up", "slide_down", "pop"] as const;
-export const EASES = ["linear", "in", "out", "inOut"] as const;
-export const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference"] as const;
+const LAYER_ANIMS = ["fade", "slide_left", "slide_right", "slide_up", "slide_down", "pop"] as const;
+const EASES = ["linear", "in", "out", "inOut"] as const;
+const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference"] as const;
 export const MAX_LAYERS = 8;
 
 type Ease = (typeof EASES)[number];
@@ -230,7 +230,7 @@ export function decorParts(l: Layer, w: number, h: number, tag: string): { fragm
   return { fragment: frag, outset, w: W, h: H };
 }
 
-export interface LayerPlan {
+interface LayerPlan {
   /** Inputs to add: args for `-i` (with -loop for stills). */
   inputs: string[];
   /** Filter-graph steps; the last ends at `out`. */

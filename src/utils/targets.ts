@@ -158,7 +158,7 @@ function evenDown(n: number): number {
   return n - (n % 2);
 }
 
-export interface InputArgsOptions {
+interface InputArgsOptions {
   /**
    * Round the capture width/height down to even. Required for the recording
    * path (libx264 + yuv420p rejects odd dimensions); the screenshot path (PNG)
@@ -369,7 +369,7 @@ export function buildCaptureArgs(target: Target, opts: CaptureOptions): string[]
 /** gdigrab rate for a still. gdigrab paces grabs at the input rate, so at 1
  * fps ffmpeg waits about two frame intervals (~2 s) before writing a single
  * frame; at 30 fps the same still takes ~0.2 s and is pixel-identical (#88). */
-export const SCREENSHOT_GRAB_FPS = 30;
+const SCREENSHOT_GRAB_FPS = 30;
 
 /** A still of one window's own surface through Windows Graphics Capture
  * (FFmpeg 8's gfxcapture), selected by handle (#113). Unlike gdigrab, it

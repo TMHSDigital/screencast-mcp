@@ -59,8 +59,8 @@ async function webcamReport(cam: WebcamInfo, output: string): Promise<Record<str
 }
 
 /** Frames and tile width of a stop preview sheet: small, so stop stays quick. */
-export const PREVIEW_SHEET_COUNT = 6;
-export const PREVIEW_TILE_WIDTH = 240;
+const PREVIEW_SHEET_COUNT = 6;
+const PREVIEW_TILE_WIDTH = 240;
 
 /** A look at the finished recording for the stop result (#414): one poster
  * frame or a small contact sheet, written under frames/ and returned inline.

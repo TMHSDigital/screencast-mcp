@@ -68,7 +68,7 @@ export interface EvalAgent {
   run(task: EvalTask, prompt: string, session: EvalSession, ctx: EvalContext): Promise<string | null>;
 }
 
-export interface TaskScore {
+interface TaskScore {
   id: string;
   selection: boolean;
   args: boolean;
@@ -83,7 +83,7 @@ export interface TaskScore {
 /** Tools that capture the live screen. An eval never runs them: it must not
  * record the machine it runs on, and they are always the wrong choice for a
  * task about an existing file. */
-export const LIVE_CAPTURE_TOOLS = ["start_recording", "stop_recording", "screenshot", "wait_for_change"];
+const LIVE_CAPTURE_TOOLS = ["start_recording", "stop_recording", "screenshot", "wait_for_change"];
 
 function isLiveCapture(name: string, args: Record<string, unknown>): boolean {
   return LIVE_CAPTURE_TOOLS.includes(name) || (name === "find_text" && args.target !== undefined);
@@ -102,7 +102,7 @@ function parseData(structured: unknown, text: string): Record<string, unknown> |
 }
 
 /** An EvalSession over a connected MCP client that records every call. */
-export function recordingSession(client: Client): EvalSession & { calls: ToolCallRecord[] } {
+function recordingSession(client: Client): EvalSession & { calls: ToolCallRecord[] } {
   const calls: ToolCallRecord[] = [];
   return {
     calls,
@@ -168,7 +168,7 @@ export function outputOf(calls: ToolCallRecord[], tools: string[]): string | und
 }
 
 /** Run one task with one agent on a fresh session and score it. */
-export async function scoreTask(
+async function scoreTask(
   task: EvalTask,
   agent: EvalAgent,
   session: EvalSession & { calls: ToolCallRecord[] },
@@ -234,7 +234,7 @@ export async function runSuite(
   return summarize(agent.name, scores);
 }
 
-export interface EvalSummary {
+interface EvalSummary {
   agent: string;
   tasks: number;
   passed: number;
@@ -244,7 +244,7 @@ export interface EvalSummary {
   scores: TaskScore[];
 }
 
-export function summarize(agent: string, scores: TaskScore[]): EvalSummary {
+function summarize(agent: string, scores: TaskScore[]): EvalSummary {
   const count = (f: (s: TaskScore) => boolean) => scores.filter(f).length;
   return {
     agent,

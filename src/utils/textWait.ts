@@ -8,7 +8,7 @@
 import { diffFrames, type DiffOptions } from "./diff.js";
 import type { TextMatch } from "./ocr.js";
 
-export type TextWaitOutcome = "matched" | "timeout" | "cancelled";
+type TextWaitOutcome = "matched" | "timeout" | "cancelled";
 
 export interface TextWaitOptions {
   /** One grayscale frame at width x height, for change detection. */
@@ -27,7 +27,7 @@ export interface TextWaitOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-export interface TextWaitResult {
+interface TextWaitResult {
   outcome: TextWaitOutcome;
   /** The matches of the last read (empty when the text is gone). */
   matches: TextMatch[];

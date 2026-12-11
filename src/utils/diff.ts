@@ -13,16 +13,16 @@ import { targetInputArgs, type Target } from "./targets.js";
 import { stillOutput } from "./paths.js";
 
 /** Width frames are analysed at by analysisSize (auto-zoom's whole-video scan). */
-export const ANALYSIS_WIDTH = 320;
+const ANALYSIS_WIDTH = 320;
 /** screen_diff and wait_for_change analyse at one pixel per this many source
  * pixels, so a cell covers the same ~32 source px on a 4K monitor or a
  * three-monitor desktop as on a laptop, and a small label change still
  * passes the threshold (#234). */
-export const SOURCE_PX_PER_ANALYSIS_PX = 4;
+const SOURCE_PX_PER_ANALYSIS_PX = 4;
 /** Cap on detectionSize's width, for cost (a 5760 px desktop analyses at 1440). */
 export const MAX_DETECTION_WIDTH = 1600;
 /** Cell size in analysis pixels. */
-export const CELL = 8;
+const CELL = 8;
 /** A cell's mean |a - b| (0-255) above this counts as changed. Low enough to
  * catch a text caret or a button highlight, high enough to ignore encoder noise. */
 export const DEFAULT_PIXEL_THRESHOLD = 12;
@@ -85,7 +85,7 @@ export function meanDifference(a: Uint8Array, b: Uint8Array): number {
   return sum / a.length / 255;
 }
 
-export interface DiffResult {
+interface DiffResult {
   /** Mean absolute difference, 0 (identical) to 1. */
   meanDiff: number;
   /** Share of grid cells that changed, 0-1. */

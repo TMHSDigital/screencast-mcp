@@ -71,7 +71,7 @@ const setTitle = (set) => TOOLSET_INFO[set]?.title ?? titleCase(set);
 
 /** Toolsets in display order (core first), each with its tools in
  * registration order. */
-export function groupByToolset(tools) {
+function groupByToolset(tools) {
   const order = [...Object.keys(TOOLSET_INFO)];
   for (const t of tools) if (!order.includes(t.toolset)) order.push(t.toolset);
   return order
@@ -82,7 +82,7 @@ export function groupByToolset(tools) {
 // ------------------------------------------------------------ text helpers
 
 /** Markdown inline code and bold to HTML, escaping everything else. */
-export const mdInline = (s) =>
+const mdInline = (s) =>
   esc(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -201,7 +201,7 @@ function exampleString(name, s) {
 }
 
 /** A placeholder value that satisfies the schema, for a minimal example. */
-export function exampleValue(schema, name = "", root = schema) {
+function exampleValue(schema, name = "", root = schema) {
   const s = deref(schema, root);
   if (s.const !== undefined) return s.const;
   if (Array.isArray(s.enum)) return s.enum[0];
@@ -373,7 +373,7 @@ export function renderReadmeToolsets(tools) {
 /** The home page's chapters: where each toolset's rows go. */
 const HOME_CHAPTER = { core: "capture", capture: "capture", watch: "watch", edit: "edit", audio: "edit", produce: "produce" };
 
-export function renderHomeRows(tools, chapter) {
+function renderHomeRows(tools, chapter) {
   return tools
     .filter((t) => (HOME_CHAPTER[t.toolset] ?? "produce") === chapter)
     .map((t) => `            <tr><td><code><a href="tools/${t.name}.html">${t.name}</a></code></td><td>${mdInline(summary(t.description))}</td></tr>`)
@@ -417,7 +417,7 @@ ${rows.map(tr).join("\n")}
 }
 
 /** Which workflow recipes call each tool, from the generated recipe pages. */
-export function workflowUses(tools) {
+function workflowUses(tools) {
   const uses = {};
   for (const t of tools) uses[t.name] = [];
   for (const w of WORKFLOWS) {
@@ -437,7 +437,7 @@ export function outputRowsOf(t) {
     .map((r) => ({ ...r, description: r.description || OUTPUT_DOCS[t.name]?.[r.name] || COMMON_OUTPUT_DOCS[r.name] || "" }));
 }
 
-export function renderToolPage(t, { prev, next, since, workflows }) {
+function renderToolPage(t, { prev, next, since, workflows }) {
   const inputRows = paramRows(t.inputSchema ?? {});
   const outputRows = outputRowsOf(t);
   const example = `${t.name} ${formatJson(minimalCall(t))}`;
@@ -488,7 +488,7 @@ ${sections.join("\n\n")}
   });
 }
 
-export function renderToolsIndex(tools) {
+function renderToolsIndex(tools) {
   const groups = groupByToolset(tools);
   const body = `      <h1>Tools</h1>
       <p class="lede">${tools.length} tools in ${groups.length} toolsets, each with its parameters, a minimal call, and what it returns. Generated from the server's own schemas, so this reference cannot drift from the code. Agents can read all of it in one file: <a href="../llms-full.txt">llms-full.txt</a>.</p>
@@ -530,7 +530,7 @@ ${g.tools.map((t) => `          <tr data-search="${esc(`${t.name} ${t.descriptio
 
 const PITCH = "An MCP server (stdio) that lets AI agents record the Windows screen, watch the footage as frames, and edit it with ffmpeg. Install: `npx -y @tmhs/screencast-mcp`. Capture is Windows-only; the watch and edit tools run anywhere ffmpeg runs.";
 
-export function renderLlms(tools) {
+function renderLlms(tools) {
   const lines = [
     "# Screencast MCP",
     "",
@@ -560,7 +560,7 @@ export function renderLlms(tools) {
   return lines.join("\n");
 }
 
-export function renderLlmsFull(tools, since) {
+function renderLlmsFull(tools, since) {
   const out = ["# Screencast MCP: full tool reference", "", `> ${PITCH}`, "", `${tools.length} tools. Generated from the server's schemas; the same content is on ${SITE}tools/.`, ""];
   for (const g of groupByToolset(tools)) {
     out.push(`# ${g.title} toolset`, "");
@@ -593,7 +593,7 @@ ${locs.join("\n")}
 `;
 }
 
-export const ROBOTS = `User-agent: *
+const ROBOTS = `User-agent: *
 Allow: /
 
 Sitemap: ${SITE}sitemap.xml
@@ -611,7 +611,7 @@ export function replaceRegion(text, name, content, file = "file") {
 
 /** The home page's recipe list, from the workflow recipes (#493). */
 /** The home page's workflows: the same reel as the workflows index. */
-export function renderHomeRecipes() {
+function renderHomeRecipes() {
   return renderReel("");
 }
 

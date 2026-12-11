@@ -22,12 +22,12 @@ import { QUALITY_PRESETS, resolveQuality } from "./encode.js";
 
 export type HwEncoder = "nvenc" | "qsv" | "amf";
 export type VideoEncoder = "x264" | HwEncoder;
-export type EncoderChoice = "auto" | VideoEncoder;
+type EncoderChoice = "auto" | VideoEncoder;
 
-export const HW_ENCODERS: readonly HwEncoder[] = ["nvenc", "qsv", "amf"];
+const HW_ENCODERS: readonly HwEncoder[] = ["nvenc", "qsv", "amf"];
 
 /** The FFmpeg H.264 encoder behind each choice. */
-export const ENCODER_CODECS: Record<VideoEncoder, string> = {
+const ENCODER_CODECS: Record<VideoEncoder, string> = {
   x264: "libx264",
   nvenc: "h264_nvenc",
   qsv: "h264_qsv",
@@ -36,7 +36,7 @@ export const ENCODER_CODECS: Record<VideoEncoder, string> = {
 
 /** The quality presets as each hardware encoder's speed preset and constant
  * quality level (lower = better), roughly matching x264's CRF 28 / 23 / 18. */
-export const HW_QUALITY: Record<HwEncoder, Record<Quality, { preset: string; q: number }>> = {
+const HW_QUALITY: Record<HwEncoder, Record<Quality, { preset: string; q: number }>> = {
   nvenc: { draft: { preset: "p1", q: 30 }, standard: { preset: "p4", q: 25 }, high: { preset: "p6", q: 20 } },
   qsv: { draft: { preset: "veryfast", q: 30 }, standard: { preset: "medium", q: 25 }, high: { preset: "slower", q: 20 } },
   amf: { draft: { preset: "speed", q: 30 }, standard: { preset: "balanced", q: 25 }, high: { preset: "quality", q: 20 } },
@@ -86,12 +86,12 @@ export function buildDdaProbeArgs(encoder?: HwEncoder): string[] {
   ];
 }
 
-export type Runner = (args: string[]) => Promise<boolean>;
+type Runner = (args: string[]) => Promise<boolean>;
 
 const PROBE_TIMEOUT_MS = 20_000;
 
 /** Run ffmpeg and report whether it exited 0 (a timeout or spawn error is false). */
-export function ffmpegRunner(ffmpeg: string): Runner {
+function ffmpegRunner(ffmpeg: string): Runner {
   return async (args) => {
     try {
       const res = await runCapture(ffmpeg, args, PROBE_TIMEOUT_MS);
@@ -134,7 +134,7 @@ export async function probeHwEncoders(ffmpeg: string, run: Runner = ffmpegRunner
  * encoder stops at 4096 px a side; Quick Sync and AMF at about 4096x2304
  * (4K DCI-ish). A super-ultrawide or 5K display is over the line; libx264
  * has no such limit. */
-export const HW_MAX_FRAME: Record<HwEncoder, { width: number; height: number }> = {
+const HW_MAX_FRAME: Record<HwEncoder, { width: number; height: number }> = {
   nvenc: { width: 4096, height: 4096 },
   qsv: { width: 4096, height: 2304 },
   amf: { width: 4096, height: 2304 },
@@ -322,7 +322,7 @@ export function getDxgiOutputs(): Promise<DxgiOutput[]> {
   return outputs;
 }
 
-export interface DdaSource {
+interface DdaSource {
   /** ddagrab output_idx. */
   output: number;
   /** Crop inside that output, when the rectangle is not the whole display. */

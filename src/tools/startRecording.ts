@@ -698,7 +698,7 @@ async function startOnce(
  * result). Returns the session id; throws on failure, with every resource
  * taken released.
  */
-export async function startSession(
+async function startSession(
   server: McpServer,
   args: StartArgs,
   extra: Extra,

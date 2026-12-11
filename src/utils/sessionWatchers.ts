@@ -32,7 +32,7 @@ import { MAX_LABEL } from "./chapters.js";
 import { eventPaths, prepareEventPaths, stopEventLogger, summarizeEvents, writeEventsFile, type CaptureFrame, type HotkeyAction, type KeyMode } from "./events.js";
 
 /** start_recording's saveWhen (#356). */
-export interface SaveWhen {
+interface SaveWhen {
   text: string;
   lastSec?: number;
   postRollSec?: number;
@@ -181,7 +181,7 @@ export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<Log
 }
 
 /** Stop a session the way stop_recording does, from a hotkey or a trigger. */
-export function stopFromWatcher(store: SessionStore, id: string, why: string): void {
+function stopFromWatcher(store: SessionStore, id: string, why: string): void {
   const cur = store.get(id);
   if (!cur || (cur.status !== "recording" && cur.status !== "paused")) return;
   const { ffprobe } = requireFfmpeg();

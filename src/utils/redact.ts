@@ -21,7 +21,7 @@ import { requireNonNegativeInt, requirePositiveInt, validateColor } from "./vali
 // the secret visible.
 
 export const REDACT_STYLES = ["box", "blur", "pixelate"] as const;
-export type RedactStyle = (typeof REDACT_STYLES)[number];
+type RedactStyle = (typeof REDACT_STYLES)[number];
 
 export interface RedactRegion {
   x: number;
@@ -97,12 +97,12 @@ function normalizeRegions(
 }
 
 /** Smallest blur radius in px, where the region allows it (#204). */
-export const MIN_BLUR_RADIUS = 8;
+const MIN_BLUR_RADIUS = 8;
 /** Times the box blur is applied: three passes approach a Gaussian, so the
  * blur is several times stronger than its radius suggests. */
-export const BLUR_PASSES = 3;
+const BLUR_PASSES = 3;
 /** Smallest pixelate block in px: about two characters of UI text (#204). */
-export const MIN_PIXEL_BLOCK = 16;
+const MIN_PIXEL_BLOCK = 16;
 
 /** boxblur settings for a region: a radius of at least MIN_BLUR_RADIUS (a
  * thin text line used to get 4, which stayed readable), applied BLUR_PASSES
@@ -127,7 +127,7 @@ export function pixelateFilter(r: { w: number; h: number }): string {
   return `scale=${cols}:${rows}:flags=area,scale=${r.w}:${r.h}:flags=neighbor`;
 }
 
-export interface RedactOptions {
+interface RedactOptions {
   style?: RedactStyle;
   pad?: number;
   color?: string;

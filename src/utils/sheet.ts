@@ -84,7 +84,7 @@ export function buildSheetArgs(
 }
 
 /** From this length on, the poster is picked from keyframes only (#469). */
-export const POSTER_KEYFRAMES_FROM_SEC = 120;
+const POSTER_KEYFRAMES_FROM_SEC = 120;
 
 /** A single representative poster frame: sample 30 candidates across the
  * whole video and let ffmpeg's `thumbnail` filter pick the most typical.

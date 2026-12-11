@@ -9,12 +9,12 @@ import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { qrSchema } from "./qr.js";
 
-export const TEXT_PRESETS = ["lower_third", "caption_bar", "badge", "big_center", "plain"] as const;
+const TEXT_PRESETS = ["lower_third", "caption_bar", "badge", "big_center", "plain"] as const;
 export const TEXT_ANIMATIONS = ["none", "fade", "slide_up", "slide_left", "pop", "typewriter", "word_by_word"] as const;
 export const MAX_TEXT_ITEMS = 30;
 const MAX_ANIMATED_CHARS = 300;
 
-export type TextPreset = (typeof TEXT_PRESETS)[number];
+type TextPreset = (typeof TEXT_PRESETS)[number];
 export type TextAnimation = (typeof TEXT_ANIMATIONS)[number];
 
 export const textItemSchema = z.object({
@@ -31,7 +31,7 @@ export const textItemSchema = z.object({
   size: z.number().int().positive().optional(),
 });
 
-export type TextItem = z.infer<typeof textItemSchema>;
+type TextItem = z.infer<typeof textItemSchema>;
 
 /** Title card options beyond plain text on a color (#423), shared by the
  * title_card tool and the pipeline step. */

@@ -25,7 +25,7 @@ export const MAX_GUIDE_STEPS = 100;
  * screen as it was when the user reached for the control. */
 export const SHOT_LEAD_SEC = 0.1;
 /** Screenshots wider than this are scaled down. */
-export const SHOT_MAX_WIDTH = 1280;
+const SHOT_MAX_WIDTH = 1280;
 /** OCR'd labels longer than this fall back to the word under the click. */
 const LABEL_MAX = 40;
 /** A line this close to the click (video px) can label it. */

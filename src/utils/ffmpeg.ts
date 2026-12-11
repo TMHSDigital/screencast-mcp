@@ -114,7 +114,7 @@ export function hasFilter(name: string): boolean {
   return found;
 }
 
-export interface RunResult {
+interface RunResult {
   code: number | null;
   stdout: string;
   stderr: string;
@@ -125,7 +125,7 @@ export interface RunResult {
  * the job timeout (#281). */
 const SHORT_JOB_STDIO: ["ignore", "pipe", "pipe"] = ["ignore", "pipe", "pipe"];
 
-export interface RunCaptureOptions {
+interface RunCaptureOptions {
   /** Called with each stdout chunk as it arrives (e.g. `-progress pipe:1`). */
   onStdout?: (chunk: string) => void;
   /** Kill the child and reject when this signal aborts (a cancelled request). */
@@ -287,7 +287,7 @@ export function scriptLongFilters(args: string[], modern?: boolean): { args: str
 }
 
 /** Options for runFfmpegBuffer / runFfmpegFrames. */
-export type StreamOptions = Pick<RunCaptureOptions, "signal">;
+type StreamOptions = Pick<RunCaptureOptions, "signal">;
 
 /** Run ffmpeg and return its stdout as raw bytes (e.g. `-f rawvideo -`), which
  * runCapture's text decoding would corrupt. Rejects on a non-zero exit. */

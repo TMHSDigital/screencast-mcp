@@ -225,7 +225,7 @@ export function buildWebcamAlignArgs(
   ];
 }
 
-export interface FinishSegmentsResult {
+interface FinishSegmentsResult {
   /** Segments joined into outputPath (false: a single segment, nothing to do). */
   joined: boolean;
   webcamPath?: string;

@@ -8,7 +8,7 @@ import { editMarker, insertMarker, markerTimeSec, markersPath, writeMarkers, typ
 import { recordedSec } from "./pause.js";
 import type { SessionStore } from "./sessions.js";
 
-export interface SessionMarkerResult {
+interface SessionMarkerResult {
   t: number;
   count: number;
   markersPath: string;

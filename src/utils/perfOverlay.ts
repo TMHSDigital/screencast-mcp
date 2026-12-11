@@ -13,12 +13,12 @@ import { encodeTail } from "./encode.js";
 import { BUSY_CPU_PCT, type PerfSample } from "./perf.js";
 
 export const PERF_METRICS = ["cpu", "sysCpu", "rssMB", "sysMem"] as const;
-export type PerfMetric = (typeof PERF_METRICS)[number];
+type PerfMetric = (typeof PERF_METRICS)[number];
 export const PERF_CORNERS = ["top_left", "top_right", "bottom_left", "bottom_right"] as const;
-export type PerfCorner = (typeof PERF_CORNERS)[number];
+type PerfCorner = (typeof PERF_CORNERS)[number];
 
 /** Bars in the chart, whatever the video's length. */
-export const PERF_BARS = 120;
+const PERF_BARS = 120;
 
 /** What each metric is called on the chart. */
 export const METRIC_LABELS: Record<PerfMetric, string> = {
@@ -50,7 +50,7 @@ export function chartScale(metric: PerfMetric, values: ReadonlyArray<number | nu
   return peak > 0 ? Math.ceil(peak / 50) * 50 : 1;
 }
 
-export interface PerfOverlayOptions {
+interface PerfOverlayOptions {
   metric: PerfMetric;
   corner: PerfCorner;
   /** Chart size in video pixels. */

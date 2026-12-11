@@ -19,7 +19,7 @@ export const CONFIRM_CAPTURE_ENV = "SCREENCAST_CONFIRM_CAPTURE";
 /** How long the user has to answer before the capture is refused. */
 export const CONFIRM_TIMEOUT_MS = 5 * 60 * 1000;
 
-export type ConfirmMode = "auto" | "always" | "off";
+type ConfirmMode = "auto" | "always" | "off";
 
 /** The consent mode from SCREENCAST_CONFIRM_CAPTURE (see the module comment).
  * Unrecognised values read as `auto`. */

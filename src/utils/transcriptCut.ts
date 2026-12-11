@@ -21,7 +21,7 @@ import type { Interval } from "./idle.js";
 /** Filler words removed by `fillers: true`, matched as whole words. Whisper
  * often leaves disfluencies out of its transcript altogether; only fillers
  * the transcript contains can be cut. */
-export const FILLERS = ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hm", "mm", "mhm"];
+const FILLERS = ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hm", "mm", "mhm"];
 
 /** Seconds of the pause on each side of a filler cut along with it. */
 export const FILLER_REACH = 0.5;
@@ -40,14 +40,14 @@ export interface Word {
   last: boolean;
 }
 
-export interface TranscriptCut extends Interval {
+interface TranscriptCut extends Interval {
   text: string;
   /** False when an edge was interpolated inside a cue rather than taken from
    * a timestamp. */
   exact: boolean;
 }
 
-export const normWord = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const normWord = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 // Not num.ts's r3: toFixed rounds the decimal text, which can differ from
 // Math.round in the last digit, and the cut times are pinned to this one.
@@ -137,13 +137,13 @@ function rangeCut(words: Word[], from: number, to: number): TranscriptCut {
   };
 }
 
-export interface CutRequest {
+interface CutRequest {
   /** Cue numbers (as the SRT numbers them; see cueByNumber) or quoted transcript text. */
   remove?: Array<number | string>;
   fillers?: boolean;
 }
 
-export interface CutPlan {
+interface CutPlan {
   cuts: TranscriptCut[];
   /** Fillers found inside a longer cue and left in (no word timing). */
   skippedFillers: number;

@@ -16,7 +16,7 @@ import { homeRoot } from "./paths.js";
  * page (e.g. 437), which turns "é" into a replacement character and maps
  * symbols such as "•" and "→" to raw control bytes (0x07, 0x1A): window
  * titles stopped matching and OCR output stopped parsing as JSON. */
-export const PS_UTF8_PREAMBLE = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n";
+const PS_UTF8_PREAMBLE = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n";
 
 /** Default limit for one enumeration script (monitors, windows) (#183). */
 export const PS_TIMEOUT_MS = 20_000;
@@ -29,7 +29,7 @@ export function psTimeoutMs(fallback: number, env: NodeJS.ProcessEnv = process.e
   return Number.isInteger(override) && override > 0 ? override : fallback;
 }
 
-export interface RunPowerShellOptions {
+interface RunPowerShellOptions {
   /** Kill the script after this long (default PS_TIMEOUT_MS, or the env override). */
   timeoutMs?: number;
   /** Tests: run this command and args instead of powershell. */
@@ -51,7 +51,7 @@ export const MAX_COMMAND_LINE_CHARS = 32_767;
 /** The script line that loads a payload file into `$Payload`. The path is
  * base64 (UTF-8) so no quoting is involved; its length is fixed, whatever
  * the payload's size. */
-export function payloadPreamble(path: string): string {
+function payloadPreamble(path: string): string {
   const b64 = Buffer.from(path, "utf8").toString("base64");
   return `$Payload = [IO.File]::ReadAllText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')), [Text.Encoding]::UTF8)\n`;
 }

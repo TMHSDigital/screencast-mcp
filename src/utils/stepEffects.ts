@@ -25,7 +25,7 @@ type Op = PipelineStepInput["op"];
  *
  * still: the step applies to a still image turned into a clip (timeline).
  */
-export interface StepEffect {
+interface StepEffect {
   clock: "none" | "trim" | "cut" | "other";
   frame: "none" | "affine" | "moves";
   still: boolean;

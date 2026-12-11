@@ -34,12 +34,12 @@ export const JOB_TIMEOUT_ENV = "SCREENCAST_JOB_TIMEOUT_MS";
 export const BASE_TIMEOUT_MS = 10 * 60_000;
 /** An edit job whose ffmpeg writes nothing (not even -progress) this long is
  * hung, not slow (#281). */
-export const EDIT_STALL_MS = 90_000;
+const EDIT_STALL_MS = 90_000;
 /** Timeout when the media's duration could not be probed. */
 export const UNKNOWN_DURATION_TIMEOUT_MS = 30 * 60_000;
 /** Allow this many seconds of wall-clock time per second of media. A slow
  * preset on a laptop runs around real time; 4x leaves ample headroom. */
-export const SECONDS_PER_MEDIA_SECOND = 4;
+const SECONDS_PER_MEDIA_SECOND = 4;
 
 /** Timeout for a job over `durationSec` of media: max(base, duration * 4x),
  * or the env override when it is a positive integer. */
@@ -142,7 +142,7 @@ export function progressReporter(extra: ToolExtra | undefined): ((fraction: numb
   };
 }
 
-export interface EditJob {
+interface EditJob {
   /** The final output path (already validated by resolveOutput). */
   output: string;
   /** Duration of the media the job writes, for timeout scaling and progress. */
@@ -302,7 +302,7 @@ export async function runAuxJob(args: string[], job: Omit<EditJob, "output">): P
 }
 
 /** Set to 1 to trace edit jobs on stderr (#281). */
-export const DEBUG_JOBS_ENV = "SCREENCAST_DEBUG_JOBS";
+const DEBUG_JOBS_ENV = "SCREENCAST_DEBUG_JOBS";
 
 /** A job tracer, or undefined when tracing is off. */
 function traceJob(output: string) {

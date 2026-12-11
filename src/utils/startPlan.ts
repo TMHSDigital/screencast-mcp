@@ -17,7 +17,7 @@ import type { SegmentCapture } from "./pause.js";
 export { CAPTURE_BACKENDS, type CaptureBackend } from "./sessions.js";
 
 /** The options whose combinations are checked before anything starts. */
-export interface StartChoices {
+interface StartChoices {
   backend: CaptureBackend;
   systemAudio: boolean;
   replay: boolean;

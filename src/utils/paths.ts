@@ -79,7 +79,7 @@ export function tempPath(suffix = ""): string {
   return join(tmpdir(), `screencast-${stamp()}-${rand()}${suffix}`);
 }
 
-export const ALLOWED_DIRS_ENV = "SCREENCAST_ALLOWED_DIRS";
+const ALLOWED_DIRS_ENV = "SCREENCAST_ALLOWED_DIRS";
 
 /** Directories from SCREENCAST_ALLOWED_DIRS (`;`-separated on Windows, the
  * platform path delimiter elsewhere). Blank entries are ignored. */
@@ -206,7 +206,7 @@ export function assertOutputAllowed(path: string): void {
  * model-supplied argument, so a prompt-injected call could otherwise clobber
  * any file the user can write. Listing the folder in SCREENCAST_ALLOWED_DIRS
  * (or as a client root) allows it. */
-export function assertOverwriteAllowed(path: string): void {
+function assertOverwriteAllowed(path: string): void {
   if (allowedOutputDirs() !== null || isWithin(path, homeRoot())) return;
   throw new ScreencastError(
     `Refusing to replace ${path}: it is outside SCREENCAST_HOME and no allowed directories are set. ` +

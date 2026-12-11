@@ -56,7 +56,7 @@ export const MAX_MARKERS = 500;
 export const MAX_LABEL = 200;
 /** YouTube's rules for chapters in a description: the first at 0:00, at least
  * three, each at least ten seconds long. */
-export const YOUTUBE_MIN_CHAPTERS = 3;
+const YOUTUBE_MIN_CHAPTERS = 3;
 export const YOUTUBE_MIN_CHAPTER_SEC = 10;
 
 /** The sidecar holding a video's markers: `demo.mp4.markers.json`, or the
@@ -363,7 +363,7 @@ export function buildChaptersMuxArgs(
 }
 
 /** ffprobe arguments that print a file's chapters as JSON. */
-export function buildChaptersProbeArgs(input: string): string[] {
+function buildChaptersProbeArgs(input: string): string[] {
   return ["-v", "quiet", "-print_format", "json", "-show_chapters", input];
 }
 

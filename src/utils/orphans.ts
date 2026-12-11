@@ -98,7 +98,7 @@ export function serverIdentity(): Pick<SessionRecord, "serverPid" | "serverStart
 
 /** Slack between a process's OS creation time and the start time the process
  * computed for itself (they differ by its startup, well under a second). */
-export const OWNER_START_SLACK_MS = 5_000;
+const OWNER_START_SLACK_MS = 5_000;
 
 /** True unless what is now running under a record's `serverPid` is provably
  * another process: a different image, or one that started after the owner

@@ -12,10 +12,10 @@ import { r3 } from "./num.js";
 import { validateColor } from "./validate.js";
 
 /** Reverse buffers every frame of the range in memory. */
-export const MAX_REVERSE_SEC = 30;
+const MAX_REVERSE_SEC = 30;
 export const MAX_FREEZE_SEC = 60;
 
-export interface FadeStep {
+interface FadeStep {
   in?: number;
   out?: number;
   at?: number;
@@ -142,10 +142,10 @@ export function reverseParts(
 /** Ways to change the frame rate (#421): drop or repeat frames, blend
  * neighbours, or synthesize in-betweens by motion estimation (slow). */
 export const FPS_METHODS = ["drop", "blend", "motion"] as const;
-export type FpsMethod = (typeof FPS_METHODS)[number];
+type FpsMethod = (typeof FPS_METHODS)[number];
 
 /** Motion interpolation is slow; past this much output, blend instead. */
-export const MAX_MOTION_SEC = 120;
+const MAX_MOTION_SEC = 120;
 
 /** A filter that makes the stream `fps` frames per second by `method`.
  * `outSec` (the stream's length) caps motion interpolation. */

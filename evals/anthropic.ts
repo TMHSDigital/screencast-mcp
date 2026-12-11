@@ -13,7 +13,7 @@
  */
 import type { EvalAgent, EvalSession } from "./harness.js";
 
-export const DEFAULT_MODEL = "claude-sonnet-5-5";
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 const MAX_TURNS = 12;
 const MAX_RESULT_CHARS = 20_000;
 

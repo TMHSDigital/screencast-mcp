@@ -57,14 +57,14 @@ export interface CursorPlan {
   clicks: PathPoint[];
 }
 
-export interface CursorPlanOptions {
+interface CursorPlanOptions {
   /** 0 = the logged path as is, 1 = very floaty (default 0.5). */
   smoothing?: number;
   /** Hide after this long without mouse input; 0 = never (default 2). */
   hideAfterSec?: number;
 }
 
-export interface CursorStyle {
+interface CursorStyle {
   /** Cursor size relative to a typical one at the frame's height (default 1.5). */
   size?: number;
   /** A ripple at each click (default true). */
@@ -73,11 +73,11 @@ export interface CursorStyle {
   spotlight?: boolean;
 }
 
-export const DEFAULT_SMOOTHING = 0.5;
+const DEFAULT_SMOOTHING = 0.5;
 export const DEFAULT_HIDE_AFTER_SEC = 2;
 export const DEFAULT_CURSOR_SIZE = 1.5;
 /** How long a click ripple lasts (s). */
-export const RIPPLE_SEC = 0.4;
+const RIPPLE_SEC = 0.4;
 /** Simulation step and the path's sample rate. */
 const SIM_HZ = 240;
 const PATH_EVERY = 4; // 60 Hz path
@@ -296,7 +296,7 @@ export function linearExpr(v0: number, t0: number, k: number): string {
   return `${num(v0)}${kk < 0 ? "-" : "+"}(t-${num(t0, 3)})*${num(Math.abs(kk), 3)}`;
 }
 
-export interface CursorLayout {
+interface CursorLayout {
   /** Scaled sprite size and where its tip is. */
   spriteW: number;
   spriteH: number;

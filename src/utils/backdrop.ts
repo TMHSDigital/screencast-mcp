@@ -30,12 +30,12 @@ export const BACKDROP_PRESETS = {
   light: ["#F4F7FA", "#B9C4D0"],
 } as const satisfies Record<string, readonly string[]>;
 export type BackdropPreset = keyof typeof BACKDROP_PRESETS;
-export const BACKDROP_PRESET_NAMES = Object.keys(BACKDROP_PRESETS) as [BackdropPreset, ...BackdropPreset[]];
-export const DEFAULT_BACKDROP_PRESET: BackdropPreset = "desktop";
+const BACKDROP_PRESET_NAMES = Object.keys(BACKDROP_PRESETS) as [BackdropPreset, ...BackdropPreset[]];
+const DEFAULT_BACKDROP_PRESET: BackdropPreset = "desktop";
 
 /** gradients takes at most 8 colors; 4 keeps the schema small. */
-export const MAX_BACKDROP_COLORS = 4;
-export const DEFAULT_SHADOW_OPACITY = 0.5;
+const MAX_BACKDROP_COLORS = 4;
+const DEFAULT_SHADOW_OPACITY = 0.5;
 
 export interface BackdropOptions {
   /** A named gradient (default desktop); ignored when colors or image is set. */
@@ -56,7 +56,7 @@ export interface BackdropOptions {
   aspect?: Aspect;
 }
 
-export interface BackdropLayout {
+interface BackdropLayout {
   canvasW: number;
   canvasH: number;
   /** Content size on the canvas (after any scale). */

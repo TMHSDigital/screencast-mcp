@@ -20,7 +20,7 @@ export type LoudnessPreset = (typeof LOUDNESS_PRESET_NAMES)[number];
  * step, so both advertise the same bounds (#309). */
 export const loudnessTargetSchema = z.union([z.enum(LOUDNESS_PRESET_NAMES), z.number().min(-70).max(-5)]);
 
-export interface LoudnessTarget {
+interface LoudnessTarget {
   /** Integrated loudness, LUFS. */
   i: number;
   /** True peak ceiling, dBTP. */
@@ -138,7 +138,7 @@ export const DENOISE_STRENGTHS = ["light", "medium", "strong"] as const;
 export type DenoiseStrength = (typeof DENOISE_STRENGTHS)[number];
 
 /** afftdn noise-reduction amount (dB) per strength. */
-export const DENOISE_NR: Record<DenoiseStrength, number> = { light: 6, medium: 12, strong: 20 };
+const DENOISE_NR: Record<DenoiseStrength, number> = { light: 6, medium: 12, strong: 20 };
 
 /** Measure the audio's RMS level in 100 ms windows (printed to stdout), to
  * estimate its noise floor. */

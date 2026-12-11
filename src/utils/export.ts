@@ -15,9 +15,9 @@ import { AAC_BITRATE, QUALITY_PRESETS } from "./encode.js";
 /** Opus at this rate is about as clear as AAC at the house rate. */
 const OPUS_BITRATE = "128k";
 
-export const EXPORT_CODECS = ["h264", "hevc", "av1", "vp9", "prores"] as const;
-export const EXPORT_ENCODERS = ["auto", "cpu", "nvenc", "qsv", "amf"] as const;
-export const EXPORT_CONTAINERS = ["mp4", "mov", "mkv", "webm"] as const;
+const EXPORT_CODECS = ["h264", "hevc", "av1", "vp9", "prores"] as const;
+const EXPORT_ENCODERS = ["auto", "cpu", "nvenc", "qsv", "amf"] as const;
+const EXPORT_CONTAINERS = ["mp4", "mov", "mkv", "webm"] as const;
 export type ExportCodec = (typeof EXPORT_CODECS)[number];
 export type ExportContainer = (typeof EXPORT_CONTAINERS)[number];
 type Hw = "nvenc" | "qsv" | "amf";
@@ -41,7 +41,7 @@ export const exportSchema = z
 export type ExportSpec = z.infer<typeof exportSchema>;
 
 /** The CPU encoder per codec. */
-export const CPU_ENCODERS: Record<ExportCodec, string> = {
+const CPU_ENCODERS: Record<ExportCodec, string> = {
   h264: "libx264",
   hevc: "libx265",
   av1: "libsvtav1",
@@ -50,7 +50,7 @@ export const CPU_ENCODERS: Record<ExportCodec, string> = {
 };
 
 /** The hardware encoder for a codec, where one exists. */
-export function hwEncoderName(codec: ExportCodec, hw: Hw): string | null {
+function hwEncoderName(codec: ExportCodec, hw: Hw): string | null {
   if (codec === "vp9" || codec === "prores") return null;
   return `${codec}_${hw}`;
 }
@@ -260,7 +260,7 @@ const trialCache = new Map<string, Promise<boolean>>();
 /** A trial encode of a few frames: the encoder and its driver work here.
  * Asynchronous (#498): a stuck driver used to block the server for up to
  * 20 s per encoder. One trial per encoder per process. */
-export function encoderWorks(name: string): Promise<boolean> {
+function encoderWorks(name: string): Promise<boolean> {
   const cached = trialCache.get(name);
   if (cached) return cached;
   const trial = (async () => {

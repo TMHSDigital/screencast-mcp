@@ -136,7 +136,7 @@ export interface BackendChoiceInput {
   mode: CaptureMode;
 }
 
-export interface BackendChoice {
+interface BackendChoice {
   backend: CaptureBackend;
   /** Pin the window on top for the capture. */
   pin: boolean;

@@ -19,7 +19,7 @@ import { ScreencastError } from "./errors.js";
 import { assetPath } from "./packageRoot.js";
 import { missingChars, parseCoverage, parseFamilyName, type ByteReader, type Coverage } from "./fontCoverage.js";
 
-export type FontWeight = "regular" | "bold";
+type FontWeight = "regular" | "bold";
 
 const FONT_FILES: Record<FontWeight, string> = {
   regular: "Inter-Regular.ttf",
@@ -52,7 +52,7 @@ export function escapeFilterPath(p: string): string {
 
 /** A system font family drawtext can fall back to: file names to try in
  * order per weight (Windows has shipped some under other names). */
-export interface FallbackFamily {
+interface FallbackFamily {
   name: string;
   regular: string[];
   bold: string[];
@@ -98,12 +98,12 @@ export function fallbackOrder(text: string): FallbackFamily[] {
   return [...front, ...DEFAULT_ORDER.filter((k) => !front.includes(k))].map((k) => FALLBACK_FAMILIES[k]);
 }
 
-export interface FontCandidate {
+interface FontCandidate {
   path: string;
   coverage: Coverage;
 }
 
-export interface FontChoice {
+interface FontChoice {
   fontFile: string;
   /** Characters the chosen font still lacks (they render as boxes). */
   missing: string[];
@@ -184,7 +184,7 @@ export function resolveFontFileArg(fontFile: string): string {
   );
 }
 
-export interface ResolvedFont extends FontChoice {
+interface ResolvedFont extends FontChoice {
   /** True when a system font replaced the bundled Inter. */
   fallback: boolean;
   /** Set when some characters will render as boxes (or, for an explicit font,

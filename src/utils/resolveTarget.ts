@@ -28,7 +28,7 @@ export interface ResolvedTarget {
   window?: WindowBounds;
 }
 
-export interface ResolveOptions {
+interface ResolveOptions {
   /** For window: targets, refuse the substring fallback (#89). */
   exactTitle?: boolean;
   /** The capture backend: "wgc" may pick a cloaked window, gdigrab may not (#227). */
@@ -65,7 +65,7 @@ export async function resolveCaptureTarget(
   return { target: parsed, monitors: await getMonitors() };
 }
 
-export interface PrepareOptions {
+interface PrepareOptions {
   exactTitle?: boolean;
   /** The backend the caller named; unset lets a window target choose. */
   backend?: CaptureBackend;

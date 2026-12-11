@@ -14,15 +14,15 @@ import { deflateSync } from "node:zlib";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 
-export const QR_POSITIONS = ["bottom-right", "bottom-left", "bottom", "top-right", "top-left", "top", "left", "right"] as const;
+const QR_POSITIONS = ["bottom-right", "bottom-left", "bottom", "top-right", "top-left", "top", "left", "right"] as const;
 export type QrPosition = (typeof QR_POSITIONS)[number];
-export const MAX_QR_TEXT = 1000;
+const MAX_QR_TEXT = 1000;
 /** Light modules around the code, as the standard asks. */
 export const QR_QUIET_MODULES = 4;
 /** Below this a module does not survive video compression and a phone camera. */
 export const MIN_QR_MODULE_PX = 3;
 /** Black against the background must reach this contrast ratio to go without a plate. */
-export const MIN_QR_CONTRAST = 7;
+const MIN_QR_CONTRAST = 7;
 
 export const qrSchema = z
   .object({
@@ -39,7 +39,7 @@ export interface QrOptions {
 }
 
 /** A QR symbol: `size` modules a side, `dark[y * size + x]` is 1 for a dark module. */
-export interface QrCode {
+interface QrCode {
   version: number;
   size: number;
   dark: Uint8Array;

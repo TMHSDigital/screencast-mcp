@@ -13,10 +13,10 @@ import { jobTimeoutMs } from "./jobs.js";
 import { sumExpr } from "./expr.js";
 
 /** Analysis frames are this wide (or the source's width, if smaller). */
-export const TRACK_WIDTH = 480;
+const TRACK_WIDTH = 480;
 export const TRACK_FPS = 10;
 /** A match below this normalized correlation counts as lost. */
-export const MIN_SCORE = 0.55;
+const MIN_SCORE = 0.55;
 /** Longest stretch one region is tracked over. */
 export const MAX_TRACK_SEC = 600;
 

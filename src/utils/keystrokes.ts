@@ -29,8 +29,8 @@ import { r3 } from "./num.js";
 
 export type BadgeKind = "shortcut" | "click" | "typing";
 export type KeyDisplay = "shortcuts" | "masked";
-export const BADGE_POSITIONS = ["bottom", "bottom-left", "bottom-right", "top", "top-left", "top-right"] as const;
-export type BadgePosition = (typeof BADGE_POSITIONS)[number];
+const BADGE_POSITIONS = ["bottom", "bottom-left", "bottom-right", "top", "top-left", "top-right"] as const;
+type BadgePosition = (typeof BADGE_POSITIONS)[number];
 
 export interface Badge {
   /** Seconds on the video's clock. */
@@ -154,7 +154,7 @@ export function planBadges(events: InputEvent[], opts: BadgePlanOptions = {}): B
   return out;
 }
 
-export interface BadgeGroup {
+interface BadgeGroup {
   label: string;
   windows: Array<[number, number]>;
 }
@@ -180,7 +180,7 @@ export function groupBadges(badges: Badge[]): BadgeGroup[] {
 
 /** Map badges through a change of timeline (a trim or speed change in a
  * pipeline): `map` returns the new window or null when it is cut. Pure. */
-export function mapBadges(badges: Badge[], map: (from: number, to: number) => [number, number] | null): Badge[] {
+function mapBadges(badges: Badge[], map: (from: number, to: number) => [number, number] | null): Badge[] {
   return badges.flatMap((b) => {
     const w = map(b.from, b.to);
     return w && w[1] - w[0] >= 0.05 ? [{ ...b, from: r3(w[0]), to: r3(w[1]) }] : [];
@@ -188,7 +188,7 @@ export function mapBadges(badges: Badge[], map: (from: number, to: number) => [n
 }
 
 /** A trim, speed change or cut, in pipeline order (chapters' TimeOp). */
-export type BadgeTimeOp = TimeOp;
+type BadgeTimeOp = TimeOp;
 
 /** Badges on the source clock moved onto the timeline after `ops`: a trim
  * cuts and shifts them, a speed change rescales them, a cut closes up. Pure. */
@@ -196,7 +196,7 @@ export function retimeBadges(badges: Badge[], ops: readonly BadgeTimeOp[]): Badg
   return mapBadges(badges, (from, to) => mapWindow(from, to, ops));
 }
 
-export interface BadgeStyle {
+interface BadgeStyle {
   position?: BadgePosition;
   /** Font size in px (default 4.5% of the frame height, at least 14). */
   size?: number;
@@ -303,7 +303,7 @@ export function loadBadges(input: string, events: string | undefined, opts: Badg
   return { badges: planBadges(log, opts), shortcutsLogged: log.filter((e) => e.type === "key").length, path };
 }
 
-export interface PreparedKeystrokeAssets extends KeystrokeAssets {
+interface PreparedKeystrokeAssets extends KeystrokeAssets {
   fallbackFont?: string;
   warnings: string[];
 }

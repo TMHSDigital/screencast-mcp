@@ -14,7 +14,7 @@ import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { homeRoot } from "./paths.js";
 
 export const RECIPES = ["pr_demo", "tutorial", "social_reel"] as const;
-export type Recipe = (typeof RECIPES)[number];
+type Recipe = (typeof RECIPES)[number];
 
 export function isBuiltinRecipe(name: string): name is Recipe {
   return (RECIPES as readonly string[]).includes(name);
@@ -23,7 +23,7 @@ export function isBuiltinRecipe(name: string): name is Recipe {
 /** A team's own recipe (#496): SCREENCAST_HOME/recipes/<name>.json holding
  * { "description": "...", "steps": [ ...pipeline steps ] }. Its steps are
  * checked against the pipeline's step schema when it is loaded. */
-export interface SavedRecipe {
+interface SavedRecipe {
   name: string;
   description?: string;
   steps: PipelineStepInput[];
@@ -100,7 +100,7 @@ export function savedRecipe(name: string, dir: string = recipesDir()): SavedReci
 /** The largest GIF pr_demo aims for: GitHub shows inline images up to 10 MB. */
 export const PR_DEMO_MAX_BYTES = 10_000_000;
 
-export interface RecipeContext {
+interface RecipeContext {
   hasAudio: boolean;
   /** The input has an event log with at least one click. */
   hasClicks: boolean;

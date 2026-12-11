@@ -14,14 +14,14 @@ import type { PipelineStepInput } from "./pipelineStep.js";
 import { movesContent, retimes } from "./stepEffects.js";
 
 /** Source pixels -> frame pixels: x * sx + ox, y * sy + oy. */
-export interface FrameGeo {
+interface FrameGeo {
   sx: number;
   sy: number;
   ox: number;
   oy: number;
 }
 
-export interface FrameClock {
+interface FrameClock {
   /** The frame size, while `geo` is set. */
   width: number;
   height: number;

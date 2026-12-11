@@ -18,9 +18,9 @@ import type { Rect } from "./diff.js";
 import { z } from "zod";
 
 /** Upscale factors for the two recognition passes. */
-export const OCR_SCALES = [2, 4];
+const OCR_SCALES = [2, 4];
 /** Windows.Media.Ocr refuses images larger than this on either side. */
-export const OCR_MAX_DIMENSION = 10_000;
+const OCR_MAX_DIMENSION = 10_000;
 
 export interface OcrWord extends Rect {
   text: string;
@@ -31,7 +31,7 @@ export interface OcrLine extends Rect {
 }
 
 /** A BCP-47 tag the OCR engine can be asked for (ja, de-DE, zh-Hans-CN). */
-export const OCR_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+const OCR_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /** The per-call `language` field of the OCR tools (#379); ocrLanguage checks
  * the tag, so the pattern stays out of tools/list. */
@@ -117,7 +117,7 @@ export function parseOcrPass(raw: unknown, scale: number): OcrLine[] {
   return lines;
 }
 
-export function unionRect(rects: Rect[]): Rect {
+function unionRect(rects: Rect[]): Rect {
   const x0 = Math.min(...rects.map((r) => r.x));
   const y0 = Math.min(...rects.map((r) => r.y));
   const x1 = Math.max(...rects.map((r) => r.x + r.width));
@@ -163,7 +163,7 @@ export interface TextMatch extends Rect {
 /** Longest query findMatches accepts (#185). */
 export const MAX_QUERY_LENGTH = 500;
 /** Time budget for running a regex query over every line (#185). */
-export const REGEX_BUDGET_MS = 1_000;
+const REGEX_BUDGET_MS = 1_000;
 
 /** Match ranges for `re` in each text, also trying `_` and `-` swapped either
  * way: the engine often reads one as the other, and a secret pattern like
@@ -320,11 +320,11 @@ export function passScales(width: number, height: number): number[] {
 }
 
 /** Limit for one OCR run (all passes of all images) (#183). */
-export const OCR_TIMEOUT_MS = 60_000;
+const OCR_TIMEOUT_MS = 60_000;
 /** Extra time per image beyond the first two (a whole-clip scan, #204). */
-export const OCR_PER_IMAGE_MS = 5_000;
+const OCR_PER_IMAGE_MS = 5_000;
 /** Limit for one WinRT call inside it (open, decode, recognise). */
-export const OCR_STEP_TIMEOUT_MS = 20_000;
+const OCR_STEP_TIMEOUT_MS = 20_000;
 
 // Windows PowerShell 5.1 + WinRT: decode each image, recognise it with the
 // requested language or the user's profile languages, and print one JSON

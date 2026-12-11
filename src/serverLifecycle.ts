@@ -89,7 +89,7 @@ export async function shutdown(reason: string, exitCode = 0, deps: Partial<Shutd
   d.exit(exitCode);
 }
 
-export interface ReconcileDeps {
+interface ReconcileDeps {
   reapOrphans: (bootIds: Set<string>) => Promise<unknown[]>;
   sweepStalePins: () => Promise<number>;
   liveReplayDirs: () => string[];

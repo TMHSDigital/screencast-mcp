@@ -16,11 +16,11 @@ import { runFfmpeg, wgcAvailable } from "./ffmpeg.js";
 import { buildScreenshotArgs, buildWgcScreenshotArgs } from "./targets.js";
 import type { ResolvedTarget } from "./resolveTarget.js";
 
-export type StillBackend = "gdigrab" | "wgc";
+type StillBackend = "gdigrab" | "wgc";
 
 /** How long a WGC still may take before giving up (they normally take 1-2 s,
  * including the nudge's PowerShell start). */
-export const WGC_STILL_TIMEOUT_MS = 15_000;
+const WGC_STILL_TIMEOUT_MS = 15_000;
 
 export async function captureStill(
   resolved: ResolvedTarget,

@@ -181,7 +181,7 @@ export async function scanVideoFrames(
   };
 }
 
-export type TimedMatch = TextMatch & { t: number };
+type TimedMatch = TextMatch & { t: number };
 export type TimedRect = Rect & { start: number; end: number };
 
 /** The window a hit at `t` must be covered for: from the previous sample to

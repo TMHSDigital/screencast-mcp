@@ -283,7 +283,7 @@ export function buildReportMarkdown(r: BugReportData): string {
 }
 
 /** Most log lines a report quotes. */
-export const MAX_REPORT_LOG_LINES = 40;
+const MAX_REPORT_LOG_LINES = 40;
 
 /**
  * The app log lines for a report (#334): those from 5 s before the clip to its

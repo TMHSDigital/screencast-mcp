@@ -10,7 +10,7 @@ import { mapPool } from "./pool.js";
 import { buildArrowImageArgs, type Callout, type CalloutAssets } from "./callout.js";
 import { bundledFontPath, resolveTextFont } from "./fonts.js";
 
-export interface CalloutFonts {
+interface CalloutFonts {
   /** Per item: the font for a text callout, else null. */
   fontFiles: Array<string | null>;
   /** Text items drawn with a system fallback font instead of Inter (#231). */
@@ -36,7 +36,7 @@ export function calloutFonts(items: Callout[], fontFile?: string): CalloutFonts 
   return out;
 }
 
-export type PreparedCalloutAssets = CalloutAssets & Omit<CalloutFonts, "fontFiles">;
+type PreparedCalloutAssets = CalloutAssets & Omit<CalloutFonts, "fontFiles">;
 
 export async function prepareCalloutAssets(
   items: Callout[],

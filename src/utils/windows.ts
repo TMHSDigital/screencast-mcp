@@ -71,7 +71,7 @@ export interface WindowBounds {
   exe?: string;
 }
 
-export interface SelectWindowOptions {
+interface SelectWindowOptions {
   /** Refuse the substring fallback: only a case-insensitive exact title matches. */
   exactOnly?: boolean;
   /** Allow cloaked windows when no visible one matches: the WGC backend

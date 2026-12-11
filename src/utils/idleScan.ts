@@ -8,7 +8,7 @@ import { runCapture, runFailure } from "./ffmpeg.js";
 import { eventPaths, parseEventsJsonl } from "./events.js";
 import { buildIdleScanArgs, eventIdle, intersect, parseFreezes, parseSilences, type IdleBasis, type IdleScanOptions, type Interval } from "./idle.js";
 
-export interface FindIdleOptions extends IdleScanOptions {
+interface FindIdleOptions extends IdleScanOptions {
   basis?: IdleBasis;
   minIdleSec: number;
   useAudio: boolean;

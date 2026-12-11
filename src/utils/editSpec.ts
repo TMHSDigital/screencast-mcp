@@ -15,7 +15,7 @@ import { sidecarPath } from "./sidecars.js";
 
 export const EDIT_SPEC_VERSION = 1;
 
-export interface EditSpec {
+interface EditSpec {
   version: number;
   tool: "pipeline";
   /** The server version that wrote it. */

@@ -15,8 +15,8 @@ import { resolveSession } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
 
 /** Events returned per call unless the caller asks for more. */
-export const DEFAULT_EVENT_LIMIT = 200;
-export const MAX_EVENT_LIMIT = 5000;
+const DEFAULT_EVENT_LIMIT = 200;
+const MAX_EVENT_LIMIT = 5000;
 
 const inputSchema = {
   sessionId: z.string().min(1).optional().describe("Session id of a recording started with events: true."),

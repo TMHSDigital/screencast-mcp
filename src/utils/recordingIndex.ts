@@ -41,11 +41,11 @@ export const DEFAULT_INDEX_FRAMES = 120;
 export const MAX_INDEX_FRAMES = 600;
 /** No stretch of video longer than this goes without a keyframe, while the
  * frame cap allows. */
-export const MAX_SEGMENT_SEC = 10;
+const MAX_SEGMENT_SEC = 10;
 export const DEFAULT_SEARCH_LIMIT = 10;
 export const MAX_SEARCH_LIMIT = 50;
 /** Longest snippet returned per match. */
-export const MAX_SNIPPET = 200;
+const MAX_SNIPPET = 200;
 /** Matches listed per hit. */
 export const MAX_MATCHES_PER_HIT = 5;
 
@@ -90,15 +90,15 @@ export interface RecordingIndex {
   segments: IndexSegment[];
 }
 
-export type HitSource = "screen" | "event" | "marker" | "transcript" | "log";
+type HitSource = "screen" | "event" | "marker" | "transcript" | "log";
 
-export interface SearchMatch {
+interface SearchMatch {
   source: HitSource;
   t: number;
   text: string;
 }
 
-export interface SearchHit {
+interface SearchHit {
   start: number;
   end: number;
   /** Time of the first match (a cue, marker, or event can be more precise
@@ -165,7 +165,7 @@ export function findIndex(video: string, editsDir: string, fingerprint?: Fingerp
   return null;
 }
 
-export interface IndexWanted {
+interface IndexWanted {
   fingerprint: Fingerprint;
   sceneThreshold: number;
   maxFrames: number;
@@ -393,7 +393,7 @@ export function readIndex(path: string): RecordingIndex | null {
  * few huge ones cannot hold hundreds of MB. Callers must not mutate what it
  * returns. */
 const indexCache = new Map<string, { size: number; mtimeMs: number; index: RecordingIndex }>();
-export const INDEX_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+const INDEX_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 let indexCacheBytes = 0;
 let indexCacheMax = INDEX_CACHE_MAX_BYTES;
 
@@ -482,7 +482,7 @@ function itemsOf(index: RecordingIndex): Item[] {
  * earliest. Pure.
  */
 /** Reject a query search cannot use. Pure. */
-export function checkQuery(query: string, regex: boolean): void {
+function checkQuery(query: string, regex: boolean): void {
   if (query.trim().length === 0) throw new ScreencastError("query must not be empty.");
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ScreencastError(`The query is ${query.length} characters; at most ${MAX_QUERY_LENGTH} are allowed.`);
@@ -574,7 +574,7 @@ export function searchIndex(
 }
 
 /** At most this many recordings in a library search's grouped results. */
-export const MAX_LIBRARY_RECORDINGS = 20;
+const MAX_LIBRARY_RECORDINGS = 20;
 
 /** Where index files live under SCREENCAST_HOME: sidecars next to recordings
  * and edits, and the fallback folder (the same places retention prunes). */
@@ -597,16 +597,16 @@ export function listLibraryIndexes(root: string): string[] {
   return out;
 }
 
-export interface LibraryEntry {
+interface LibraryEntry {
   indexPath: string;
   index: RecordingIndex;
 }
 
-export interface LibraryHit extends SearchHit {
+interface LibraryHit extends SearchHit {
   video: string;
 }
 
-export interface LibraryRecording {
+interface LibraryRecording {
   video: string;
   indexPath: string;
   /** Matching segments in this recording. */

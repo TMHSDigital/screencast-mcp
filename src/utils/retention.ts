@@ -28,7 +28,7 @@ import { errorMessage } from "./errors.js";
 export const RETENTION_ENV = "SCREENCAST_RETENTION_DAYS";
 export const EDITS_RETENTION_ENV = "SCREENCAST_EDITS_RETENTION_DAYS";
 /** How often a running server prunes again. */
-export const RETENTION_INTERVAL_MS = 86_400_000;
+const RETENTION_INTERVAL_MS = 86_400_000;
 
 /** A positive number of days from `name`, or null when it is off (unset, 0, or invalid). */
 function daysFrom(env: NodeJS.ProcessEnv, name: string): number | null {
@@ -49,7 +49,7 @@ export function editsRetentionDays(env: NodeJS.ProcessEnv = process.env): number
 /** index_recording's sidecars, and a temp file a crash left mid-write. */
 const INDEX_FILE = /\.index\.json(\.\d+\.tmp)?$/;
 
-export interface PruneResult {
+interface PruneResult {
   removed: number;
   bytes: number;
   /** With dryRun: what would go, and nothing is deleted (#465). */
@@ -159,7 +159,7 @@ export async function cleanOutputFolder(folder: OutputFolder, days: number, opts
   return result;
 }
 
-export interface RetentionOptions {
+interface RetentionOptions {
   env?: NodeJS.ProcessEnv;
   /** SCREENCAST_HOME, resolved when each prune runs. */
   root?: () => string;
@@ -167,7 +167,7 @@ export interface RetentionOptions {
 }
 
 /** Run the configured prunes once, logging what went. Never throws. */
-export async function runRetention(opts: RetentionOptions = {}): Promise<void> {
+async function runRetention(opts: RetentionOptions = {}): Promise<void> {
   const env = opts.env ?? process.env;
   const root = opts.root ?? homeRoot;
   const log = opts.log ?? ((l: string) => void process.stderr.write(`${l}\n`));

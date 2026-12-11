@@ -71,11 +71,11 @@ const specPath = (output: string) => sidecarPath(output, "timeline.json");
 /** Steps that make sense on a still image clip (#438): drawing, framing and
  * look, but nothing that needs motion, sound or a recording's event log. */
 /** The steps a still image takes (#479: from the step effects table). */
-export const STILL_STEP_OPS = STILL_OPS;
+const STILL_STEP_OPS = STILL_OPS;
 
 /** A still image as a silent video of `len` seconds, with even dimensions
  * for libx264. Pure. */
-export function stillVideoArgs(image: string, len: number, fps: number, output: string): string[] {
+function stillVideoArgs(image: string, len: number, fps: number, output: string): string[] {
   return [
     "-y", "-loop", "1", "-framerate", String(fps), "-t", String(len), "-i", image,
     "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",

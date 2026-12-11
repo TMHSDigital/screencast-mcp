@@ -4,7 +4,7 @@
  */
 import { diffFrames, SettleTracker, type DiffOptions, type Rect } from "./diff.js";
 
-export type WaitOutcome = "changed" | "settled" | "timeout" | "cancelled";
+type WaitOutcome = "changed" | "settled" | "timeout" | "cancelled";
 
 export interface WaitLoopOptions {
   /** One grayscale frame at width x height. */
@@ -22,7 +22,7 @@ export interface WaitLoopOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-export interface WaitLoopResult {
+interface WaitLoopResult {
   outcome: WaitOutcome;
   /** Changed regions: the first difference (change), or the last one (settle). */
   regions: Rect[];

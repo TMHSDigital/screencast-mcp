@@ -44,7 +44,7 @@ export type CaptureBackend = (typeof CAPTURE_BACKENDS)[number];
 export const MAX_FINISHED_RECORDS = 100;
 
 /** Why this instance is quitting a session's capture (#483). */
-export type QuitReason = "pause" | "stop";
+type QuitReason = "pause" | "stop";
 
 export { isLive, type SessionStatus };
 

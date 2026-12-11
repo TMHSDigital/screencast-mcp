@@ -37,7 +37,7 @@ export interface SeqAudio {
   duck?: boolean;
 }
 
-export interface SequencePlan {
+interface SequencePlan {
   /** Everything before the encoder args: inputs, the graph, maps. */
   args: string[];
   durationSec: number;

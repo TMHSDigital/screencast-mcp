@@ -108,7 +108,7 @@ export interface AudioMeasurements {
   silent?: boolean;
 }
 
-export interface PipelineOptions {
+interface PipelineOptions {
   /** An FFMETADATA file whose chapters the output gets (#174). */
   chaptersFile?: string;
   keystrokes?: Record<number, KeystrokeStepAssets>;
@@ -228,14 +228,14 @@ export function sidecarCues(cues: readonly Cue[], timeOps: readonly TimeOp[], op
 }
 
 /** A preview's frame rate cap (#430). */
-export const PREVIEW_FPS = 15;
+const PREVIEW_FPS = 15;
 
 /** True when a step that comes before a trim lets that trim become an input
  * seek (#476): it changes only the picture's space, the same way on every
  * frame, and leaves the clock, the audio and any measurement alone. A step
  * with times (a timed redact, a callout), one that measures or retimes, or a
  * colour grade that adapts over frames keeps the trim a filter. Pure. */
-export function seekSafeBeforeTrim(s: PipelineStep): boolean {
+function seekSafeBeforeTrim(s: PipelineStep): boolean {
   switch (s.op) {
     case "crop":
     case "scale":

@@ -42,14 +42,14 @@ export function mergeIntervals(ranges: readonly Interval[], durationSec: number 
 
 /** freezedetect noise tolerance (#353): strict (the old default) needs a
  * truly still frame; loose lets a blinking caret, spinner or clock count as idle. */
-export const IDLE_SENSITIVITY_DB = { strict: -60, normal: -50, loose: -40 } as const;
+const IDLE_SENSITIVITY_DB = { strict: -60, normal: -50, loose: -40 } as const;
 export type IdleSensitivity = keyof typeof IDLE_SENSITIVITY_DB;
 export const IDLE_BASES = ["screen", "events", "both"] as const;
 export type IdleBasis = (typeof IDLE_BASES)[number];
 
 const rect = z.object({ x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive() });
 export type IdleRect = z.infer<typeof rect>;
-export const MAX_IGNORE_REGIONS = 8;
+const MAX_IGNORE_REGIONS = 8;
 
 /** Options cut_idle and the pipeline step share (#353); the step's copy is
  * undescribed, like its other fields, to keep tools/list small. */
@@ -188,7 +188,7 @@ export function cutFilters(cuts: Interval[]): { video: string; audio: string } {
   };
 }
 
-export interface SpeedRange extends Interval {
+interface SpeedRange extends Interval {
   /** How many times faster the range plays (> 1). */
   factor: number;
   /** Seconds to ramp into and out of the factor (#421). */

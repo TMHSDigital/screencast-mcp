@@ -71,7 +71,7 @@ const oneLine = (s: string, max: number) => {
   return t.length > max ? `${t.slice(0, max - 3).trimEnd()}...` : t;
 };
 
-export interface PlayerClick {
+interface PlayerClick {
   /** Video seconds. */
   t: number;
   /** left | right | middle | x1 | x2. */
@@ -109,7 +109,7 @@ export function playerClicks(
   return { clicks, total };
 }
 
-export interface PlayerCaption {
+interface PlayerCaption {
   /** Video seconds the line is on screen from and until. */
   t: number;
   end: number;
@@ -134,14 +134,14 @@ export function playerCaptions(
 
 export const DEFAULT_PLAYER_FRAMES = 120;
 export const MAX_PLAYER_FRAMES = 300;
-export const PLAYER_FPS = 4;
+const PLAYER_FPS = 4;
 export const DEFAULT_PLAYER_WIDTH = 640;
 /** Scene score that adds a frame between grid frames (#232). Far below the
  * sampler's 0.1: a dialog or a pasted token covers a small share of the screen,
  * and a static screen scores ~0, so this mostly catches real changes. */
-export const PLAYER_SCENE_THRESHOLD = 0.01;
+const PLAYER_SCENE_THRESHOLD = 0.01;
 
-export interface PlayerFramePlan {
+interface PlayerFramePlan {
   /** Frames on the even grid, one per interval. */
   count: number;
   intervalSec: number;

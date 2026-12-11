@@ -27,7 +27,7 @@ export const MAX_LINE_CHARS = 1_000;
 export const MIN_RATE = 0.5;
 export const MAX_RATE = 3;
 
-export interface NarrationLineInput {
+interface NarrationLineInput {
   /** Video seconds. */
   t?: number;
   /** A marker label (from the video's markers sidecar or embedded chapters). */
@@ -35,7 +35,7 @@ export interface NarrationLineInput {
   text: string;
 }
 
-export interface NarrationLine {
+interface NarrationLine {
   t: number;
   text: string;
 }
@@ -200,10 +200,10 @@ export interface Voice {
 }
 
 /** Limit for one synthesis run, plus time per line (#183 pattern). */
-export const TTS_TIMEOUT_MS = 30_000;
-export const TTS_PER_LINE_MS = 10_000;
+const TTS_TIMEOUT_MS = 30_000;
+const TTS_PER_LINE_MS = 10_000;
 /** Limit for one WinRT call inside it. */
-export const TTS_STEP_TIMEOUT_MS = 30_000;
+const TTS_STEP_TIMEOUT_MS = 30_000;
 
 interface RawVoice {
   name?: string;
@@ -251,7 +251,7 @@ async function runTts(request: object, timeoutMs: number, signal?: AbortSignal):
 }
 
 /** The installed Windows voices. */
-export async function listVoices(signal?: AbortSignal): Promise<Voice[]> {
+async function listVoices(signal?: AbortSignal): Promise<Voice[]> {
   const raw = await runTts({ list: true }, psTimeoutMs(15_000), signal);
   if (raw.error) throw new ScreencastError(`Windows speech is unavailable: ${raw.error}`);
   return parseVoices(raw);

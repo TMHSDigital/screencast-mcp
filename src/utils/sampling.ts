@@ -11,7 +11,7 @@ import { validatePositive } from "./validate.js";
 export const DEFAULT_MAX_FRAMES = 100;
 export const MAX_FRAMES_CEILING = 1000;
 
-export interface FpsPlan {
+interface FpsPlan {
   /** The rate actually used; lower than requested when clamped. */
   fps: number;
   /** Frames the requested rate would have written, or null when the duration is unknown. */

@@ -24,10 +24,10 @@ import type { AddressInfo } from "node:net";
 export const REVIEW_TOOLS: ReadonlySet<string> = new Set(["player_frames", "find_text", "add_marker", "pipeline"]);
 
 /** How long the page may go silent before the command ends. */
-export const HEARTBEAT_TIMEOUT_MS = 30_000;
+const HEARTBEAT_TIMEOUT_MS = 30_000;
 /** How long the command waits for the page to open at all, and its idle cap. */
-export const OPEN_TIMEOUT_MS = 10 * 60_000;
-export const IDLE_TIMEOUT_MS = 60 * 60_000;
+const OPEN_TIMEOUT_MS = 10 * 60_000;
+const IDLE_TIMEOUT_MS = 60 * 60_000;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 export interface ToolResult {
@@ -36,7 +36,7 @@ export interface ToolResult {
   isError?: boolean;
 }
 
-export interface ReviewServerOptions {
+interface ReviewServerOptions {
   /** Call a tool on the in-process server. */
   callTool: (name: string, args: Record<string, unknown>) => Promise<ToolResult>;
   /** The player's HTML (the ui:// resource). */

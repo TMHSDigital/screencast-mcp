@@ -14,7 +14,7 @@ import { cpus, freemem, totalmem } from "node:os";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { existingSidecarPath } from "./sidecars.js";
 
-export const PERF_INTERVAL_MS = 1000;
+const PERF_INTERVAL_MS = 1000;
 /** A stretch at or above this CPU share counts as pinned. */
 export const BUSY_CPU_PCT = 90;
 
@@ -147,7 +147,7 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 /** One sample as read from a track, which a caller may have written (#502):
  * the time and both machine figures are required; a process figure of the
  * wrong shape is dropped, so it cannot turn a peak into NaN. Pure. */
-export function normalizePerfSample(raw: unknown): PerfSample | null {
+function normalizePerfSample(raw: unknown): PerfSample | null {
   if (!raw || typeof raw !== "object") return null;
   const s = raw as Partial<PerfSample>;
   if (!finite(s.t) || !finite(s.sysCpu) || !finite(s.sysMem)) return null;
@@ -176,7 +176,7 @@ export function procLoopScript(pid: number, parentPid: number, intervalMs: numbe
 }
 
 /** One reading of the watched process and when it arrived. */
-export interface ProcReading {
+interface ProcReading {
   at: number;
   cpu: number;
   rssMB: number;

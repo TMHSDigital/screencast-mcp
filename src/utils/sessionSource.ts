@@ -11,7 +11,7 @@ import { eventPaths } from "./events.js";
 import { readMarkers, type Marker } from "./chapters.js";
 import type { SessionRecord, SessionStore } from "./sessions.js";
 
-export interface SessionMedia {
+interface SessionMedia {
   /** The recording to read: `input` when given, else the session's file. */
   path: string;
   /** Its event log, when one exists. */

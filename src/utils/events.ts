@@ -46,7 +46,7 @@ export const EVENT_TYPES = ["down", "up", "move", "wheel", "key", "typing", "gap
 export type EventType = (typeof EVENT_TYPES)[number];
 /** What focus events log (#323): nothing, the foreground app's exe, or the
  * exe and its window title. */
-export type FocusMode = "off" | "app" | "title";
+type FocusMode = "off" | "app" | "title";
 
 /** Cursor positions are sampled at most this often while the mouse moves. */
 export const MOVE_SAMPLE_MS = 33;
@@ -291,7 +291,7 @@ export function normalizeEvent(raw: unknown): InputEvent | null {
   return out;
 }
 
-export interface EventQuery {
+interface EventQuery {
   from?: number;
   to?: number;
   types?: EventType[];
@@ -328,16 +328,16 @@ export function summarizeEvents(events: InputEvent[]): Record<string, number> {
 }
 
 /** Typing is logged as bursts on this grid (ms), never as single keys (#210). */
-export const TYPING_GRAIN_MS = 500;
+const TYPING_GRAIN_MS = 500;
 /** A pause this long (ms) ends a typing burst. */
-export const TYPING_GAP_MS = 1000;
+const TYPING_GAP_MS = 1000;
 /** The helper reports missed input when Windows saw input this long (ms)
  * after the hooks last ran: the hook was removed, or the input went to an
  * elevated window or the secure desktop. */
-export const MISSED_INPUT_MS = 2000;
+const MISSED_INPUT_MS = 2000;
 /** Helper heartbeats arrive every second; a gap longer than this (s) means
  * the helper stalled or stopped. */
-export const HEARTBEAT_GAP_SEC = 3;
+const HEARTBEAT_GAP_SEC = 3;
 
 // The hook helper. __PATH__ is the raw output file (base64 UTF-8), __MODE__ is
 // 1 for shortcuts, __PARENT__ the server pid: the helper exits on its own if
@@ -489,7 +489,7 @@ __SCELEMS__
 `;
 
 /** Optional parts of the event log. */
-export interface HookOptions {
+interface HookOptions {
   /** > 0 rotates the log (see rotatedLogPath); 0 never does. */
   rotateSec?: number;
   /** Foreground-window changes (#323). */
@@ -580,7 +580,7 @@ export function cleanPsError(stderr: string): string {
 
 /** Runs the hook script from the payload file. Dot-sourced from a script
  * block, so the execution policy, which applies to -File, does not. */
-export const HOOK_LOADER = ". ([scriptblock]::Create($Payload))";
+const HOOK_LOADER = ". ([scriptblock]::Create($Payload))";
 
 /** How long the helper gets to compile its hooks and report ready. */
 export const LOGGER_READY_TIMEOUT_MS = 20_000;

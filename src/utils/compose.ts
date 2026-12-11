@@ -12,14 +12,14 @@ import { type Quality } from "./targets.js";
 import { encodeTail } from "./encode.js";
 
 export const COMPOSE_LAYOUTS = ["side_by_side", "stack", "grid"] as const;
-export type ComposeLayout = (typeof COMPOSE_LAYOUTS)[number];
+type ComposeLayout = (typeof COMPOSE_LAYOUTS)[number];
 
 export const MIN_COMPOSE_INPUTS = 2;
 export const MAX_COMPOSE_INPUTS = 9;
 /** Widest or tallest output compose makes, in pixels. */
-export const MAX_COMPOSE_SIDE = 3840;
+const MAX_COMPOSE_SIDE = 3840;
 /** Tallest cell, so two 4K sources do not make an 8K-wide file. */
-export const MAX_CELL_HEIGHT = 1080;
+const MAX_CELL_HEIGHT = 1080;
 
 export interface ComposeSource {
   path: string;
@@ -60,7 +60,7 @@ export function composeDuration(sources: readonly ComposeSource[], endWith: "lon
   return endWith === "longest" ? Math.max(...lens) : Math.min(...lens);
 }
 
-export interface ComposeOptions {
+interface ComposeOptions {
   layout: ComposeLayout;
   endWith: "longest" | "shortest";
   /** Which input's audio to keep, "mix" for all of them, or "none". */

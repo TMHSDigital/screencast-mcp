@@ -39,7 +39,7 @@ async function waitForPidExit(pid: number, ms: number): Promise<void> {
 }
 
 /** Wait up to ms for a child to exit; resolve true if it did. */
-export function waitForExit(child: ChildProcess, ms: number): Promise<boolean> {
+function waitForExit(child: ChildProcess, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) return resolve(true);
     const timer = setTimeout(() => resolve(false), ms);
@@ -50,7 +50,7 @@ export function waitForExit(child: ChildProcess, ms: number): Promise<boolean> {
   });
 }
 
-export interface StopOptions {
+interface StopOptions {
   /** Recorded on the session; "stopped" for stop_recording, "shutdown" on exit. */
   reason: Extract<EndReason, "stopped" | "shutdown">;
   /** Resolves the final duration; injected so tests need no ffprobe. */
@@ -62,7 +62,7 @@ export interface StopOptions {
   saveReplay?: boolean;
 }
 
-export interface StopResult {
+interface StopResult {
   record: SessionRecord | undefined;
   graceful: boolean;
   durationSec: number | null;
@@ -94,7 +94,7 @@ async function quitChild(child: ChildProcess, pid: number | null, gracefulMs: nu
 
 /** The finished parts of a session, the running one included (its length
  * probed now that it has exited). */
-export async function finalParts(record: SessionRecord, ffprobe: string): Promise<SegmentPart[]> {
+async function finalParts(record: SessionRecord, ffprobe: string): Promise<SegmentPart[]> {
   const seg = record.segments;
   if (!seg) return [];
   const parts = [...seg.parts];
@@ -109,7 +109,7 @@ export async function finalParts(record: SessionRecord, ffprobe: string): Promis
 }
 
 /** True when a segmented session needs joining or a webcam aligned at stop. */
-export function needsJoin(record: SessionRecord): boolean {
+function needsJoin(record: SessionRecord): boolean {
   const seg = record.segments;
   return !!seg && (seg.parts.length > 0 || !!record.webcam);
 }
@@ -144,7 +144,7 @@ export function recorderStopFile(record: SessionRecord): string | null {
 }
 
 /** What a session operation is doing. */
-export type SessionOpKind = "pause" | "resume" | "stop";
+type SessionOpKind = "pause" | "resume" | "stop";
 
 /** How long a recorder gets to finalize its file after "q" before it is killed. */
 const GRACEFUL_STOP_MS = 8000;

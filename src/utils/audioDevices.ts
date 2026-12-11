@@ -95,7 +95,7 @@ export function pickLoopbackDevice(
  * `-list_devices` probe hangs on some setups (a misbehaving audio driver, no
  * audio hardware), so it is capped well below the normal ffmpeg job timeout.
  */
-export const ENUM_TIMEOUT_MS = 12_000;
+const ENUM_TIMEOUT_MS = 12_000;
 
 const ENUM_FAILED_HINT =
   "Enumerating DirectShow audio devices timed out or failed - usually a " +

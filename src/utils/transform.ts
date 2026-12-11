@@ -11,7 +11,7 @@ import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
 
-export const VIDEO_DENOISE = ["light", "medium", "strong"] as const;
+const VIDEO_DENOISE = ["light", "medium", "strong"] as const;
 export const STABILIZE_METHODS = ["deshake", "vidstab"] as const;
 export type StabilizeMethod = (typeof STABILIZE_METHODS)[number];
 
@@ -30,14 +30,14 @@ export const enhanceOptionsSchema = {
   deinterlace: z.boolean().optional(),
 };
 
-export interface TransformOptions {
+interface TransformOptions {
   rotate?: 90 | 180 | 270;
   flipH?: boolean;
   flipV?: boolean;
   straighten?: number;
 }
 
-export interface EnhanceOptions {
+interface EnhanceOptions {
   sharpen?: number;
   denoise?: (typeof VIDEO_DENOISE)[number];
   stabilize?: boolean;

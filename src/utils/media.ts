@@ -186,7 +186,7 @@ export function buildConvertArgs(
 // are identical to capture. Audio is copied unless a filter forces a re-encode.
 
 
-export interface CropRect {
+interface CropRect {
   x: number;
   y: number;
   width: number;
@@ -303,7 +303,7 @@ export function buildSpeedArgs(
   return args;
 }
 
-export interface OverlayOptions {
+interface OverlayOptions {
   x: number;
   y: number;
   start?: number;

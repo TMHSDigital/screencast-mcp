@@ -141,7 +141,7 @@ export function segmentOutputArgs(captureArgs: string[], buf: Pick<ReplayBuffer,
   ];
 }
 
-export interface SegmentEntry {
+interface SegmentEntry {
   file: string;
   /** Position in the ring (the number in the file name). */
   index: number;
@@ -234,7 +234,7 @@ async function probeStart(ffprobe: string, path: string, signal?: AbortSignal): 
   return res.code === 0 && Number.isFinite(n) ? n : null;
 }
 
-export interface SaveReplayOptions {
+interface SaveReplayOptions {
   ffmpeg: string;
   ffprobe: string;
   /** Seconds to keep, counted back from the newest footage. */

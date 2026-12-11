@@ -31,14 +31,14 @@ const modelHint = (dir: string) =>
   `or put any whisper.cpp ggml-*.bin model there (from https://huggingface.co/ggerganov/whisper.cpp), ` +
   `pass its path as model, or set ${WHISPER_MODEL_ENV}.`;
 
-export interface WhisperModelChoice {
+interface WhisperModelChoice {
   path: string;
   /** Where the choice came from. */
   source: "argument" | "env" | "models folder";
 }
 
 /** The ggml-*.bin files in the models folder, by name; [] when there is none. */
-export function folderModels(dir: string): string[] {
+function folderModels(dir: string): string[] {
   try {
     return readdirSync(dir).filter((f) => /^ggml-.+\.bin$/i.test(f)).sort().map((f) => join(dir, f));
   } catch {
@@ -166,15 +166,15 @@ export function formatSrt(cues: Cue[]): string {
   return cues.map((c, i) => `${i + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${c.text}\n`).join("\n");
 }
 
-export const CAPTION_STYLE_NAMES = ["clean", "social"] as const;
-export type CaptionStyle = (typeof CAPTION_STYLE_NAMES)[number];
+const CAPTION_STYLE_NAMES = ["clean", "social"] as const;
+type CaptionStyle = (typeof CAPTION_STYLE_NAMES)[number];
 /** Line styles plus the word-by-word ones (#424), as the tools take them. */
 export const BURN_STYLE_NAMES = [...CAPTION_STYLE_NAMES, ...WORD_STYLES] as const;
 
 /** libass force_style overrides. SRT is laid out on a 288 px-tall canvas, so
  * sizes are relative to that: "clean" is a modest outlined line at the bottom;
  * "social" is large, bold, on a dark box, raised clear of app UI. */
-export const CAPTION_STYLES: Record<CaptionStyle, string> = {
+const CAPTION_STYLES: Record<CaptionStyle, string> = {
   clean: "FontName=Inter,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Shadow=0,MarginV=16",
   social: "FontName=Inter,Bold=1,FontSize=22,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=3,Outline=6,Shadow=0,MarginV=40",
 };

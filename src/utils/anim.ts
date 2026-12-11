@@ -57,7 +57,7 @@ export function nextLadderIndex(
   return Math.min(last, index + jump);
 }
 
-export interface AnimClip {
+interface AnimClip {
   /** Start offset in seconds. */
   start?: number;
   /** Length in seconds (default: to the end). */

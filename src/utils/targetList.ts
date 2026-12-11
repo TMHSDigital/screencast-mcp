@@ -49,7 +49,7 @@ export interface WindowEntry {
   reason?: string;
 }
 
-export interface TargetFilter {
+interface TargetFilter {
   /** Only windows of this executable ("Code.exe" or "code"). */
   exe?: string;
   /** Only windows whose title contains this (case-insensitive). */

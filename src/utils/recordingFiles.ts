@@ -57,7 +57,7 @@ export function recordingSidecars(
 }
 
 /** File types delete_recording removes: recordings and the edits made from them. */
-export const DELETABLE_MEDIA = /\.(mp4|m4v|mkv|mov|webm|avi|gif|webp)$/i;
+const DELETABLE_MEDIA = /\.(mp4|m4v|mkv|mov|webm|avi|gif|webp)$/i;
 
 /** Refuse to delete outside SCREENCAST_HOME and the allowed directories.
  * With none configured, only SCREENCAST_HOME, like replacing a file (#321).

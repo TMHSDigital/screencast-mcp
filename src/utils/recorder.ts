@@ -42,7 +42,7 @@ export interface CaptureWatch {
 }
 
 /** Frame drops above this share of the frames get a warning (#464). */
-export const DROP_WARN_SHARE = 0.02;
+const DROP_WARN_SHARE = 0.02;
 
 /** A warning for a capture that dropped too many frames, or null. Pure. */
 export function captureHealthWarning(stats: { frames: number; dropped: number } | undefined, fps: number): string | null {

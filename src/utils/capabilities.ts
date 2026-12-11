@@ -5,7 +5,7 @@
  *
  * Parsing is pure; the probes (spawning ffmpeg, PowerShell) are thin wrappers.
  */
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import { errorMessage, ScreencastError } from "./errors.js";
@@ -14,7 +14,7 @@ import { hasFilter } from "./ffmpeg.js";
 /** FFmpeg major version that transcribe (whisper) and backend "wgc" (gfxcapture) need. */
 export const FFMPEG_FEATURE_MAJOR = 8;
 
-export interface FfmpegVersion {
+interface FfmpegVersion {
   /** The version string as printed, e.g. "8.0-full_build-www.gyan.dev". */
   version: string | null;
   /** Major release, from the version string or (for git builds) libavutil. */
@@ -46,17 +46,8 @@ export function parseDevices(text: string): string[] {
   return [...out];
 }
 
-function run(bin: string, args: string[]): string | null {
-  try {
-    const res = spawnSync(bin, args, { encoding: "utf8", windowsHide: true, timeout: 10_000 });
-    if (res.status !== 0) return null;
-    return `${res.stdout ?? ""}${res.stderr ?? ""}`;
-  } catch {
-    return null;
-  }
-}
-
-/** As run, without blocking the event loop (#497): doctor and bug_report
+/** A binary's combined output, or null when it fails or does not run.
+ * Asynchronous (#497): doctor and bug_report
  * probe several binaries at once while other tool calls keep going. */
 function runAsync(bin: string, args: string[]): Promise<string | null> {
   return new Promise((resolve) => {
@@ -87,24 +78,7 @@ export async function locateAsync(bin: string): Promise<string | null> {
   return out?.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? null;
 }
 
-/** `bin -version` output, or null when it does not run. */
-export function versionText(bin: string): string | null {
-  return run(bin, ["-version"]);
-}
-
-/** `ffmpeg -devices` output, or null when it does not run. */
-export function devicesText(ffmpeg: string): string | null {
-  return run(ffmpeg, ["-hide_banner", "-devices"]);
-}
-
-/** Where a binary name resolves on PATH (an absolute path is returned as is). */
-export function locate(bin: string): string | null {
-  if (isAbsolute(bin)) return bin;
-  const out = run(process.platform === "win32" ? "where" : "which", [bin]);
-  return out?.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? null;
-}
-
-export interface OcrStatus {
+interface OcrStatus {
   available: boolean;
   /** The recognizer language find_text would use. */
   language: string | null;
@@ -139,7 +113,7 @@ export async function ocrStatus(): Promise<OcrStatus> {
 }
 
 /** Environment variables the server reads. */
-export const ENV_SETTINGS = [
+const ENV_SETTINGS = [
   "SCREENCAST_HOME",
   "SCREENCAST_ALLOWED_DIRS",
   "FFMPEG_PATH",

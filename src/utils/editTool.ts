@@ -61,7 +61,7 @@ export function sourceVideo(args: { input?: string; video?: string }): string {
   return path;
 }
 
-export interface EditOutputOptions {
+interface EditOutputOptions {
   overwrite?: boolean;
   /** Folder under SCREENCAST_HOME for a default name (default "edits"). */
   dir?: "edits" | "recordings" | "screenshots";

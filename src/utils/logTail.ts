@@ -18,29 +18,29 @@ import { existingSidecarPath } from "./sidecars.js";
 
 export const MAX_LOG_SOURCES = 5;
 /** Lines kept per recording; a chatty log keeps its newest ones. */
-export const MAX_LOG_LINES = 50_000;
+const MAX_LOG_LINES = 50_000;
 /** Longer lines are cut, with "…". */
-export const MAX_LOG_LINE = 2_000;
-export const LOG_POLL_MS = 250;
+const MAX_LOG_LINE = 2_000;
+const LOG_POLL_MS = 250;
 /** One poll reads at most this much per file, so a log flooding in never
  * stalls the server; the rest comes on later polls. */
 const MAX_READ_BYTES = 1 << 20;
 
-export interface LogSource {
+interface LogSource {
   path: string;
   /** Shown with each line; defaults to the file name. */
   label?: string;
 }
 
-export interface RawLogLine {
+interface RawLogLine {
   epochMs: number;
   source: string;
   line: string;
 }
 
-export type LogLevel = "error" | "warn";
+type LogLevel = "error" | "warn";
 
-export interface LogLine {
+interface LogLine {
   /** Seconds on the video's clock. */
   t: number;
   source: string;
@@ -91,7 +91,7 @@ export function formatLogsJsonl(lines: readonly LogLine[]): string {
 /** One line as read from a log sidecar, which a caller may have written
  * (#502): a time, a source and the text are required; a level that is not
  * one of ours is dropped. Pure. */
-export function normalizeLogLine(raw: unknown): LogLine | null {
+function normalizeLogLine(raw: unknown): LogLine | null {
   if (!raw || typeof raw !== "object") return null;
   const l = raw as Partial<LogLine>;
   if (typeof l.t !== "number" || !Number.isFinite(l.t) || typeof l.source !== "string" || typeof l.line !== "string") return null;

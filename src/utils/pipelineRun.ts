@@ -477,7 +477,7 @@ export function trimWindow(before: readonly PipelineStepInput[], total: number):
   return { start: Math.round(start * 1000) / 1000, duration: Math.round((w.durationSec ?? total) * 1000) / 1000 };
 }
 
-export interface PipelineAssets {
+interface PipelineAssets {
   callouts: Record<number, CalloutAssets>;
   fallbackFonts: Array<{ step: number; item: number; fontFile: string }>;
   keystrokes: Record<number, KeystrokeStepAssets>;
@@ -582,7 +582,7 @@ const ASSET_PREPARERS: { [K in PipelineStep["op"]]?: AssetPreparer<Extract<Pipel
 };
 
 /** Plans the steps; `chaptersFile` adds an FFMETADATA input. */
-export type Planner = (chaptersFile?: string) => PipelinePlan;
+type Planner = (chaptersFile?: string) => PipelinePlan;
 
 /** A planner over the steps and assets, with the probe results it is given
  * so far (filled in by resolvePending). */

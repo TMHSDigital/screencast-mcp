@@ -164,7 +164,7 @@ export function registerResources(server: McpServer): void {
 
 /** What a subscribable URI currently holds, to tell whether it changed; null
  * for a session that does not exist (yet) or a URI with no snapshot. */
-export function resourceSnapshot(uri: string): string | null {
+function resourceSnapshot(uri: string): string | null {
   if (uri === "screencast://sessions") return JSON.stringify(getStore().list());
   const m = /^screencast:\/\/sessions\/([^/]+)$/.exec(uri);
   const s = m ? getStore().get(decodeURIComponent(m[1]!)) : undefined;

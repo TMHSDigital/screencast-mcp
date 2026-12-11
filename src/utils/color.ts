@@ -11,8 +11,8 @@ import { ScreencastError } from "./errors.js";
 import { escapeFilterPath } from "./fonts.js";
 import { r3 } from "./num.js";
 
-export const COLOR_PRESETS = ["vivid", "warm", "cool", "bw", "high_contrast_text"] as const;
-export type ColorPreset = (typeof COLOR_PRESETS)[number];
+const COLOR_PRESETS = ["vivid", "warm", "cool", "bw", "high_contrast_text"] as const;
+type ColorPreset = (typeof COLOR_PRESETS)[number];
 
 export const colorOptionsSchema = {
   preset: z.enum(COLOR_PRESETS).optional(),
@@ -29,7 +29,7 @@ export const colorOptionsSchema = {
   end: z.number().positive().optional(),
 };
 
-export interface ColorOptions {
+interface ColorOptions {
   preset?: ColorPreset;
   exposure?: number;
   contrast?: number;

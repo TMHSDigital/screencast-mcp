@@ -113,7 +113,7 @@ function zoomChain(views: View[], size: { width: number; height: number; fps: nu
 
 /** A run of frames, by index at the stream's frame rate; `to` is the first
  * frame after it, or null for "to the end". */
-export interface FrameSpan {
+interface FrameSpan {
   from: number;
   to: number | null;
 }
@@ -151,7 +151,7 @@ export function zoomedSpans(views: View[], transition: number, fps: number): Fra
 }
 
 /** A stretch with no zoom shorter than this is not worth cutting out. */
-export const MIN_PASS_SEC = 2;
+const MIN_PASS_SEC = 2;
 /** More zoomed spans than this and the whole stream takes the one chain: each
  * part repeats the zoom expression, so the graph would grow with their count. */
 export const MAX_ZOOM_PARTS = 16;
@@ -251,7 +251,7 @@ export function buildZoomArgs(
 }
 
 
-export interface AutoOptions {
+interface AutoOptions {
   /** Seconds between analysed frames (default 0.25). */
   step?: number;
   /** Stay zoomed this long after the last change (default 2). */

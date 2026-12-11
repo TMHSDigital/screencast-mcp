@@ -43,7 +43,7 @@ export function clampInlineCount(requested: number | undefined): number {
   return Math.max(0, Math.min(MAX_INLINE_IMAGES, Math.floor(n)));
 }
 
-export interface InlineImages {
+interface InlineImages {
   images: ImageContent[];
   /** Frames that were not embedded because of the count cap. */
   omitted: number;
