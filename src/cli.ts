@@ -13,9 +13,12 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { getClientRoots } from "./utils/paths.js";
 
 import { createServer } from "./server.js";
 import { MAX_RECORDING_CAP_SEC } from "./utils/targets.js";
@@ -1156,17 +1159,31 @@ function openInBrowser(url: string): void {
  * player on 127.0.0.1 and relays its calls. Ends when the page closes, then
  * prints what the player shared (notes, the export) for the agent.
  */
-async function runReview(target: string, open: boolean, io: CliIo): Promise<number> {
+/** The review command's in-process client: Apps-capable, with the
+ * recording's folder and this folder as its roots, connected once the
+ * server has read them. Exported for tests. */
+export async function connectReviewClient(target: string): Promise<{ client: Client; asSession: boolean }> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await createServer({ toolsets: "all" }).connect(serverSide);
+  // A path, or a session id when no file by that name exists.
+  const asSession = /^rec-/.test(target) && !existsSync(target);
   const client = new Client(
     { name: "screencast-mcp-review", version: VERSION },
-    { capabilities: { experimental: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } },
+    { capabilities: { roots: { listChanged: false }, experimental: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } },
   );
+  // The page relays tool calls, so they are confined like any client's: to
+  // the recording's folder and this folder (SCREENCAST_HOME always counts).
+  const rootDirs = [...new Set([process.cwd(), ...(asSession ? [] : [dirname(resolve(target))])])];
+  client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: rootDirs.map((d) => ({ uri: pathToFileURL(d).href })) }));
   await client.connect(clientSide);
+  // The server asks for the roots once connected; wait until it has them.
+  for (const deadline = Date.now() + 5_000; getClientRoots() === null && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 10));
+  return { client, asSession };
+}
+
+async function runReview(target: string, open: boolean, io: CliIo): Promise<number> {
+  const { client, asSession } = await connectReviewClient(target);
   try {
-    // A path, or a session id when no file by that name exists.
-    const asSession = /^rec-/.test(target) && !existsSync(target);
     const toolInput = asSession ? { sessionId: target } : { input: resolve(target) };
     const result = (await client.callTool({ name: "review_recording", arguments: toolInput })) as McpToolResult;
     if (result.isError) {
