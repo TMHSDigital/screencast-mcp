@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.69.1] - 2026-12-11
+
 ### Fixed
 
 - A paused recording whose parts differ in size (a window resized or maximized while paused, or a display mode change) is now joined into one file at the first part's size, re-encoded like `concat` does for mixed inputs (#528). Before, the parts were joined by stream copy: the file declared the first part's size while the later parts kept theirs, which players that trust the header show garbled and later edits trip over. The stop result says why when it re-encodes. Parts of the same size are still joined by stream copy.
