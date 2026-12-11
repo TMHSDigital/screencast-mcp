@@ -163,7 +163,8 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
           } else {
             // The rendered part is a video now, not a still.
             still = false;
-            temps.push(part, specPath(part), sidecarPath(part, "edit.json"), sidecarPath(part, "markers.json"));
+            // The part and everything the pipeline writes beside it (#531).
+            temps.push(part, specPath(part), ...(["edit.json", "markers.json", "events.jsonl", "logs.jsonl", "perf.jsonl", "srt"] as const).map((kind) => sidecarPath(part, kind)));
             file = part;
             info = await probeMedia(file);
             len = info.videoDurationSec ?? info.durationSec ?? d;
