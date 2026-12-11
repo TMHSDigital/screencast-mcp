@@ -131,10 +131,11 @@ export function register(server: McpServer): void {
           let at = args.timestamp ?? 0;
           if (!isImage && at > 0) {
             // A seek past the end writes nothing; one after the last frame's start gets that frame (#550).
-            const info = await probeMedia(args.input!);
-            const length = info.videoDurationSec ?? info.durationSec;
+            // Best effort: an unreadable length leaves the seek as asked.
+            const info = await probeMedia(args.input!).catch(() => null);
+            const length = info ? (info.videoDurationSec ?? info.durationSec) : null;
             if (length !== null && at >= length) throw new ScreencastError(`timestamp ${at}s is past the end of the ${length}s video.`);
-            at = frameAt(at, info);
+            if (info) at = frameAt(at, info);
           }
           await runFfmpeg(
             ["-y", "-v", "error", ...(isImage ? [] : ["-ss", String(at)]), "-i", args.input!, "-frames:v", "1", ...stillOutput(source)],
