@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { extname, join } from "node:path";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { editOutput, requireInput, overwriteField } from "../utils/editTool.js";
+import { editOutput, requireInput, overwriteField, withWorkDir } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runCapture, runFailure } from "../utils/ffmpeg.js";
@@ -157,17 +156,14 @@ export function register(server: McpServer): void {
         throw new ScreencastError(`Chapters can be written to .mp4, .mkv, or .mov, not ${ext || "a file without an extension"}.`);
       }
       const output = editOutput(args.output, "chapters", ext, { overwrite: args.overwrite, anyContainer: true });
-      const work = mkdtempSync(join(tmpdir(), "screencast-chapters-"));
-      try {
+      await withWorkDir("chapters", async (work) => {
         const meta = join(work, "chapters.txt");
         writeFileSync(meta, ffmetadata(chapters));
         await runEditJob(
           buildChaptersMuxArgs(input, meta, output, { container: ext, subtitles: tracks }),
           { output, durationSec, extra },
         );
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
+      });
       return okResponse({
         outputPath: output,
         ...result,

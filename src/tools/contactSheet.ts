@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { requireInput, overwriteField } from "../utils/editTool.js";
+import { requireInput, overwriteField, withWorkDir } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure, runFfmpegBuffer } from "../utils/ffmpeg.js";
@@ -21,8 +21,7 @@ import { buildThumbnailArgs, frameScore, jpegFallbackPath, thumbnailAss, thumbna
 import { mapPool } from "../utils/pool.js";
 import { bundledFontPath } from "../utils/fonts.js";
 import { dirname, join } from "node:path";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, statSync, writeFileSync } from "node:fs";
 import type { MediaInfo } from "../utils/probe.js";
 
 /** A titled thumbnail (#429): the given second, or the best-scoring of
@@ -63,8 +62,7 @@ async function makeThumbnail(
   }
   const [W, H] = THUMB_SIZES[o.size ?? "youtube"];
   let output = resolveOutput(args.output, subdir("frames"), `thumbnail-${stamp()}-${rand()}.png`, args.overwrite);
-  const work = mkdtempSync(join(tmpdir(), "screencast-thumb-"));
-  try {
+  await withWorkDir("thumb", async (work) => {
     const ass = thumbnailAss(o, W, H);
     const assFile = ass ? join(work, "thumb.ass") : null;
     if (ass && assFile) writeFileSync(assFile, ass);
@@ -82,9 +80,7 @@ async function makeThumbnail(
       await render(jpg);
       output = jpg;
     }
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  });
   return { outputPath: output, at, picked: o.at === undefined ? "auto" : "given", size: `${W}x${H}`, style: o.style ?? "bold" };
 }
 
