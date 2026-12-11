@@ -246,7 +246,11 @@ describe("review player as an MCP App (#128)", () => {
     expect(meta.frameTimes).toEqual([...meta.frameTimes].sort((a, b) => a - b));
     expect(meta.sceneFrames.length).toBeLessThanOrEqual(12);
     const rv = await client.callTool({ name: "review_recording", arguments: { input: src } });
-    expect(JSON.parse(defined((rv.content as Array<{ text: string }>)[0]).text)).toMatchObject({ input: src, durationSec: 3, width: 320 });
+    const reviewed = JSON.parse(defined((rv.content as Array<{ text: string }>)[0]).text) as { note: string };
+    expect(reviewed).toMatchObject({ input: src, durationSec: 3, width: 320 });
+    // The path is its own field; the suggested command line never embeds it.
+    expect(reviewed.note).not.toContain(src);
+    expect(reviewed.note).toContain("review <the input path");
   }, 60_000);
 
   it.skipIf(!hasFfmpeg)("a note the player saves with add_marker is a marker on reload and a chapter (#376)", async () => {
