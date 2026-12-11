@@ -55,21 +55,32 @@ describe("runRecord with --mark", () => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   });
 
-  async function run(exitCode: number, extra: Partial<RecordOptions>) {
+  interface RunOpts {
+    lines?: string[];
+    /** add_marker's answer for the nth call (0-based); a thrown error fails that call. */
+    addMarker?: (n: number, label: string) => Record<string, unknown>;
+    startFails?: boolean;
+    stopDuration?: number | null;
+  }
+  async function run(exitCode: number, extra: Partial<RecordOptions>, o: RunOpts = {}) {
     const outDir = mkdtempSync(join(tmpdir(), "sc-mark-"));
     dirs.push(outDir);
     const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
     const markTimes = [40, 90];
+    let markCalls = 0;
     const client: ToolClient = {
       async call(name, args) {
         calls.push({ name, args });
+        if (name === "start_recording" && o.startFails) throw new Error("no ffmpeg");
         const structured: Record<string, unknown> =
           name === "start_recording"
             ? { sessionId: "s1", outputPath: "rec.mp4" }
             : name === "stop_recording"
-              ? { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 300 }
+              ? { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", ...(o.stopDuration === null ? {} : { durationSec: o.stopDuration ?? 300 }) }
               : name === "add_marker"
-                ? { marker: { t: markTimes.shift(), label: args.label } }
+                ? o.addMarker
+                  ? o.addMarker(markCalls++, String(args.label))
+                  : { marker: { t: markTimes.shift(), label: args.label } }
                 : name === "bug_report"
                   ? { outputDir: join(outDir, "bug-report") }
                   : { outputPath: join(outDir, `${name}.out`), matches: [] };
@@ -77,10 +88,11 @@ describe("runRecord with --mark", () => {
       },
       close: async () => undefined,
     };
-    const lines = ["   ✓ passes", "\x1b[31m   × adds\x1b[39m", "   × second"];
+    const lines = o.lines ?? ["   ✓ passes", "\x1b[31m   × adds\x1b[39m", "   × second"];
+    const errs: string[] = [];
     await runRecord(
       { ...recordOpts(["record", "--", "x"]), outDir, ...extra },
-      { out: () => undefined, err: () => undefined },
+      { out: () => undefined, err: (s: string) => void errs.push(s) },
       {
         connect: async () => client,
         run: async (_cmd, onLine) => {
@@ -91,7 +103,7 @@ describe("runRecord with --mark", () => {
       },
     );
     const evidence = JSON.parse(readFileSync(join(outDir, "evidence.json"), "utf8")) as Evidence;
-    return { calls, evidence, arg: (name: string) => calls.find((c) => c.name === name)?.args };
+    return { calls, evidence, errs, arg: (name: string) => calls.find((c) => c.name === name)?.args };
   }
 
   it("marks each failure line and centres a failing run's evidence on the first", async () => {
@@ -109,6 +121,45 @@ describe("runRecord with --mark", () => {
     expect(r.arg("trim")).toMatchObject({ start: 20, duration: 30 });
     expect(r.arg("bug_report")).toMatchObject({ start: 20, end: 50 });
     expect(r.arg("bug_report")).not.toHaveProperty("clipSec");
+  });
+
+  it("caps marks at 50 and labels at 200 characters (#547)", async () => {
+    const many = await run(1, { mark: "^FAIL" }, { lines: Array.from({ length: 60 }, (_, i) => `FAIL test ${i}`), addMarker: (n, label) => ({ marker: { t: n, label } }) });
+    expect(many.calls.filter((c) => c.name === "add_marker")).toHaveLength(50);
+    expect(many.evidence.marks).toHaveLength(50);
+    const long = await run(1, { mark: "^FAIL" }, { lines: [`FAIL ${"x".repeat(300)}  `], addMarker: (n, label) => ({ marker: { t: n, label } }) });
+    expect((long.arg("add_marker")!.label as string).length).toBe(200);
+  });
+
+  it("warns once when every marker fails, keeps the tail, and passes the exit code through (#547)", async () => {
+    const r = await run(3, { mark: "vitest", lastSec: 30 }, { addMarker: () => { throw new Error("gone"); } });
+    expect(r.errs.filter((e) => e.includes("add_marker failed"))).toHaveLength(1);
+    expect(r.evidence.exitCode).toBe(3);
+    expect(r.evidence.marks).toEqual([]);
+    expect(r.evidence.focus).toBeUndefined();
+    expect(r.arg("export_gif")).toMatchObject({ start: 270, duration: 30 });
+  });
+
+  it("keeps the marks after a first failure, without more warnings (#547)", async () => {
+    const r = await run(1, { mark: "vitest" }, { addMarker: (n, label) => { if (n === 0) throw new Error("busy"); return { marker: { t: 90, label } }; } });
+    expect(r.errs.filter((e) => e.includes("add_marker failed"))).toHaveLength(1);
+    expect(r.evidence.marks).toEqual([{ t: 90, label: "× second" }]);
+  });
+
+  it("runs the command without markers when the recording did not start (#547)", async () => {
+    const r = await run(1, { mark: "vitest" }, { startFails: true });
+    expect(r.calls.some((c) => c.name === "add_marker")).toBe(false);
+    expect(r.evidence.exitCode).toBe(1);
+  });
+
+  it("falls back to the tail when stop_recording gives no length (#547)", async () => {
+    const r = await run(1, { mark: "vitest", lastSec: 30 }, { stopDuration: null });
+    expect(r.evidence.focus).toBeUndefined();
+  });
+
+  it("matches a custom regex after colour codes are stripped (#547)", async () => {
+    const r = await run(1, { mark: "^Error:" }, { lines: ["\x1b[31mError:\x1b[39m boom", "fine"] });
+    expect(r.calls.filter((c) => c.name === "add_marker").map((c) => c.args.label)).toEqual(["Error: boom"]);
   });
 
   it("keeps the tail on a passing run, and without --mark reads no output", async () => {

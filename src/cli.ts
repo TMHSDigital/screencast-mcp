@@ -823,6 +823,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
     const marks: Array<{ t: number; label: string }> = [];
     let marking: Promise<void> = Promise.resolve();
     let matched = 0;
+    let markFailed = false;
     const re = opts.mark !== undefined && sessionId ? markRegex(opts.mark) : null;
     const onLine = re
       ? (raw: string) => {
@@ -836,7 +837,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
               const t = (added.marker as { t?: unknown } | undefined)?.t;
               if (typeof t === "number") marks.push({ t, label });
             } catch (err) {
-              if (marks.length === 0) warn(`add_marker failed for --mark: ${errorMessage(err)}`);
+              // Once: a server that refuses one marker refuses them all (#547).
+              if (!markFailed) warn(`add_marker failed for --mark: ${errorMessage(err)}`);
+              markFailed = true;
             }
           });
         }
