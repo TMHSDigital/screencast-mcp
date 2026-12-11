@@ -1,6 +1,6 @@
 /** compose (#338): layout geometry, timing, and the filter graph. Pure. */
 import { describe, it, expect } from "vitest";
-import { buildComposeArgs, cellSize, composeDuration, gridShape, type ComposeSource } from "../utils/compose.js";
+import { buildComposeArgs, cellSize, clockSkips, composeDuration, gridShape, type ComposeSource } from "../utils/compose.js";
 
 const src = (over: Partial<ComposeSource> = {}): ComposeSource => ({
   path: "a.mp4", width: 1920, height: 1080, durationSec: 10, hasAudio: true, skipSec: 0, ...over,
@@ -18,6 +18,11 @@ describe("compose (#338)", () => {
     // 4K sources: capped at 1080 tall, then shrunk so three fit in 3840 wide.
     expect(cellSize({ width: 3840, height: 2160 }, { cols: 3, rows: 1 })).toEqual({ width: 1280, height: 720 });
     expect(cellSize({ width: 641, height: 361 }, { cols: 1, rows: 1 })).toEqual({ width: 642, height: 362 });
+  });
+
+  it("lines recordings up by start time: the last to start skips nothing (#525)", () => {
+    expect(clockSkips([1_000, 1_750, 1_200])).toEqual([0.75, 0, 0.55]);
+    expect(clockSkips([5_000, 5_000])).toEqual([0, 0]);
   });
 
   it("times the output by the longest or shortest input after skips", () => {

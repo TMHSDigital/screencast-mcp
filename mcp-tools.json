@@ -2014,17 +2014,19 @@
                 "type": "string",
                 "minLength": 1
               },
+              "sessionId": {
+                "description": "Or a stopped session's id.",
+                "type": "string",
+                "minLength": 1
+              },
               "label": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
               }
-            },
-            "required": [
-              "path"
-            ]
+            }
           },
-          "description": "Videos in reading order, each with an optional label (e.g. \"Before\")."
+          "description": "Videos (path or sessionId) in reading order, each with an optional label (e.g. \"Before\")."
         },
         "layout": {
           "description": "side_by_side (default), stack, or grid.",
@@ -2039,6 +2041,10 @@
           "description": "Line inputs up on this add_marker label.",
           "type": "string",
           "minLength": 1
+        },
+        "alignClock": {
+          "description": "Line recordings up by when each started (sessions recorded at the same time).",
+          "type": "boolean"
         },
         "endWith": {
           "description": "longest (default; shorter ones hold their last frame) or shortest.",

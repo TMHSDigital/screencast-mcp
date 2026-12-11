@@ -1229,11 +1229,13 @@ Lay 2-9 videos out side by side, stacked, or in a grid (before/after, app and te
 
 Parameters:
 
-- `inputs` (object[]; required, at least 2 items, at most 9 items): Videos in reading order, each with an optional label (e.g. "Before").
-- `inputs[].path` (string; required)
+- `inputs` (object[]; required, at least 2 items, at most 9 items): Videos (path or sessionId) in reading order, each with an optional label (e.g. "Before").
+- `inputs[].path` (string)
+- `inputs[].sessionId` (string): Or a stopped session's id.
 - `inputs[].label` (string; at most 80 characters)
 - `layout` ("side_by_side" | "stack" | "grid"): side_by_side (default), stack, or grid.
 - `alignMarker` (string): Line inputs up on this add_marker label.
+- `alignClock` (boolean): Line recordings up by when each started (sessions recorded at the same time).
 - `endWith` ("longest" | "shortest"): longest (default; shorter ones hold their last frame) or shortest.
 - `audio` (integer | "mix" | "none"): Input index whose audio to keep (default 0), "mix", or "none".
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
@@ -1242,7 +1244,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"inputs":[{"path":"recording.mp4"},{"path":"recording.mp4"}]}
+{"inputs":[{},{}]}
 ```
 
 ## perf_overlay

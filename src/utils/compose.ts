@@ -33,6 +33,13 @@ export interface ComposeSource {
   label?: { textFile: string; fontFile: string };
 }
 
+/** Seconds each input skips so all start at the same wall-clock moment:
+ * the input that started last starts at 0 (#525). Pure. */
+export function clockSkips(startMs: readonly number[]): number[] {
+  const latest = Math.max(...startMs);
+  return startMs.map((t) => Math.round(latest - t) / 1000);
+}
+
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** Columns and rows for `n` cells. Pure. */

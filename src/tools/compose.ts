@@ -9,8 +9,12 @@ import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
 import { runEditJob } from "../utils/jobs.js";
 import { markersOrChapters, markerTime } from "../utils/chapters.js";
 import { resolveTextFont } from "../utils/fonts.js";
+import { getStore } from "../context.js";
+import { resolveSession } from "../utils/sessionSource.js";
+import type { SessionRecord } from "../utils/sessions.js";
 import {
   buildComposeArgs,
+  clockSkips,
   composeDuration,
   COMPOSE_LAYOUTS,
   MAX_COMPOSE_INPUTS,
@@ -20,17 +24,45 @@ import {
 
 const inputSchema = {
   inputs: z
-    .array(z.object({ path: z.string().min(1), label: z.string().min(1).max(80).optional() }))
+    .array(
+      z.object({
+        path: z.string().min(1).optional(),
+        sessionId: z.string().min(1).optional().describe("Or a stopped session's id."),
+        label: z.string().min(1).max(80).optional(),
+      }),
+    )
     .min(MIN_COMPOSE_INPUTS)
     .max(MAX_COMPOSE_INPUTS)
-    .describe('Videos in reading order, each with an optional label (e.g. "Before").'),
+    .describe('Videos (path or sessionId) in reading order, each with an optional label (e.g. "Before").'),
   layout: z.enum(COMPOSE_LAYOUTS).optional().describe("side_by_side (default), stack, or grid."),
   alignMarker: z.string().min(1).optional().describe("Line inputs up on this add_marker label."),
+  alignClock: z.boolean().optional().describe("Line recordings up by when each started (sessions recorded at the same time)."),
   endWith: z.enum(["longest", "shortest"]).optional().describe("longest (default; shorter ones hold their last frame) or shortest."),
   audio: z.union([z.number().int().min(0), z.enum(["mix", "none"])]).optional().describe('Input index whose audio to keep (default 0), "mix", or "none".'),
   output: editOutputField,
   overwrite: overwriteField,
 };
+
+/** The session that recorded `path`, newest first, if this server knows it. */
+function recordedTo(records: SessionRecord[], path: string): SessionRecord | undefined {
+  const key = path.toLowerCase();
+  return records.filter((r) => r.outputPath.toLowerCase() === key).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+}
+
+/** Epoch ms of a recording's first frame, for alignClock (#525). A paused
+ * recording's clock skips the paused gaps, so it cannot be lined up. */
+function recordingStart(i: number, record: SessionRecord | undefined): number {
+  if (!record) {
+    throw new ScreencastError(`Input ${i}: alignClock needs a recording this server made; no session recorded this file.`, "Pass its sessionId, or use alignMarker.");
+  }
+  if ((record.segments?.parts.length ?? 0) > 1) {
+    throw new ScreencastError(`Input ${i}: session ${record.id} was paused, so its clock has gaps and cannot be lined up.`, "Use alignMarker instead.");
+  }
+  if (record.videoStartMs === undefined) {
+    throw new ScreencastError(`Input ${i}: session ${record.id} has no recorded start time.`, "Use alignMarker instead.");
+  }
+  return record.videoStartMs;
+}
 
 export function register(server: McpServer): void {
   server.registerTool(
@@ -49,15 +81,24 @@ export function register(server: McpServer): void {
         // The first input's frame rate sets the result's; read from its one probe (#489).
         let firstFps: number | null = null;
         const warnings: string[] = [];
+        if (args.alignMarker && args.alignClock) throw new ScreencastError("Use alignMarker or alignClock, not both.");
+        const store = getStore();
+        const starts: number[] = [];
         for (const [i, inp] of args.inputs.entries()) {
-          requireInput(inp.path, `Input ${i}`);
-          const info = await probeMedia(inp.path);
-          if (!info.width || !info.height || info.durationSec === null) throw new ScreencastError(`Input ${i} has no readable video: ${inp.path}`);
+          if ((inp.path === undefined) === (inp.sessionId === undefined)) {
+            throw new ScreencastError(`Input ${i}: give exactly one of path or sessionId.`);
+          }
+          const record = inp.sessionId !== undefined ? await resolveSession(store, inp.sessionId) : undefined;
+          const path = record ? record.outputPath : inp.path!;
+          requireInput(path, `Input ${i}`);
+          if (args.alignClock) starts.push(recordingStart(i, record ?? recordedTo(store.list(), path)));
+          const info = await probeMedia(path);
+          if (!info.width || !info.height || info.durationSec === null) throw new ScreencastError(`Input ${i} has no readable video: ${path}`);
           let skipSec = 0;
           if (args.alignMarker) {
             // Like trim and narrate: embedded chapters too, case and outer
             // spaces ignored (#487).
-            const { markers } = await markersOrChapters(inp.path, extra.signal);
+            const { markers } = await markersOrChapters(path, extra.signal);
             try {
               skipSec = markerTime(markers, args.alignMarker);
             } catch (err) {
@@ -73,13 +114,15 @@ export function register(server: McpServer): void {
             label = { textFile, fontFile: font.fontFile };
           }
           if (i === 0) firstFps = info.fps;
-          sources.push({ path: inp.path, width: info.width, height: info.height, durationSec: info.durationSec, hasAudio: info.audioCodec !== null, skipSec, label });
+          sources.push({ path, width: info.width, height: info.height, durationSec: info.durationSec, hasAudio: info.audioCodec !== null, skipSec, label });
         }
         // Lined up on the marker: each input starts that far before it.
         if (args.alignMarker) {
           const lead = Math.min(...sources.map((s) => s.skipSec));
           for (const s of sources) s.skipSec -= lead;
         }
+        // Lined up by clock: each skips what it recorded before the last one started.
+        if (args.alignClock) clockSkips(starts).forEach((skip, i) => (sources[i]!.skipSec = skip));
         const endWith = args.endWith ?? "longest";
         const audio = args.audio ?? (sources[0]!.hasAudio ? 0 : "none");
         const fps = firstFps ?? 30;
@@ -92,6 +135,7 @@ export function register(server: McpServer): void {
           durationSec: Number(durationSec.toFixed(2)),
           layout: args.layout ?? "side_by_side",
           ...(args.alignMarker ? { alignedOn: args.alignMarker, skipSec: sources.map((s) => Number(s.skipSec.toFixed(3))) } : {}),
+          ...(args.alignClock ? { alignedOn: "clock", skipSec: sources.map((s) => Number(s.skipSec.toFixed(3))) } : {}),
           ...(warnings.length ? { warnings } : {}),
         });
       });

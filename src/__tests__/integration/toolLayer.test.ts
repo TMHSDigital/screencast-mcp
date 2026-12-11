@@ -503,6 +503,31 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect((missing.content as Array<{ text?: string }>).map((c) => c.text).join("\n")).toMatch(/Input 1: No marker "Click Save"/);
   });
 
+  it("compose alignClock lines sessions up by when each started (#525)", async () => {
+    const { getStore } = await import("../../context.js");
+    const a = join(fx.dir, "clock-a.mp4");
+    const b = join(fx.dir, "clock-b.mp4");
+    copyFileSync(fx.av, a);
+    copyFileSync(fx.av2, b);
+    const base = { target: "full", fps: 30, quality: "standard" as const, pid: null, status: "stopped" as const, startedAt: new Date().toISOString() };
+    getStore().create({ ...base, id: "clock-a", outputPath: a, videoStartMs: 1_000 });
+    getStore().create({ ...base, id: "clock-b", outputPath: b, videoStartMs: 1_750 });
+    const compose = async (args: Record<string, unknown>) => {
+      const res = await client.callTool({ name: "compose", arguments: args }, undefined, CALL_OPTS);
+      return { isError: res.isError ?? false, text: (res.content as Array<{ text?: string }>).map((c) => c.text).join("\n"), data: res.structuredContent as Record<string, unknown> };
+    };
+    // One input by sessionId, one by path: the path finds its session.
+    const ok = await compose({ inputs: [{ sessionId: "clock-a" }, { path: b }], alignClock: true });
+    expect(ok.isError, ok.text).toBe(false);
+    expect(ok.data).toMatchObject({ alignedOn: "clock", skipSec: [0.75, 0] });
+    // A file no session recorded, a paused session, and both alignments are refused.
+    expect((await compose({ inputs: [{ path: a }, { path: fx.av2 }], alignClock: true })).text).toMatch(/Input 1: alignClock needs a recording this server made/);
+    getStore().update("clock-b", { segments: { parts: [{ path: "p1.mp4", durationSec: 1 }, { path: "p2.mp4", durationSec: 1 }], joined: true } } as never);
+    expect((await compose({ inputs: [{ path: a }, { sessionId: "clock-b" }], alignClock: true })).text).toMatch(/Input 1: session clock-b was paused/);
+    expect((await compose({ inputs: [{ path: a }, { path: b }], alignClock: true, alignMarker: "x" })).text).toContain("Use alignMarker or alignClock, not both.");
+    expect((await compose({ inputs: [{ path: a }, { path: b, sessionId: "clock-b" }] })).text).toContain("Input 1: give exactly one of path or sessionId.");
+  });
+
   it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {
     const sheet = await client.callTool({ name: "contact_sheet", arguments: { input: fx.av, count: 4, start: 1, end: 2, returnImage: false } }, undefined, CALL_OPTS);
     expect(sheet.isError ?? false).toBe(false);

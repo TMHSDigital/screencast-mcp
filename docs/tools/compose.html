@@ -55,11 +55,13 @@
       <table class="params">
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="p-inputs"><td><a class="param-link" href="#p-inputs"><code>inputs</code></a> <span class="req">required</span></td><td><code class="type">object[]</code></td><td>Videos in reading order, each with an optional label (e.g. &quot;Before&quot;). <span class="bounds">at least 2 items, at most 9 items</span></td></tr>
-          <tr id="p-inputs.path" class="nested d1"><td><a class="param-link" href="#p-inputs.path"><code>inputs[].path</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-inputs"><td><a class="param-link" href="#p-inputs"><code>inputs</code></a> <span class="req">required</span></td><td><code class="type">object[]</code></td><td>Videos (path or sessionId) in reading order, each with an optional label (e.g. &quot;Before&quot;). <span class="bounds">at least 2 items, at most 9 items</span></td></tr>
+          <tr id="p-inputs.path" class="nested d1"><td><a class="param-link" href="#p-inputs.path"><code>inputs[].path</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-inputs.sessionId" class="nested d1"><td><a class="param-link" href="#p-inputs.sessionId"><code>inputs[].sessionId</code></a></td><td><code class="type">string</code></td><td>Or a stopped session's id.</td></tr>
           <tr id="p-inputs.label" class="nested d1"><td><a class="param-link" href="#p-inputs.label"><code>inputs[].label</code></a></td><td><code class="type">string</code></td><td> <span class="bounds">at most 80 characters</span></td></tr>
           <tr id="p-layout"><td><a class="param-link" href="#p-layout"><code>layout</code></a></td><td><code class="type">&quot;side_by_side&quot; | &quot;stack&quot; | &quot;grid&quot;</code></td><td>side_by_side (default), stack, or grid.</td></tr>
           <tr id="p-alignMarker"><td><a class="param-link" href="#p-alignMarker"><code>alignMarker</code></a></td><td><code class="type">string</code></td><td>Line inputs up on this add_marker label.</td></tr>
+          <tr id="p-alignClock"><td><a class="param-link" href="#p-alignClock"><code>alignClock</code></a></td><td><code class="type">boolean</code></td><td>Line recordings up by when each started (sessions recorded at the same time).</td></tr>
           <tr id="p-endWith"><td><a class="param-link" href="#p-endWith"><code>endWith</code></a></td><td><code class="type">&quot;longest&quot; | &quot;shortest&quot;</code></td><td>longest (default; shorter ones hold their last frame) or shortest.</td></tr>
           <tr id="p-audio"><td><a class="param-link" href="#p-audio"><code>audio</code></a></td><td><code class="type">integer | &quot;mix&quot; | &quot;none&quot;</code></td><td>Input index whose audio to keep (default 0), &quot;mix&quot;, or &quot;none&quot;.</td></tr>
           <tr id="p-output"><td><a class="param-link" href="#p-output"><code>output</code></a></td><td><code class="type">string</code></td><td>Output path; default SCREENCAST_HOME/edits.</td></tr>
@@ -71,7 +73,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>compose { &quot;inputs&quot;: [{&quot;path&quot;: &quot;recording.mp4&quot;},{&quot;path&quot;: &quot;recording.mp4&quot;}] }</code></pre>
+      <pre class="copyable"><code>compose { &quot;inputs&quot;: [{},{}] }</code></pre>
       <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 
