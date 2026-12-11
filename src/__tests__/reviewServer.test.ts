@@ -134,4 +134,16 @@ describe("startReviewServer (#467)", () => {
     await start({ openTimeoutMs: 300 });
     await expect(server!.closed).resolves.toBe("never opened");
   });
+
+  it("stops with idle when the page only sends heartbeats", async () => {
+    const s = await start({ idleTimeoutMs: 300, heartbeatTimeoutMs: 5000 });
+    const pinger = setInterval(() => {
+      void send(s.port, `${s.base}ping`, { method: "POST", origin: s.origin, body: {} }).catch(() => {});
+    }, 100);
+    try {
+      await expect(server!.closed).resolves.toBe("idle");
+    } finally {
+      clearInterval(pinger);
+    }
+  });
 });
