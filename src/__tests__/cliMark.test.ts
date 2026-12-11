@@ -157,6 +157,14 @@ describe("runRecord with --mark", () => {
     expect(r.evidence.focus).toBeUndefined();
   });
 
+  it("masks secrets in a marked line before it becomes a label", async () => {
+    const r = await run(1, { mark: "^FAIL" }, { lines: ["FAIL login with token=ghp_abcdefghijklmnop"] });
+    const label = String(r.arg("add_marker")!.label);
+    expect(label).not.toContain("ghp_abcdefghijklmnop");
+    expect(label.startsWith("FAIL login with ")).toBe(true);
+    expect(JSON.stringify(r.evidence)).not.toContain("ghp_abcdefghijklmnop");
+  });
+
   it("matches a custom regex after colour codes are stripped (#547)", async () => {
     const r = await run(1, { mark: "^Error:" }, { lines: ["\x1b[31mError:\x1b[39m boom", "fine"] });
     expect(r.calls.filter((c) => c.name === "add_marker").map((c) => c.args.label)).toEqual(["Error: boom"]);

@@ -830,7 +830,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           const line = raw.replace(ANSI, "");
           if (matched >= MAX_MARKS || !re.test(line)) return;
           matched++;
-          const label = line.trim().slice(0, 200);
+          // Masked like the OCR'd error lines: the label lands in the recording's
+          // markers and in evidence.json, which are shared.
+          const label = maskSecrets([line.trim()], opts.secretPattern ?? DEFAULT_SECRET_PATTERN)[0]!.slice(0, 200);
           marking = marking.then(async () => {
             try {
               const added = await mustCall(client, "add_marker", { sessionId, label });
