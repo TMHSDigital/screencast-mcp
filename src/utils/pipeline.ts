@@ -992,7 +992,7 @@ function planFade(s: Extract<PipelineStep, { op: "fade" }>, state: PlanState, ct
 
 function planFreeze(s: Extract<PipelineStep, { op: "freeze" }>, state: PlanState, ctx: StepCtx): void {
   const { at, chain, mark, tag } = ctx;
-  const f = freezeParts(s.at, s.duration, state.dur, tag);
+  const f = freezeParts(s.at, s.duration, state.dur, tag, state.fps);
   retime(state, chain, f, { op: "shift", sec: s.duration, at: s.at }, (d) => d + s.duration);
   // After its own shift: the held frame starts where the freeze is.
   mark(s.at, `step ${at} freeze`);
@@ -1019,7 +1019,7 @@ function planNarrate(s: Extract<PipelineStep, { op: "narrate" }>, state: PlanSta
   let k = 0;
   const hold = (t: number, sec: number) => {
     const d = Math.min(sec, MAX_FREEZE_SEC);
-    const f = freezeParts(t, d, state.dur, `${tag}z${k}`);
+    const f = freezeParts(t, d, state.dur, `${tag}z${k}`, state.fps);
     // Its own label: several holds in one step must not reuse the step's.
     state.graph.push(`${state.cur}${f.video}[${tag}z${k}v]`);
     state.cur = `[${tag}z${k}v]`;

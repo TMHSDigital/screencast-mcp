@@ -176,6 +176,16 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(meanDiff(await frame(out, 9.5), await frame(out, 10.8))).toBeLessThan(2);
   });
 
+  it("a freeze inside the last frame's interval lengthens the video too (#549)", async () => {
+    const tenFps = p("ten-fps.mp4");
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=10", "-f", "lavfi", "-i", "sine=f=440:d=10:r=48000", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", tenFps]);
+    const out = p("freeze-last.mp4");
+    await call("pipeline", { input: tenFps, output: out, steps: [{ op: "freeze", at: 9.95, duration: 3 }] });
+    const s = await streams(out);
+    expect(s.video).toBeCloseTo(13, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+  });
+
   it("reverse plays a range backwards in place (#420)", async () => {
     const out = p("reverse.mp4");
     await call("pipeline", { input: src, output: out, steps: [{ op: "reverse", start: 1, end: 3 }] });

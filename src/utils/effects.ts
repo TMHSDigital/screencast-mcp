@@ -87,12 +87,15 @@ export function fadeParts(s: FadeStep, frame: Frame, dur: number | null, tag: st
  * Hold the frame at `at` for `duration` seconds (Camtasia's "extend frame"),
  * with silence under it. Later times move by `duration`.
  */
-export function freezeParts(at: number, duration: number, dur: number | null, tag: string): { video: string; audio: string } {
+export function freezeParts(at: number, duration: number, dur: number | null, tag: string, fps?: number): { video: string; audio: string } {
   if (duration <= 0 || duration > MAX_FREEZE_SEC) throw new ScreencastError(`freeze duration must be in (0, ${MAX_FREEZE_SEC}] seconds.`);
   if (dur !== null && at > dur) throw new ScreencastError(`freeze at ${at}s is past the end of the ${r3(dur)}s video.`);
   const ms = Math.round(duration * 1000);
   if (at <= 0) return { video: `tpad=start_mode=clone:start_duration=${duration}`, audio: `adelay=delays=${ms}:all=1` };
-  if (dur !== null && at >= dur - 0.001) {
+  // Inside the last frame's interval there is no later frame for a split to
+  // keep, so that is a freeze at the end too (#549).
+  const lastFrame = fps && fps > 0 ? 1 / fps : 0.001;
+  if (dur !== null && at >= dur - lastFrame) {
     // Padded without limit and cut at the new length: tpad's start padding
     // (an earlier freeze) leaves the stream's end time where it was, and a
     // stop_duration measured from it then adds nothing to the picture (#539).

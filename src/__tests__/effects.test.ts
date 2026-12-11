@@ -63,6 +63,10 @@ describe("freezeParts", () => {
     expect(freezeParts(0, 1, 10, "p0").video).toBe("tpad=start_mode=clone:start_duration=1");
     expect(freezeParts(10, 1, 10, "p0")).toEqual({ video: "tpad=stop_mode=clone:stop=-1,trim=end=11", audio: "apad=pad_dur=1" });
   });
+  it("treats a point inside the last frame's interval as the end (#549)", () => {
+    expect(freezeParts(9.95, 3, 10, "p0", 10).video).toBe("tpad=stop_mode=clone:stop=-1,trim=end=13");
+    expect(freezeParts(9.85, 3, 10, "p0", 10).video).toContain("split");
+  });
   it("refuses a point past the end", () => {
     expect(() => freezeParts(12, 1, 10, "p0")).toThrow(/past the end/);
   });

@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A pipeline `freeze` placed inside the last frame's interval (for example at 9.95 s on a 10 s, 10 fps clip) now lengthens the video, not only the audio, and the reported length is right (#549). It is treated as a freeze at the end, since there is no later frame to split at.
 - A pipeline `freeze` at the end of the video after an earlier freeze now lengthens the picture as well as the sound (#539). ffmpeg's start padding leaves the stream's end time behind, so the end hold's padding added nothing: two freezes of 3 s and 2 s on a 6 s clip gave 9 s of video under 11 s of audio, and the reported length was wrong. The end hold now pads and cuts at the planned length.
 
 ## [0.69.1] - 2026-12-11
