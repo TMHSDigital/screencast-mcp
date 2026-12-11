@@ -43,6 +43,11 @@ describe("reading only the save window (#258)", () => {
     expect(rawLinesSince(raw, 2000).split("\n")).toEqual(["2000,down,2,2,left", "3000,hb,0,0,"]);
   });
 
+  it("keeps the last focus change before the window (#551)", () => {
+    const raw = ["500,focus,0,0,editor.exe", "900,focus,0,0,browser.exe", "1000,move,1,1,", "2000,down,2,2,left"].join("\n");
+    expect(rawLinesSince(raw, 2000).split("\n")).toEqual(["900,focus,0,0,browser.exe", "2000,down,2,2,left"]);
+  });
+
   it("reads the rotated period first, then the live file", () => {
     const d = tmp();
     const raw = join(d, "events.raw");

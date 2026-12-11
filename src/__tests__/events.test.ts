@@ -36,6 +36,20 @@ describe("parseCaptureStart", () => {
   });
 });
 
+describe("focus across a pause (#551)", () => {
+  it("shows the window brought to the front while paused at the resume", () => {
+    const frame = { x: 0, y: 0, w: 100, h: 100 };
+    // Paused between 6 s and 20 s (epoch); the user switches app while paused.
+    const spans = [{ startMs: 1000, offsetSec: 0, durationSec: 5 }, { startMs: 20000, offsetSec: 5 }];
+    const raw = "500,focus,0,0,editor.exe\n3000,down,10,10,left\n8000,focus,0,0,mail.exe\n10000,focus,0,0,browser.exe\n22000,down,20,20,left";
+    const focus = convertEvents(raw, { startMs: 1000, frame, spans, endSec: 10 }).filter((e) => e.type === "focus");
+    expect(focus.map((e) => [e.t, e.app])).toEqual([[0, "editor.exe"], [5, "browser.exe"]]);
+    // A focus logged right at the resume wins over the paused one.
+    const atResume = convertEvents(`${raw}\n20000,focus,0,0,term.exe`, { startMs: 1000, frame, spans, endSec: 10 }).filter((e) => e.type === "focus");
+    expect(atResume.map((e) => e.app)).toEqual(["editor.exe", "term.exe"]);
+  });
+});
+
 describe("convertEvents", () => {
   const frame = { x: 100, y: 50, w: 640, h: 360 };
   const raw = [

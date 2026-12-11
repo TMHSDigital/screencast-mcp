@@ -152,6 +152,13 @@ describe("sliceEvents", () => {
   it("keeps the window's events re-timed to the clip", () => {
     expect(sliceEvents([ev(1), ev(10.25), ev(12), ev(15.5)], 10, 15).map((e) => e.t)).toEqual([0.25, 2]);
   });
+  it("starts with the window in front at the clip's first frame (#551)", () => {
+    const focus = (t: number, app: string): InputEvent => ({ t, type: "focus", x: 0, y: 0, inFrame: false, app });
+    const clip = sliceEvents([focus(2, "editor.exe"), focus(10, "browser.exe"), ev(70)], 60, 90);
+    expect(clip.map((e) => [e.type, e.t, e.app])).toEqual([["focus", 0, "browser.exe"], ["down", 10, undefined]]);
+    // A change right at the clip's start is not doubled.
+    expect(sliceEvents([focus(10, "a.exe"), focus(60, "b.exe")], 60, 90).filter((e) => e.type === "focus")).toHaveLength(1);
+  });
 });
 
 describe("replay directories", () => {

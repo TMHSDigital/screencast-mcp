@@ -121,6 +121,9 @@ export function convertEvents(
   // The window in front when the video starts: the last focus change before
   // the first frame, shown at t = 0.
   let startFocus: InputEvent | null = null;
+  // The window brought to the front while paused, shown at the resume (#551),
+  // keyed by the resume's video time; the last change in a pause wins.
+  const resumeFocus = new Map<number, InputEvent>();
   const elements = elementLines(raw);
   let missFrom: { t: number; x: number; y: number } | null = null;
   const gap = (t: number, x: number, y: number, untilSec: number, reason: GapReason) => {
@@ -140,7 +143,11 @@ export function convertEvents(
     if (!Number.isFinite(epoch) || !Number.isFinite(dx) || !Number.isFinite(dy)) continue;
     // Across pauses (#200), input during a paused stretch is not in the video.
     const vt = spans ? videoTimeSec(epoch, spans) : (epoch - opts.startMs) / 1000;
-    if (vt === null) continue;
+    if (vt === null) {
+      const resume = type === "focus" && spans ? spans.find((s) => s.startMs > epoch) : undefined;
+      if (resume) resumeFocus.set(r3(resume.offsetSec), { t: r3(resume.offsetSec), type: "focus", x: 0, y: 0, inFrame: false, ...focusData(data) });
+      continue;
+    }
     const t = Math.round(vt * 1000) / 1000;
     if (type === "hb") {
       beats.push(t);
@@ -186,6 +193,9 @@ export function convertEvents(
     out.push(ev);
   }
   if (startFocus && !out.some((e) => e.type === "focus" && e.t === 0)) out.push(startFocus);
+  for (const [t, ev] of resumeFocus) {
+    if ((opts.endSec === undefined || t <= opts.endSec) && !out.some((e) => e.type === "focus" && e.t === t)) out.push(ev);
+  }
   // A loop, not a spread: a long session's log exceeds the argument limit (#488).
   const lastSec = opts.endSec ?? [...out.map((e) => e.t), ...beats].reduce((m, t) => (t > m ? t : m), 0);
   if (missFrom) gap(missFrom.t, missFrom.x, missFrom.y, lastSec, "input_not_seen");
@@ -436,14 +446,19 @@ export function rotatedLogPath(rawPath: string): string {
 
 /** Keep only raw lines stamped at or after `sinceMs` (epoch). Pure. */
 export function rawLinesSince(raw: string, sinceMs: number): string {
-  return raw
-    .split(/\r?\n/)
-    .filter((line) => {
-      const comma = line.indexOf(",");
-      const ms = comma > 0 ? Number(line.slice(0, comma)) : NaN;
-      return Number.isFinite(ms) && ms >= sinceMs;
-    })
-    .join("\n");
+  const lines = raw.split(/\r?\n/);
+  const at = (line: string) => {
+    const comma = line.indexOf(",");
+    return comma > 0 ? Number(line.slice(0, comma)) : NaN;
+  };
+  // The last focus change before sinceMs says which window is in front at
+  // it (focus lines are written only on a change), so it is kept (#551).
+  const before = lines.filter((l) => at(l) < sinceMs && l.split(",")[1] === "focus").at(-1);
+  const kept = lines.filter((l) => {
+    const ms = at(l);
+    return Number.isFinite(ms) && ms >= sinceMs;
+  });
+  return (before ? [before, ...kept] : kept).join("\n");
 }
 
 /**

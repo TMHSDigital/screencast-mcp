@@ -211,7 +211,12 @@ export function buildReplayCutArgs(
 /** Events between `from` and `to` (recording seconds), re-timed to start at
  * 0 with the clip. Pure. */
 export function sliceEvents(events: InputEvent[], from: number, to: number): InputEvent[] {
-  return selectEvents(events, { from, to }).map((e) => ({ ...e, t: r3(e.t - from) }));
+  const out = selectEvents(events, { from, to }).map((e) => ({ ...e, t: r3(e.t - from) }));
+  // The window in front at the clip's first frame: the last focus change
+  // before it, at t = 0, as a recording's own log has (#551).
+  const front = events.filter((e) => e.type === "focus" && e.t < from).at(-1);
+  if (front && !out.some((e) => e.type === "focus" && e.t === 0)) out.unshift({ ...front, t: 0 });
+  return out;
 }
 
 /** Copy a file another process may still be writing, up to its size now.
