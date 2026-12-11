@@ -61,7 +61,7 @@ describe("freezeParts", () => {
   });
   it("uses tpad/adelay alone at the start and tpad/apad at the end", () => {
     expect(freezeParts(0, 1, 10, "p0").video).toBe("tpad=start_mode=clone:start_duration=1");
-    expect(freezeParts(10, 1, 10, "p0")).toEqual({ video: "tpad=stop_mode=clone:stop_duration=1", audio: "apad=pad_dur=1" });
+    expect(freezeParts(10, 1, 10, "p0")).toEqual({ video: "tpad=stop_mode=clone:stop=-1,trim=end=11", audio: "apad=pad_dur=1" });
   });
   it("refuses a point past the end", () => {
     expect(() => freezeParts(12, 1, 10, "p0")).toThrow(/past the end/);

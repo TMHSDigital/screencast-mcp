@@ -70,7 +70,7 @@ describe("pipeline narrate step (#524)", () => {
     const g = graphOf(p.args);
     // A 1 s hold at 4 s pushes the second line to 5 s and the third to 20 s; the end gets 1 s more.
     expect(g).toContain("tpad=start_mode=clone:start_duration=1[p0z0b1]");
-    expect(g).toContain("tpad=stop_mode=clone:stop_duration=1[p0z1v]");
+    expect(g).toContain("tpad=stop_mode=clone:stop=-1,trim=end=22[p0z1v]");
     expect(g).toContain("adelay=delays=5000:all=1");
     expect(g).toContain("adelay=delays=20000:all=1");
     expect(p.durationSec).toBe(22);

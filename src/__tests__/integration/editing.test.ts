@@ -166,6 +166,16 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     expect(meanDiff(await frame(out, 4.5), await frame(src, 2.5))).toBeLessThan(6);
   });
 
+  it("a freeze at the end after an earlier freeze lengthens the video too (#539)", async () => {
+    const out = p("freeze-end.mp4");
+    await call("pipeline", { input: src, output: out, steps: [{ op: "freeze", at: 2, duration: 3 }, { op: "freeze", at: 9, duration: 2 }] });
+    const s = await streams(out);
+    // 6 s + 3 s + 2 s: the end hold used to be dropped from the picture.
+    expect(s.video).toBeCloseTo(11, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+    expect(meanDiff(await frame(out, 9.5), await frame(out, 10.8))).toBeLessThan(2);
+  });
+
   it("reverse plays a range backwards in place (#420)", async () => {
     const out = p("reverse.mp4");
     await call("pipeline", { input: src, output: out, steps: [{ op: "reverse", start: 1, end: 3 }] });

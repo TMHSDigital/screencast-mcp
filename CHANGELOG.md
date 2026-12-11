@@ -15,6 +15,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `screencast-mcp record --mark <regex|preset>` (Action input `mark`) turns the command's output lines that match, or a `vitest`, `jest`, `playwright` or `mocha` preset for failing tests, into live markers on the recording, listed in `evidence.json` as `marks` (#523). When the command fails, the GIF, the OCR'd errors and the `--bug-report` clip cover the first match (`focus`) instead of the last `--last` seconds, so an early failure in a long suite is what the evidence shows. The output is still echoed, through a pipe with `FORCE_COLOR=1`; without `--mark` the command keeps the terminal as before.
 - The capture consent prompt for a screenshot, live `find_text` or `wait_for_change` can allow the same window or screen area for 5 minutes or for the rest of the session, so the screenshot, `wait_for_change`, `find_text` verify loop no longer asks for the same window every few seconds (#522). Grants are keyed on the window handle or the screen rectangle, not on the model's query, live only in memory, and `doctor` lists them under `consent`. Recordings still ask every time, and `SCREENCAST_CONFIRM_CAPTURE=1` still asks every time with no grants.
 
+### Fixed
+
+- A pipeline `freeze` at the end of the video after an earlier freeze now lengthens the picture as well as the sound (#539). ffmpeg's start padding leaves the stream's end time behind, so the end hold's padding added nothing: two freezes of 3 s and 2 s on a 6 s clip gave 9 s of video under 11 s of audio, and the reported length was wrong. The end hold now pads and cuts at the planned length.
+
 ## [0.69.1] - 2026-12-11
 
 ### Fixed

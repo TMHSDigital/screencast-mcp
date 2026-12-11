@@ -92,7 +92,12 @@ export function freezeParts(at: number, duration: number, dur: number | null, ta
   if (dur !== null && at > dur) throw new ScreencastError(`freeze at ${at}s is past the end of the ${r3(dur)}s video.`);
   const ms = Math.round(duration * 1000);
   if (at <= 0) return { video: `tpad=start_mode=clone:start_duration=${duration}`, audio: `adelay=delays=${ms}:all=1` };
-  if (dur !== null && at >= dur - 0.001) return { video: `tpad=stop_mode=clone:stop_duration=${duration}`, audio: `apad=pad_dur=${duration}` };
+  if (dur !== null && at >= dur - 0.001) {
+    // Padded without limit and cut at the new length: tpad's start padding
+    // (an earlier freeze) leaves the stream's end time where it was, and a
+    // stop_duration measured from it then adds nothing to the picture (#539).
+    return { video: `tpad=stop_mode=clone:stop=-1,trim=end=${r3(dur + duration)}`, audio: `apad=pad_dur=${duration}` };
+  }
   const video =
     `split[${tag}a][${tag}b];[${tag}a]trim=end=${at},setpts=PTS-STARTPTS[${tag}a1];` +
     `[${tag}b]trim=start=${at},setpts=PTS-STARTPTS,tpad=start_mode=clone:start_duration=${duration}[${tag}b1];` +
