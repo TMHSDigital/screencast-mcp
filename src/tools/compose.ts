@@ -122,7 +122,17 @@ export function register(server: McpServer): void {
           for (const s of sources) s.skipSec -= lead;
         }
         // Lined up by clock: each skips what it recorded before the last one started.
-        if (args.alignClock) clockSkips(starts).forEach((skip, i) => (sources[i]!.skipSec = skip));
+        if (args.alignClock) {
+          clockSkips(starts).forEach((skip, i) => (sources[i]!.skipSec = skip));
+          // An input that ended before the last one started has nothing left to show (#546).
+          const done = sources.findIndex((s) => s.skipSec >= s.durationSec);
+          if (done !== -1) {
+            throw new ScreencastError(
+              `The recordings do not overlap: input ${done} ended before input ${starts.indexOf(Math.max(...starts))} started.`,
+              "alignClock lines up recordings made at the same time; use alignMarker or leave it out.",
+            );
+          }
+        }
         const endWith = args.endWith ?? "longest";
         const audio = args.audio ?? (sources[0]!.hasAudio ? 0 : "none");
         const fps = firstFps ?? 30;

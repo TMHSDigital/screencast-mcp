@@ -24,6 +24,7 @@ import { writeMarkers } from "../../utils/chapters.js";
 import { ocrStatus } from "../../utils/capabilities.js";
 import { ttsStatus } from "../../utils/narrate.js";
 import { MCP_APPS_EXTENSION, MCP_APP_MIME } from "../../utils/player.js";
+import { clockSkips } from "../../utils/compose.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -526,6 +527,36 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     expect((await compose({ inputs: [{ path: a }, { sessionId: "clock-b" }], alignClock: true })).text).toMatch(/Input 1: session clock-b was paused/);
     expect((await compose({ inputs: [{ path: a }, { path: b }], alignClock: true, alignMarker: "x" })).text).toContain("Use alignMarker or alignClock, not both.");
     expect((await compose({ inputs: [{ path: a }, { path: b, sessionId: "clock-b" }] })).text).toContain("Input 1: give exactly one of path or sessionId.");
+  });
+
+  it("compose alignClock: staggered starts, no overlap, no start time (#546)", async () => {
+    const { getStore } = await import("../../context.js");
+    const base = { target: "full", fps: 30, quality: "standard" as const, pid: null, status: "stopped" as const, startedAt: new Date().toISOString() };
+    const files = ["c1", "c2", "c3", "c4"].map((n) => join(fx.dir, `${n}.mp4`));
+    files.forEach((f, i) => copyFileSync(i % 2 ? fx.av2 : fx.av, f));
+    // Both inputs are 3 s long.
+    getStore().create({ ...base, id: "c1", outputPath: files[0]!, videoStartMs: 1_000 });
+    getStore().create({ ...base, id: "c2", outputPath: files[1]!, videoStartMs: 1_500 });
+    getStore().create({ ...base, id: "c3", outputPath: files[2]!, videoStartMs: 2_200 });
+    getStore().create({ ...base, id: "c4", outputPath: files[3]!, videoStartMs: 10_000 });
+    getStore().create({ ...base, id: "c5", outputPath: files[3]!.replace("c4", "c5") });
+    copyFileSync(fx.av, files[3]!.replace("c4", "c5"));
+    const compose = async (args: Record<string, unknown>) => {
+      const res = await client.callTool({ name: "compose", arguments: args }, undefined, CALL_OPTS);
+      return { isError: res.isError ?? false, text: (res.content as Array<{ text?: string }>).map((c) => c.text).join("\n"), data: res.structuredContent as Record<string, unknown> };
+    };
+    const three = await compose({ inputs: [{ sessionId: "c1" }, { sessionId: "c2" }, { sessionId: "c3" }], alignClock: true, layout: "grid" });
+    expect(three.isError, three.text).toBe(false);
+    expect(three.data.skipSec).toEqual(clockSkips([1_000, 1_500, 2_200]));
+    expect(three.data.skipSec).toEqual([1.2, 0.7, 0]);
+    // The longest, after the skips, is the input that started last: 3 s.
+    expect(three.data.durationSec).toBe(3);
+    for (const endWith of ["longest", "shortest"]) {
+      const apart = await compose({ inputs: [{ sessionId: "c1" }, { sessionId: "c4" }], alignClock: true, endWith });
+      expect(apart.isError).toBe(true);
+      expect(apart.text).toContain("The recordings do not overlap: input 0 ended before input 1 started.");
+    }
+    expect((await compose({ inputs: [{ sessionId: "c1" }, { sessionId: "c5" }], alignClock: true })).text).toContain("session c5 has no recorded start time");
   });
 
   it("contact_sheet and sample_frames look only inside start-end (#399)", async () => {

@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `compose` with `alignClock` refuses recordings that do not overlap in time, naming the input that ended before the last one started, instead of composing an input with nothing left to show (#546).
 - The event log keeps track of the app in front across a pause and at the start of a saved replay (#551). A switch made while paused now shows at the resume, and a `save_replay` clip's log starts with the app that was in front at its first frame, so `step_guide` and `bug_report` no longer leave out the "Switch to ..." step.
 - A frame asked for between the last frame and the end of the video (9.99 s on a 10 s, 30 fps clip) now gives the last frame: `sample_frames` no longer skips it as "past the end", and a `contact_sheet` thumbnail there no longer fails with ENOENT (#550). `find_text` with a `timestamp` at or past the end, and `export_gif` with a `start` after the last frame, now say where the video ends instead of failing inside ffmpeg.
 - A pipeline `freeze` placed inside the last frame's interval (for example at 9.95 s on a 10 s, 10 fps clip) now lengthens the video, not only the audio, and the reported length is right (#549). It is treated as a freeze at the end, since there is no later frame to split at.

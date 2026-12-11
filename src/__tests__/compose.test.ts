@@ -23,6 +23,9 @@ describe("compose (#338)", () => {
   it("lines recordings up by start time: the last to start skips nothing (#525)", () => {
     expect(clockSkips([1_000, 1_750, 1_200])).toEqual([0.75, 0, 0.55]);
     expect(clockSkips([5_000, 5_000])).toEqual([0, 0]);
+    // Sub-millisecond differences round to the nearest millisecond (#546).
+    expect(clockSkips([1_000, 1_000.6])).toEqual([0.001, 0]);
+    expect(clockSkips([1_000, 1_000.4])).toEqual([0, 0]);
   });
 
   it("times the output by the longest or shortest input after skips", () => {
