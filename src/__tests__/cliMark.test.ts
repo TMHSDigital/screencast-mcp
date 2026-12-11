@@ -39,6 +39,16 @@ describe("--mark options", () => {
   });
 });
 
+describe("--mark-env", () => {
+  it("reads the regex from the named variable, as written, and refuses a clash or an empty one", () => {
+    const parse = (argv: string[], env: NodeJS.ProcessEnv) => parseCliArgs(["record", ...argv, "--", "x"], env) as { options: RecordOptions };
+    expect(parse(["--mark-env", "SC_MARK"], { SC_MARK: "FAIL|Error & more" }).options.mark).toBe("FAIL|Error & more");
+    expect(() => parse(["--mark-env", "SC_MARK", "--mark", "vitest"], { SC_MARK: "x" })).toThrow("not both");
+    expect(() => parse(["--mark-env", "SC_MARK"], {})).toThrow("unset or empty");
+    expect(() => parse(["--mark-env", "SC_MARK"], { SC_MARK: "(" })).toThrow("--mark-env is not a valid regex");
+  });
+});
+
 describe("failureWindow", () => {
   it("puts two thirds of the window before the failure, inside the recording", () => {
     expect(failureWindow(300, 40, 30)).toEqual({ start: 20, duration: 30 });

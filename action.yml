@@ -264,7 +264,8 @@ runs:
         if ($env:SC_PERF -eq 'true') { $cliArgs += '--perf' }
         foreach ($log in ($env:SC_LOGS -split "`r?`n")) { if ($log.Trim()) { $cliArgs += @('--log', $log.Trim()) } }
         if ($env:SC_BUG_REPORT -eq 'true') { $cliArgs += '--bug-report' }
-        if ($env:SC_MARK) { $cliArgs += @('--mark', $env:SC_MARK) }
+        # By name, like the command: a regex's | and & would reach cmd.exe through npx.cmd.
+        if ($env:SC_MARK) { $cliArgs += @('--mark-env', 'SC_MARK') }
         if ($env:SC_REPLAY) { $cliArgs += @('--replay', $env:SC_REPLAY) }
         if ($env:SC_BACKEND) { $cliArgs += @('--backend', $env:SC_BACKEND) }
         if ($env:SC_QUALITY) { $cliArgs += @('--quality', $env:SC_QUALITY) }

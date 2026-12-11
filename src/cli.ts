@@ -124,6 +124,7 @@ export function isCliInvocation(argv: readonly string[]): boolean {
 interface RecordState {
   options: RecordOptions;
   commandEnv?: string;
+  markEnv?: string;
 }
 
 /**
@@ -280,11 +281,17 @@ export const RECORD_FLAGS: readonly RecordFlag[] = [
       `mark the command's output lines that match <re> (or a preset: ${Object.keys(MARK_PRESETS).join(", ")});`,
       "on failure the GIF, OCR and bug report centre on the first one",
     ],
-    actionInput: "mark",
     set: (s, v, f) => {
       markRegex(v, f);
       s.options.mark = v;
     },
+  },
+  {
+    flag: "--mark-env",
+    arg: "<NAME>",
+    help: ["--mark's regex from environment variable NAME, so | and & in it", "survive any shell"],
+    actionInput: "mark",
+    set: (s, v) => (s.markEnv = v),
   },
   {
     flag: "--command-env",
@@ -385,6 +392,13 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     const def = RECORD_FLAG_BY_NAME.get(flag);
     if (!def) throw new CliUsageError(`Unknown record option "${raw}". Run screencast-mcp --help.`);
     def.set(state, def.arg ? value() : "", flag);
+  }
+  if (state.markEnv !== undefined) {
+    if (options.mark !== undefined) throw new CliUsageError("Give the mark either with --mark or with --mark-env, not both.");
+    const re = env[state.markEnv];
+    if (re === undefined || re.trim() === "") throw new CliUsageError(`--mark-env ${state.markEnv}: the environment variable is unset or empty.`);
+    markRegex(re, "--mark-env");
+    options.mark = re;
   }
   if (options.replaySec !== undefined) {
     // Checked after the loop, so the flags can come in any order.
