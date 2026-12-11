@@ -863,7 +863,7 @@ Minimal call:
 
 **Edit Pipeline** (since v0.30.0)
 
-Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
+Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, narrate, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.
 
 Parameters:
 
@@ -1103,6 +1103,14 @@ Parameters:
 - `steps[fade].audio` (boolean)
 - `steps[freeze].at` (number; required, ≥ 0)
 - `steps[freeze].duration` (number; required, > 0, ≤ 60)
+- `steps[narrate].lines` (object[]; required, at least 1 items)
+- `steps[narrate].lines[].t` (number; ≥ 0)
+- `steps[narrate].lines[].marker` (string)
+- `steps[narrate].lines[].text` (string; required)
+- `steps[narrate].voice` (string)
+- `steps[narrate].rate` (number; ≥ 0.5, ≤ 3)
+- `steps[narrate].duck` (boolean)
+- `steps[narrate].fit` ("warn" | "freeze")
 - `steps[reverse].start` (number; required, ≥ 0)
 - `steps[reverse].end` (number; required, > 0)
 - `steps[reverse].mode` ("replace" | "boomerang")

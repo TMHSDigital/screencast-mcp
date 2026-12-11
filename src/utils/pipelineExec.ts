@@ -44,6 +44,7 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
     const { plan, chapters, markers } = req.chapters
       ? await addChapters(resolved.plan, planner, req, work, dryRun, extra.signal)
       : { plan: resolved.plan, chapters: [], markers: [] };
+    req.warnings.push(...plan.warnings);
     const detects = plan.stabilize.flatMap((s) => (s.args ? [s.args] : []));
     const result = {
       ...(args.recipe && { recipe: args.recipe, expandedSteps: steps }),

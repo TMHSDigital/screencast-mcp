@@ -20,6 +20,7 @@ import { audioMixFields } from "./mix.js";
 import { layerSchema, MAX_LAYERS } from "./layers.js";
 import { MAX_TEXT_ITEMS, textItemSchema, titleCardExtras } from "./textScene.js";
 import { enhanceOptionsSchema, transformOptionsSchema } from "./transform.js";
+import { MAX_RATE, MIN_RATE } from "./narrate.js";
 import { cropFields, cutIdleFields, exportGifFields, exportPresetFields, musicFields, reframeFields, scaleFields, speedFields, titleCardFields, trimFields, zoomFields } from "./stepFields.js";
 
 export const pipelineStepSchema = z.discriminatedUnion("op", [
@@ -101,6 +102,14 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     audio: z.boolean().optional(),
   }),
   z.object({ op: z.literal("freeze"), at: z.number().nonnegative(), duration: z.number().positive().max(MAX_FREEZE_SEC) }),
+  z.object({
+    op: z.literal("narrate"),
+    lines: z.array(z.object({ t: z.number().nonnegative().optional(), marker: z.string().optional(), text: z.string().min(1) })).min(1),
+    voice: z.string().optional(),
+    rate: z.number().min(MIN_RATE).max(MAX_RATE).optional(),
+    duck: z.boolean().optional(),
+    fit: z.enum(["warn", "freeze"]).optional(),
+  }),
   z.object({
     op: z.literal("reverse"),
     start: z.number().nonnegative(),

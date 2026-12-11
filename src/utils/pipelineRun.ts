@@ -14,7 +14,8 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { probeMedia, hasFilter, runCapture, scriptLongFilters, runFailure } from "./ffmpeg.js";
 import { requireFilter } from "./capabilities.js";
 import { jobTimeoutMs, runAuxJob, type ToolExtra } from "./jobs.js";
-import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
+import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type NarrationAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
+import { resolveLines, synthesize, wavDurationSec } from "./narrate.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
 import { calloutFonts, prepareCalloutAssets } from "./calloutAssets.js";
 import type { CalloutAssets } from "./callout.js";
@@ -487,7 +488,11 @@ interface PipelineAssets {
   /** A text step's own font (#439): its family, and a folder holding only it. */
   textFonts: Record<number, { family: string; dir: string }>;
   layers: Record<number, LayerMedia[]>;
+  narration: Record<number, NarrationAssets>;
 }
+
+/** A dry run speaks nothing: about 15 characters a second at rate 1. */
+const estimatedSpeechSec = (text: string, rate = 1) => Math.round((text.length / 15 / rate) * 1000) / 1000;
 
 const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerCase()}${w.slice(1)}`;
 
@@ -497,7 +502,7 @@ const stepWarning = (i: number, w: string) => `Step ${i}, ${w.charAt(0).toLowerC
  * planned on the source's clock; planPipeline moves them through earlier
  * timing changes, crops and scales. */
 export async function prepareAssets(steps: readonly PipelineStep[], req: PipelineRequest, work: string, dryRun: boolean): Promise<PipelineAssets> {
-  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, textFonts: {}, layers: {} };
+  const a: PipelineAssets = { callouts: {}, fallbackFonts: [], keystrokes: {}, cursor: {}, titles: {}, texts: {}, textFonts: {}, layers: {}, narration: {} };
   for (const [i, s] of steps.entries()) {
     const prepare = ASSET_PREPARERS[s.op] as AssetPreparer<PipelineStep> | undefined;
     await prepare?.(s, { a, dryRun, i, req, work });
@@ -569,6 +574,25 @@ const ASSET_PREPARERS: { [K in PipelineStep["op"]]?: AssetPreparer<Extract<Pipel
       }),
     );
   },
+  narrate: async (s, { a, dryRun, i, req, work }) => {
+    // Times and markers are the source's; the planner moves them through earlier steps (#524).
+    const markers = s.lines.some((l) => l.marker !== undefined) ? (await markersOrChapters(req.input)).markers : [];
+    let lines;
+    try {
+      lines = resolveLines(s.lines, markers);
+    } catch (err) {
+      if (err instanceof ScreencastError) throw new ScreencastError(`step ${i + 1}: ${err.message}`, err.hint);
+      throw err;
+    }
+    if (dryRun) {
+      a.narration[i] = { lines: lines.map((l, k) => ({ ...l, file: `<narrate ${i}.${k}.wav>`, durationSec: estimatedSpeechSec(l.text, s.rate) })), voice: s.voice ?? "default voice", estimated: true };
+      return;
+    }
+    if (process.platform !== "win32") throw new ScreencastError(`step ${i + 1}: narrate speaks with the Windows speech engine, which this system does not have.`);
+    const files = lines.map((_, k) => join(work, `s${i}_line${k}.wav`));
+    const voice = await synthesize(lines.map((l, k) => ({ text: l.text, path: files[k]! })), { voice: s.voice, rate: s.rate });
+    a.narration[i] = { lines: lines.map((l, k) => ({ ...l, file: files[k]!, durationSec: wavDurationSec(readFileSync(files[k]!)) })), voice };
+  },
   title_card: (s, { a, dryRun, i, req, work }) => {
     // The text goes in a file, like title_card's, so it needs no filter escaping (#367).
     const font = resolveTextFont(s.text, { weight: s.bold === false ? "regular" : "bold", fontFile: s.fontFile });
@@ -608,6 +632,7 @@ export function makePlanner(
       layers: assets.layers,
       texts: assets.texts,
       textFonts: assets.textFonts,
+      narration: assets.narration,
       ...(req.encode && { export: req.encode }),
       ...(req.preview && { preview: { ...(req.preview.range && { range: req.preview.range }) } }),
       ...(req.intermediate && { intermediate: true }),

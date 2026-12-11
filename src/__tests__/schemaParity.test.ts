@@ -35,6 +35,7 @@ const PAIRS: Record<string, { tool: string; rename?: Record<string, string> }> =
   cursor: { tool: "cursor" },
   title_card: { tool: "title_card" },
   music: { tool: "music_bed" },
+  narrate: { tool: "narrate" },
   export_preset: { tool: "export_preset" },
   export_gif: { tool: "export_gif" },
 };
@@ -69,6 +70,7 @@ const STEP_ONLY: Record<string, string> = {
   "redact.secrets": "the step can run the OCR scan itself; the tool takes regions from find_text",
   "burn_subtitles.transcribe": "the step can transcribe first; the tool takes a subtitle file",
   "title_card.at": "the tool makes a card on its own; the step joins it to the video",
+  "narrate.fit": "the step can hold frames so a line finishes; the tool keeps the video's timing",
 };
 /** Steps with no standalone tool to match (#420 onward). */
 const PIPELINE_ONLY = ["audio", "cut", "fade", "freeze", "reverse", "color", "transform", "enhance", "fps", "overlay", "text"];

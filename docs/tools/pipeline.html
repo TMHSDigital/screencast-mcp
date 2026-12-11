@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pipeline — Screencast MCP</title>
-  <meta name="description" content="Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta name="description" content="Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, narrate, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="pipeline — Screencast MCP">
-  <meta property="og:description" content="Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
+  <meta property="og:description" content="Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, narrate, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/tools/pipeline.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -45,7 +45,7 @@
       <p class="crumbs"><a href="../">SCREENCAST-MCP</a> / <a href="./">TOOLS</a> / EDIT</p>
       <h1>Edit Pipeline</h1>
       <p class="tool-id"><code>pipeline</code></p>
-      <p class="lede">Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
+      <p class="lede">Run several edits (trim, cut, crop, scale, speed, cut_idle, redact, callout, keystroke_overlay, cursor, reframe, zoom, backdrop, audio, narrate, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.</p>
       <p class="chips"><span class="chip set">edit</span><span class="chip warn">writes</span><span class="chip warn">destructive</span><span class="chip">since v0.30.0</span></p>
     </section>
 
@@ -291,6 +291,14 @@
           <tr id="p-steps-fade.audio" class="nested d1"><td><a class="param-link" href="#p-steps-fade.audio"><code>steps[fade].audio</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
           <tr id="p-steps-freeze.at" class="nested d1"><td><a class="param-link" href="#p-steps-freeze.at"><code>steps[freeze].at</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-freeze.duration" class="nested d1"><td><a class="param-link" href="#p-steps-freeze.duration"><code>steps[freeze].duration</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0, ≤ 60</span></td></tr>
+          <tr id="p-steps-narrate.lines" class="nested d1"><td><a class="param-link" href="#p-steps-narrate.lines"><code>steps[narrate].lines</code></a> <span class="req">required</span></td><td><code class="type">object[]</code></td><td> <span class="bounds">at least 1 items</span></td></tr>
+          <tr id="p-steps-narrate.lines.t" class="nested d2"><td><a class="param-link" href="#p-steps-narrate.lines.t"><code>steps[narrate].lines[].t</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
+          <tr id="p-steps-narrate.lines.marker" class="nested d2"><td><a class="param-link" href="#p-steps-narrate.lines.marker"><code>steps[narrate].lines[].marker</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-steps-narrate.lines.text" class="nested d2"><td><a class="param-link" href="#p-steps-narrate.lines.text"><code>steps[narrate].lines[].text</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-steps-narrate.voice" class="nested d1"><td><a class="param-link" href="#p-steps-narrate.voice"><code>steps[narrate].voice</code></a></td><td><code class="type">string</code></td><td></td></tr>
+          <tr id="p-steps-narrate.rate" class="nested d1"><td><a class="param-link" href="#p-steps-narrate.rate"><code>steps[narrate].rate</code></a></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0.5, ≤ 3</span></td></tr>
+          <tr id="p-steps-narrate.duck" class="nested d1"><td><a class="param-link" href="#p-steps-narrate.duck"><code>steps[narrate].duck</code></a></td><td><code class="type">boolean</code></td><td></td></tr>
+          <tr id="p-steps-narrate.fit" class="nested d1"><td><a class="param-link" href="#p-steps-narrate.fit"><code>steps[narrate].fit</code></a></td><td><code class="type">&quot;warn&quot; | &quot;freeze&quot;</code></td><td></td></tr>
           <tr id="p-steps-reverse.start" class="nested d1"><td><a class="param-link" href="#p-steps-reverse.start"><code>steps[reverse].start</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">≥ 0</span></td></tr>
           <tr id="p-steps-reverse.end" class="nested d1"><td><a class="param-link" href="#p-steps-reverse.end"><code>steps[reverse].end</code></a> <span class="req">required</span></td><td><code class="type">number</code></td><td> <span class="bounds">&gt; 0</span></td></tr>
           <tr id="p-steps-reverse.mode" class="nested d1"><td><a class="param-link" href="#p-steps-reverse.mode"><code>steps[reverse].mode</code></a></td><td><code class="type">&quot;replace&quot; | &quot;boomerang&quot;</code></td><td></td></tr>

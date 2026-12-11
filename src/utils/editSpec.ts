@@ -103,6 +103,7 @@ function timeBound(s: PipelineStepInput): boolean {
     case "cut":
     case "callout":
     case "freeze":
+    case "narrate":
     case "reverse":
     case "text":
       return true;

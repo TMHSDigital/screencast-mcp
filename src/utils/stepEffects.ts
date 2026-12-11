@@ -39,6 +39,8 @@ const EFFECTS: Record<Op, StepEffect> = {
   speed: E("other", "none"),
   cut_idle: E("other", "none"),
   freeze: E("other", "none"),
+  // Lines are spoken over the clock as it is; fit "freeze" adds time: see stepEffect.
+  narrate: E("none", "none"),
   reverse: E("other", "none"),
   // Intro or outro, a card adds seconds the source does not have.
   title_card: E("other", "none", true),
@@ -71,6 +73,7 @@ const EFFECTS: Record<Op, StepEffect> = {
 export function stepEffect(step: PipelineStepInput): StepEffect {
   const e = EFFECTS[step.op];
   if (step.op === "enhance" && step.stabilize) return { ...e, frame: "moves" };
+  if (step.op === "narrate" && step.fit === "freeze") return { ...e, clock: "other" };
   return e;
 }
 

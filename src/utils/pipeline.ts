@@ -43,7 +43,9 @@ import { subtitlesFilter, type Cue } from "./captions.js";
 import { mapSpans, mapTime, retimeCues, type Span } from "./timeline.js";
 import { cursorSteps, transformCursor, type CursorPlan } from "./cursor.js";
 import type { PipelineStep, PipelineStepInput } from "./pipelineStep.js";
-import { fadeParts, fpsFilter, freezeParts, reverseParts } from "./effects.js";
+import { fadeParts, fpsFilter, freezeParts, reverseParts, MAX_FREEZE_SEC } from "./effects.js";
+import { placementWarnings, type Placement } from "./narrate.js";
+import { stepEffect } from "./stepEffects.js";
 import { colorParts } from "./color.js";
 import { mixFilters, mixInParts } from "./mix.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
@@ -141,9 +143,20 @@ interface PipelineOptions {
   layers?: Record<number, LayerMedia[]>;
   /** Word-style captions (#424): the step's cues and where its .ass goes. */
   words?: Record<number, { cues: Cue[]; assPath: string }>;
+  /** Each narrate step's spoken lines (#524): source-clock start, text, its
+   * WAV and spoken length, synthesized before planning. */
+  narration?: Record<number, NarrationAssets>;
   /** Where each vidstab stabilize step's motion file goes (#432); without
    * one the plan names a placeholder, which placeTrf fills in. */
   trf?: Record<number, string>;
+}
+
+/** A narrate step's lines, spoken to WAVs before planning (#524). */
+export interface NarrationAssets {
+  lines: Array<{ t: number; text: string; file: string; durationSec: number }>;
+  voice: string;
+  /** Lengths are estimates (a dry run speaks nothing). */
+  estimated?: boolean;
 }
 
 /** A stabilize step (#432): which stabilizer it uses and, for vidstab, the
@@ -186,6 +199,8 @@ export interface PipelinePlan {
   marks: Array<{ t: number; label: string }>;
   /** Stabilize steps in order (#432); run each one's `args` before `args`. */
   stabilize: StabilizePass[];
+  /** What a step found while planning that the caller should hear (#524). */
+  warnings: string[];
 }
 
 /** Where a title card's QR PNG goes: next to its text file, real or a dry run's placeholder. */
@@ -292,6 +307,7 @@ interface PlanState {
   // Source pixels -> current pixels (x * sx + ox), while only crops and scales
   // have changed the frame; null once a zoom, reframe or backdrop has.
   geo: { sx: number; sy: number; ox: number; oy: number } | null;
+  warnings: string[];
 }
 
 export function planPipeline(
@@ -348,6 +364,7 @@ export function planPipeline(
     mixedInAt: 0,
     rawMarks: [],
     geo: { sx: 1, sy: 1, ox: 0, oy: 0 },
+    warnings: [],
   };
   const mark = (t: number, label: string) => state.rawMarks.push({ t, label, ops: state.timeOps.length });
 
@@ -470,7 +487,7 @@ export function planPipeline(
   // chapters would be copied at their old times (#453).
   else if (state.timeOps.length > 0) args.push(...DROP_CHAPTERS);
   args.push(output);
-  return { args, width: state.W, height: state.H, fps: state.fps, durationSec: state.dur === null ? null : r3(state.dur), gif: state.gif, summary: state.summary, timeOps: state.timeOps, geometry: state.geo, pending: state.pending, files: state.files, marks, stabilize: state.stabilize, ...(exported && { export: exported }) };
+  return { args, width: state.W, height: state.H, fps: state.fps, durationSec: state.dur === null ? null : r3(state.dur), gif: state.gif, summary: state.summary, timeOps: state.timeOps, geometry: state.geo, pending: state.pending, files: state.files, marks, stabilize: state.stabilize, warnings: state.warnings, ...(exported && { export: exported }) };
 }
 
 /** What a step's planner reads besides the step and the plan state (#478):
@@ -553,6 +570,7 @@ const PLANNERS: { [K in PipelineStep["op"]]: (s: Extract<PipelineStep, { op: K }
   enhance: planEnhance,
   fade: planFade,
   freeze: planFreeze,
+  narrate: planNarrate,
   reverse: planReverse,
   title_card: planTitleCard,
   music: planMusic,
@@ -979,6 +997,81 @@ function planFreeze(s: Extract<PipelineStep, { op: "freeze" }>, state: PlanState
   // After its own shift: the held frame starts where the freeze is.
   mark(s.at, `step ${at} freeze`);
   state.summary.push(`freeze ${s.duration}s at ${s.at}s`);
+}
+
+/** Spoken lines (#524), timed on the source's clock and moved through the
+ * trims, cuts and speed changes before this step, like markers. fit
+ * "freeze" holds the frame where a line would overrun the next one or the
+ * end, so the video waits for it; "warn" (default) only says so. The lines
+ * are laid over the audio as it is here, which is ducked under them. */
+function planNarrate(s: Extract<PipelineStep, { op: "narrate" }>, state: PlanState, ctx: StepCtx): void {
+  const { at, i, mark, opts, steps, tag } = ctx;
+  const n = opts.narration?.[i];
+  if (!n) throw new ScreencastError(`step ${at}: narrate has no spoken lines prepared.`);
+  const later = steps.slice(i + 1).findIndex((x) => stepEffect(x).clock !== "none");
+  if (later !== -1) {
+    const x = steps[i + 1 + later]!;
+    throw new ScreencastError(`step ${at}: narrate must come after every timing change; step ${i + 2 + later} (${x.op}) would cut or stretch the voice. Move it before the narrate step.`);
+  }
+  const placed: Placement[] = [];
+  const files: string[] = [];
+  let dropped = 0;
+  let k = 0;
+  const hold = (t: number, sec: number) => {
+    const d = Math.min(sec, MAX_FREEZE_SEC);
+    const f = freezeParts(t, d, state.dur, `${tag}z${k}`);
+    // Its own label: several holds in one step must not reuse the step's.
+    state.graph.push(`${state.cur}${f.video}[${tag}z${k}v]`);
+    state.cur = `[${tag}z${k}v]`;
+    state.audio.push(f.audio);
+    state.audioReencode = true;
+    if (state.dur !== null) state.dur += d;
+    state.timeOps.push({ op: "shift", sec: d, at: t });
+    mark(t, `step ${at} narrate hold`);
+    k++;
+  };
+  for (const line of n.lines) {
+    let t = mapTime(line.t, state.timeOps);
+    if (t === null || (state.dur !== null && t >= state.dur)) {
+      dropped++;
+      continue;
+    }
+    const prev = placed[placed.length - 1];
+    const over = prev ? prev.t + prev.durationSec - t : 0;
+    if (s.fit === "freeze" && over > 0.05) {
+      hold(t, over);
+      t = mapTime(line.t, state.timeOps)!;
+    }
+    placed.push({ t: r3(t), text: line.text, durationSec: line.durationSec });
+    files.push(line.file);
+  }
+  if (placed.length === 0) throw new ScreencastError(`step ${at}: no narrate line falls inside the video as it is at this step.`);
+  const last = placed[placed.length - 1]!;
+  if (s.fit === "freeze" && state.dur !== null && last.t + last.durationSec > state.dur + 0.05) hold(state.dur, last.t + last.durationSec - state.dur);
+  if (dropped > 0) state.warnings.push(`Step ${at}: ${dropped} narrate line(s) fall outside the video after the earlier steps and are not spoken.`);
+  if (state.dur !== null) state.warnings.push(...placementWarnings(placed, state.dur).map((w) => `Step ${at}: ${w}`));
+
+  if (state.hasAudio && (s.duck ?? true)) {
+    // About -12 dB under the voice while each line plays.
+    const spans = placed.map((p) => `between(t,${p.t},${r3(p.t + p.durationSec)})`).join("+");
+    state.audio.push(`volume=0.25:enable='${spans}'`);
+  }
+  if (!state.hasAudio) {
+    if (state.dur === null) throw new ScreencastError(`step ${at}: narrate over a video without audio needs its length, which could not be read.`);
+    // Silence of the video's length to lay the voice over, as an audio step does (#456).
+    state.graph.push(`anullsrc=channel_layout=stereo:sample_rate=${DEFAULT_AUDIO_RATE},atrim=duration=${r3(state.dur)}[${tag}q]`);
+    state.audioIn = `[${tag}q]`;
+    state.audio.length = 0;
+    state.hasAudio = true;
+  }
+  const mixIn = mixInParts({ add: placed.map((p, j) => ({ file: files[j]!, at: p.t })) }, state.nextInput, state.dur, tag)!;
+  state.audio.push(mixIn.fragment);
+  addInputs(state, mixIn.inputs);
+  state.mixedInAt = at;
+  state.audioReencode = true;
+  state.summary.push(
+    `narrate ${placed.length} line(s), ${n.voice}${k > 0 ? `, ${k} hold(s) so lines fit` : ""}${n.estimated ? " (lengths estimated in a dry run)" : ""}`,
+  );
 }
 
 function planReverse(s: Extract<PipelineStep, { op: "reverse" }>, state: PlanState, ctx: StepCtx): void {
