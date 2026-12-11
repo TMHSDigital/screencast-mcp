@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { activeGrants, confirmCaptureMode } from "../utils/consent.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { packageVersion } from "../utils/packageRoot.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
@@ -207,6 +208,8 @@ export function register(server: McpServer): void {
         env,
         // Which tool groups this server lists (SCREENCAST_TOOLSETS, #214).
         toolsets: { enabled: toolsets.enabled, available: ["all", ...SELECTABLE_TOOLSETS] },
+        // Capture consent: the mode, and the still-capture grants the user gave this session (#522).
+        consent: { mode: confirmCaptureMode(), grants: activeGrants(server) },
       });
     },
   );

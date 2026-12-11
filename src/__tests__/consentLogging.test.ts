@@ -60,6 +60,7 @@ process.env.SCREENCAST_HOME = home;
 /** What the elicitation-capable client answers, and what it was asked. */
 let answer: ElicitResult = { action: "accept", content: {} };
 const asked: string[] = [];
+const schemas: unknown[] = [];
 const logs: LoggingMessageNotification["params"][] = [];
 let asker: Client;
 let plain: Client;
@@ -76,6 +77,7 @@ beforeAll(async () => {
   asker = new Client({ name: "asker", version: "0.0.0" }, { capabilities: { elicitation: {} } });
   asker.setRequestHandler(ElicitRequestSchema, async (req) => {
     asked.push(req.params.message);
+    schemas.push((req.params as { requestedSchema?: unknown }).requestedSchema);
     return answer;
   });
   asker.setNotificationHandler(LoggingMessageNotificationSchema, (n) => {
@@ -88,6 +90,7 @@ afterEach(() => {
   delete process.env[CONFIRM_CAPTURE_ENV];
   answer = { action: "accept", content: {} };
   asked.length = 0;
+  schemas.length = 0;
   logs.length = 0;
   captureStill.mockClear();
 });
@@ -186,6 +189,33 @@ describe("capture consent (#222, #266)", () => {
     expect(res.text).toMatch(/does not support MCP elicitation\. Nothing was captured/);
     expect(res.text).toMatch(/SCREENCAST_CONFIRM_CAPTURE=auto/);
     expect(captureStill).not.toHaveBeenCalled();
+  });
+
+  // Last in this block: the grant it makes lasts for the rest of the connection.
+  it("remembers a session grant for the same window's still captures, but recordings still ask (#522)", async () => {
+    answer = { action: "accept", content: { allow: "once" } };
+    await call(asker, "screenshot", SHOT);
+    await call(asker, "screenshot", SHOT);
+    expect(asked).toHaveLength(2); // "once" keeps no grant
+    expect(schemas[0]).toMatchObject({ properties: { allow: { default: "once" } } });
+
+    answer = { action: "accept", content: { allow: "session" } };
+    await call(asker, "screenshot", SHOT);
+    expect(asked).toHaveLength(3);
+    for (let i = 0; i < 3; i++) expect((await call(asker, "screenshot", SHOT)).isError).toBe(false);
+    expect(asked).toHaveLength(3); // the grant answered these
+    expect(captureStill).toHaveBeenCalledTimes(6);
+
+    // Another target is not covered; neither is a recording of the granted window.
+    answer = { action: "decline" };
+    expect((await call(asker, "screenshot", { target: "region:0,0,200,100", returnImage: false })).text).toMatch(/declined/);
+    expect((await call(asker, "start_recording", { target: "window:notes", maxDurationSec: 5 })).text).toMatch(/declined/);
+    expect(schemas.at(-1)).toEqual({ type: "object", properties: {} });
+    // `always` asks every time, grant or not, and offers no grant.
+    process.env[CONFIRM_CAPTURE_ENV] = "1";
+    expect((await call(asker, "screenshot", SHOT)).text).toMatch(/declined/);
+    expect(schemas.at(-1)).toEqual({ type: "object", properties: {} });
+    expect(asked).toHaveLength(6);
   });
 });
 

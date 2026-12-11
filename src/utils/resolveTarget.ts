@@ -16,7 +16,7 @@ import { parseTarget, validateRegionOnDesktop, type Target } from "./targets.js"
 import { getMonitors, type Monitor } from "./monitors.js";
 import { getRawWindows, MinimizedWindowError, resolveWindowBounds, selectWindow, type WindowBounds } from "./windows.js";
 import { wgcAvailable } from "./ffmpeg.js";
-import { confirmCapture } from "./consent.js";
+import { confirmCapture, describeTarget, type GrantScope } from "./consent.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CaptureBackend } from "./sessions.js";
 import { chooseBackend, isOccluded, minimizeWindow, pinWindow, restoreWindow, type CaptureMode, type WindowPin } from "./windowControl.js";
@@ -171,12 +171,23 @@ export async function prepareWithConsent(
   const prep = await prepareCapture(spec, {
     ...opts,
     beforeRestore: async (w) => {
-      await confirmCapture(server, prompt(w) + RESTORE_NOTE, opts.signal);
+      await confirmCapture(server, prompt(w) + RESTORE_NOTE, opts.signal, { key: `hwnd:${w.hwnd}`, label: describeTarget(spec, w) });
       asked = true;
     },
   });
-  if (!asked) await confirmCapture(server, prompt(prep.resolved.window), opts.signal);
+  if (!asked) await confirmCapture(server, prompt(prep.resolved.window), opts.signal, grantScope(spec, prep.resolved));
   return prep;
+}
+
+/** What a still-capture grant is keyed on (#522): the window handle, or the
+ * resolved screen rectangle; never the query, so "window:no" cannot borrow a
+ * grant given to another window. A window without a handle gets none. */
+export function grantScope(spec: string, resolved: ResolvedTarget): GrantScope | undefined {
+  const w = resolved.window;
+  if (w) return w.hwnd === undefined ? undefined : { key: `hwnd:${w.hwnd}`, label: describeTarget(spec, w) };
+  const t = resolved.target;
+  const key = t.kind === "region" ? `region:${t.x},${t.y},${t.w},${t.h}` : t.kind === "monitor" ? `monitor:${t.index}` : t.kind;
+  return { key, label: describeTarget(spec) };
 }
 
 /** Minimize a window this capture restored, once the capture is over (#387).
