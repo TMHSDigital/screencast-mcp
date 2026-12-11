@@ -13,9 +13,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { planPipeline, type NarrationAssets, type PipelineStep } from "../utils/pipeline.js";
 import { stepEffect } from "../utils/stepEffects.js";
-import { binaryWorks, runFfmpeg } from "../utils/ffmpeg.js";
+import { binaryWorks, runCapture, runFfmpeg } from "../utils/ffmpeg.js";
+import { prepareAssets } from "../utils/pipelineRun.js";
 
-const SRC = { width: 320, height: 240, fps: 30, durationSec: 20, hasAudio: true };
+const SRC: { width: number; height: number; fps: number; durationSec: number | null; hasAudio: boolean } = { width: 320, height: 240, fps: 30, durationSec: 20, hasAudio: true };
 const graphOf = (args: string[]) => args[args.indexOf("-filter_complex") + 1]!;
 
 const narration = (lines: Array<[number, number]>): NarrationAssets => ({
@@ -89,6 +90,36 @@ describe("pipeline narrate step (#524)", () => {
     expect(p.args).toContain("[aout]");
   });
 
+  it("leaves the audio alone with duck: false", () => {
+    expect(graphOf(plan([narrate({ duck: false })], [[2, 1]]).args)).not.toContain("volume=0.25");
+  });
+
+  it("refuses when every line was cut away, and over silence of unknown length", () => {
+    expect(() => plan([{ op: "trim", start: 10, end: 15 }, narrate()], [[2, 1]])).toThrow("step 2: no narrate line falls inside the video as it is at this step.");
+    expect(() => plan([narrate()], [[2, 1]], { ...SRC, hasAudio: false, durationSec: null })).toThrow("narrate over a video without audio needs its length");
+  });
+
+  it("caps a hold at 60 s and still warns about the rest", () => {
+    const p = plan([narrate({ fit: "freeze" })], [[19, 90]]);
+    expect(graphOf(p.args)).toContain("tpad=stop_mode=clone:stop=-1,trim=end=80");
+    expect(p.durationSec).toBe(80);
+    expect(p.warnings).toHaveLength(1);
+    expect(p.warnings[0]).toMatch(/runs 29s past the end of the video/);
+  });
+
+  it("refuses to speak off Windows, outside a dry run", async () => {
+    const real = process.platform;
+    Object.defineProperty(process, "platform", { value: "linux" });
+    try {
+      const req = { input: "in.mp4", warnings: [] as string[] } as unknown as Parameters<typeof prepareAssets>[1];
+      await expect(prepareAssets([narrate({ lines: [{ t: 1, text: "Hi" }] })], req, tmpdir(), false)).rejects.toThrow("step 1: narrate speaks with the Windows speech engine");
+      // A dry run still plans, with estimated lengths.
+      expect((await prepareAssets([narrate({ lines: [{ t: 1, text: "Hi" }] })], req, tmpdir(), true)).narration[0]!.estimated).toBe(true);
+    } finally {
+      Object.defineProperty(process, "platform", { value: real });
+    }
+  });
+
   it("refuses timing changes after it, and an unprepared step", () => {
     expect(() => plan([narrate(), { op: "speed", factor: 2 }], [[1, 1]])).toThrow(/step 1: narrate must come after every timing change; step 2 \(speed\)/);
     expect(() => plan([narrate(), { op: "scale", width: 160 }], [[1, 1]])).not.toThrow();
@@ -98,6 +129,56 @@ describe("pipeline narrate step (#524)", () => {
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
+
+describe.skipIf(!(binaryWorks(FFMPEG) && binaryWorks(FFPROBE)))("pipeline narrate graphs run through real ffmpeg (#540)", { timeout: 120_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc-pnarrate-run-"));
+  const withAudio = join(dir, "av.mp4");
+  const silent = join(dir, "v.mp4");
+  // Sine tones stand in for spoken lines, so this needs no speech engine.
+  const tone = (name: string, sec: number) => join(dir, `${name}-${sec}.wav`);
+  const streams = async (f: string) => {
+    const r = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", f]);
+    const s = JSON.parse(r.stdout).streams as Array<{ codec_type: string; duration: string }>;
+    return Object.fromEntries(s.map((x) => [x.codec_type, Number(x.duration)])) as { video: number; audio?: number };
+  };
+  const render = async (input: string, out: string, src: typeof SRC, step: PipelineStep, lines: Array<[number, number]>) => {
+    const n: NarrationAssets = { voice: "tone", lines: lines.map(([t, d], k) => ({ t, text: `l${k}`, file: tone(`l${k}`, d), durationSec: d })) };
+    const p = planPipeline(input, join(dir, out), [step], src, {}, "draft", { narration: { 0: n } });
+    await runFfmpeg(p.args);
+    return { p, s: await streams(join(dir, out)) };
+  };
+
+  beforeAll(async () => {
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=6", "-f", "lavfi", "-i", "sine=f=440:d=6:r=48000", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", withAudio]);
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=6", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", silent]);
+    for (const [k, d] of [[0, 1], [1, 1], [0, 3], [2, 2]] as const) await runFfmpeg(["-y", "-f", "lavfi", "-i", `sine=f=${600 + k * 200}:d=${d}:r=48000`, tone(`l${k}`, d)]);
+  }, 60_000);
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const SIX = { width: 160, height: 120, fps: 30, durationSec: 6, hasAudio: true };
+
+  it("mixes two lines over the audio and keeps the length", async () => {
+    const { s } = await render(withAudio, "two.mp4", SIX, narrate(), [[1, 1], [3, 1]]);
+    expect(s.video).toBeCloseTo(6, 0);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+  });
+
+  it("holds the frame mid-video and at the end with fit freeze, video and audio alike", async () => {
+    // Line 0 (1-4 s) runs into line 1 at 3 s: a 1 s hold there. Line 2 then
+    // runs 6-8 s on what is now a 7 s video: a 1 s hold at the end (#539).
+    const { p, s } = await render(withAudio, "fit.mp4", SIX, narrate({ fit: "freeze" }), [[1, 3], [3, 1], [5, 2]]);
+    expect(p.timeOps.length).toBe(2);
+    expect(s.video).toBeCloseTo(p.durationSec!, 0);
+    expect(Math.abs(s.video - p.durationSec!)).toBeLessThan(0.1);
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+  });
+
+  it("gives a video without audio a voice track of its length", async () => {
+    const { s } = await render(silent, "silent.mp4", { ...SIX, hasAudio: false }, narrate(), [[1, 1]]);
+    expect(s.audio).toBeDefined();
+    expect(Math.abs((s.audio ?? 0) - s.video)).toBeLessThan(0.15);
+  });
+});
 
 describe.skipIf(!(binaryWorks(FFMPEG) && binaryWorks(FFPROBE)))("pipeline narrate dry run through the tool (#524)", () => {
   const home = mkdtempSync(join(tmpdir(), "sc-pnarrate-"));
