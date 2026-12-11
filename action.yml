@@ -84,6 +84,9 @@ inputs:
   logs:
     description: App log files to follow into recording.mp4.logs.jsonl, one path per line (at most 5).
     default: ""
+  mark:
+    description: "Mark the command's output lines that match this regex, or a preset (vitest, jest, playwright, mocha), as markers on the recording. When the command fails, the GIF, OCR'd errors and bug report cover the moment of the first match instead of the last seconds. Not with replay-seconds."
+    default: ""
   bug-report:
     description: "When the command fails, write a bug_report package (secret-scanned clip and GIF, steps from the event log, OCR'd errors, report.md) to bug-report/ in the output folder. Needs Windows OCR; pairs well with events, logs and perf."
     default: "false"
@@ -242,6 +245,7 @@ runs:
         SC_PERF: ${{ inputs.perf }}
         SC_LOGS: ${{ inputs.logs }}
         SC_BUG_REPORT: ${{ inputs.bug-report }}
+        SC_MARK: ${{ inputs.mark }}
         SC_REPLAY: ${{ inputs.replay-seconds }}
         SC_BACKEND: ${{ inputs.backend }}
         SC_QUALITY: ${{ inputs.quality }}
@@ -260,6 +264,7 @@ runs:
         if ($env:SC_PERF -eq 'true') { $cliArgs += '--perf' }
         foreach ($log in ($env:SC_LOGS -split "`r?`n")) { if ($log.Trim()) { $cliArgs += @('--log', $log.Trim()) } }
         if ($env:SC_BUG_REPORT -eq 'true') { $cliArgs += '--bug-report' }
+        if ($env:SC_MARK) { $cliArgs += @('--mark', $env:SC_MARK) }
         if ($env:SC_REPLAY) { $cliArgs += @('--replay', $env:SC_REPLAY) }
         if ($env:SC_BACKEND) { $cliArgs += @('--backend', $env:SC_BACKEND) }
         if ($env:SC_QUALITY) { $cliArgs += @('--quality', $env:SC_QUALITY) }

@@ -91,6 +91,10 @@ export interface RecordOptions {
   logs?: string[];
   /** On failure, package the recording with bug_report into <out>/bug-report/ (#355). */
   bugReport?: boolean;
+  /** A regex or preset name (#523): the command's output lines it matches
+   * become markers, and a failing run's GIF, OCR and bug_report centre on
+   * the first one instead of the tail. */
+  mark?: string;
   /** The command to run, as given after `--` (or the one --command-env names). */
   command: string[];
 }
@@ -140,6 +144,26 @@ const on = (key: "audio" | "elements" | "discardOnSuccess" | "redactSecrets" | "
   (s: RecordState) => {
     s.options[key] = true;
   };
+
+/** --mark presets (#523): the lines each runner's default reporter prints for
+ * a failing test, matched after colour codes are stripped. */
+export const MARK_PRESETS: Readonly<Record<string, string>> = {
+  vitest: String.raw`^\s*(FAIL\s|×\s)`,
+  jest: String.raw`^\s*(FAIL\s|●\s)`,
+  playwright: String.raw`^\s*(✘|\d+\) \[)`,
+  mocha: String.raw`^\s*\d+\) \S`,
+};
+
+/** The regex --mark names: a preset, else the text itself. */
+export function markRegex(value: string, flag = "--mark"): RegExp {
+  const source = MARK_PRESETS[value.toLowerCase()] ?? value;
+  if (source.trim() === "") throw new CliUsageError(`${flag} needs a regex or one of: ${Object.keys(MARK_PRESETS).join(", ")}.`);
+  try {
+    return new RegExp(source);
+  } catch (err) {
+    throw new CliUsageError(`${flag} is not a valid regex: ${errorMessage(err)}`);
+  }
+}
 
 export const RECORD_FLAGS: readonly RecordFlag[] = [
   {
@@ -250,6 +274,19 @@ export const RECORD_FLAGS: readonly RecordFlag[] = [
     set: on("bugReport"),
   },
   {
+    flag: "--mark",
+    arg: "<re|preset>",
+    help: [
+      `mark the command's output lines that match <re> (or a preset: ${Object.keys(MARK_PRESETS).join(", ")});`,
+      "on failure the GIF, OCR and bug report centre on the first one",
+    ],
+    actionInput: "mark",
+    set: (s, v, f) => {
+      markRegex(v, f);
+      s.options.mark = v;
+    },
+  },
+  {
     flag: "--command-env",
     arg: "<NAME>",
     help: ["run the command line in environment variable NAME instead of", "the arguments after --, so quotes and & survive any shell"],
@@ -358,6 +395,9 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     }
     if (options.backend === "wgc") {
       throw new CliUsageError("--replay needs --backend gdigrab or ddagrab (or auto), not wgc.");
+    }
+    if (options.mark !== undefined) {
+      throw new CliUsageError("--replay cannot be combined with --mark: the saved buffer's clock does not start with the run.");
     }
     if (options.perf || options.logs?.length) {
       throw new CliUsageError("--replay cannot be combined with --perf or --log: start_recording keeps no perf or log sidecars for a replay buffer.");
@@ -492,6 +532,22 @@ export function tailWindow(durationSec: number | null, lastSec: number): { start
   return { start: Math.round((durationSec - lastSec) * 1000) / 1000, duration: lastSec };
 }
 
+/** The window around a failure at `t` (#523): `lastSec` long (30 s when 0),
+ * two thirds of it before `t`, kept inside the recording. */
+export function failureWindow(durationSec: number, t: number, lastSec: number): { start: number; duration: number } {
+  const span = Math.min(lastSec > 0 ? lastSec : 30, durationSec);
+  const start = Math.min(Math.max(0, t - (span * 2) / 3), Math.max(0, durationSec - span));
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  return { start: r(start), duration: r(Math.min(span, durationSec - start)) };
+}
+
+/** Most output lines --mark turns into markers in one run. */
+const MAX_MARKS = 50;
+
+/** Colour and cursor codes, stripped before --mark matches a line. */
+// eslint-disable-next-line no-control-regex -- ESC starts the codes being stripped.
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
 /** OCR'd error lines from find_text matches: the latest first, each line
  * once, secrets masked, at most MAX_ERROR_LINES (#268). */
 export function errorLines(matches: ReadonlyArray<{ line?: unknown; text?: unknown; t?: unknown }>): string[] {
@@ -605,9 +661,28 @@ const defaultIo: CliIo = {
 
 /** Runs the command and resolves with its exit code; SIGINT/SIGTERM are
  * passed on so the recording is still stopped cleanly. */
-function runCommand(command: readonly string[]): Promise<number> {
+export function runCommand(command: readonly string[], onLine?: (line: string) => void): Promise<number> {
   return new Promise((resolveExit) => {
-    const child = spawn(commandLine(command), { shell: true, stdio: "inherit" });
+    // Output is piped only when --mark reads it (#523): it is still echoed,
+    // and FORCE_COLOR keeps most runners colouring a pipe like a terminal.
+    const child = onLine
+      ? spawn(commandLine(command), { shell: true, stdio: ["inherit", "pipe", "pipe"], env: { FORCE_COLOR: "1", ...process.env } })
+      : spawn(commandLine(command), { shell: true, stdio: "inherit" });
+    if (onLine) {
+      for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]] as const) {
+        let rest = "";
+        from?.setEncoding("utf8");
+        from?.on("data", (chunk: string) => {
+          to.write(chunk);
+          const lines = (rest + chunk).split(/\r?\n|\r/);
+          rest = lines.pop() ?? "";
+          for (const l of lines) onLine(l.replace(ANSI, ""));
+        });
+        from?.on("end", () => {
+          if (rest) onLine(rest.replace(ANSI, ""));
+        });
+      }
+    }
     const forward = (sig: NodeJS.Signals) => () => child.kill(sig);
     const onInt = forward("SIGINT");
     const onTerm = forward("SIGTERM");
@@ -653,6 +728,11 @@ export interface Evidence {
   /** With --replay: the rolling buffer's length in seconds. recording is then
    * the saved end of the run (null when it was not saved). */
   replaySec?: number;
+  /** With --mark: the matched output lines, on the video clock (#523). */
+  marks?: Array<{ t: number; label: string }>;
+  /** With --mark on a failing run: the window the GIF, OCR and bug report
+   * cover, around the first mark. */
+  focus?: { t: number; label: string; start: number; duration: number };
   warnings: string[];
 }
 
@@ -679,7 +759,7 @@ export function earlyEndWarning(status: string | null, endReason: string | null,
 
 export interface RecordDeps {
   connect: () => Promise<ToolClient>;
-  run: (command: readonly string[]) => Promise<number>;
+  run: (command: readonly string[], onLine?: (line: string) => void) => Promise<number>;
   now: () => number;
 }
 
@@ -738,9 +818,35 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       warn(`recording did not start, running the command without it: ${errorMessage(err)}`);
     }
 
+    // --mark (#523): each matching output line becomes a live marker, stamped
+    // by the server on the recording's own clock; calls run one at a time.
+    const marks: Array<{ t: number; label: string }> = [];
+    let marking: Promise<void> = Promise.resolve();
+    let matched = 0;
+    const re = opts.mark !== undefined && sessionId ? markRegex(opts.mark) : null;
+    const onLine = re
+      ? (raw: string) => {
+          const line = raw.replace(ANSI, "");
+          if (matched >= MAX_MARKS || !re.test(line)) return;
+          matched++;
+          const label = line.trim().slice(0, 200);
+          marking = marking.then(async () => {
+            try {
+              const added = await mustCall(client, "add_marker", { sessionId, label });
+              const t = (added.marker as { t?: unknown } | undefined)?.t;
+              if (typeof t === "number") marks.push({ t, label });
+            } catch (err) {
+              if (marks.length === 0) warn(`add_marker failed for --mark: ${errorMessage(err)}`);
+            }
+          });
+        }
+      : undefined;
+
     const began = deps.now();
-    evidence.exitCode = await deps.run(opts.command);
+    evidence.exitCode = await deps.run(opts.command, onLine);
     evidence.commandSec = Math.round(deps.now() - began) / 1000;
+    await marking;
+    if (opts.mark !== undefined) evidence.marks = marks;
 
     const failed = evidence.exitCode !== 0;
     const replay = opts.replaySec !== undefined;
@@ -780,7 +886,12 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       }
     }
 
-    const wanted =opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
+    const first = marks[0];
+    if (failed && first && evidence.durationSec !== null && evidence.durationSec > 0) {
+      evidence.focus = { ...first, ...failureWindow(evidence.durationSec, first.t, opts.lastSec) };
+    }
+    const window = evidence.focus ? { start: evidence.focus.start, duration: evidence.focus.duration } : tailWindow(evidence.durationSec, opts.lastSec);
+    const wanted = opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
     if (evidence.recording && wanted) {
       // Blurred copy for the shareable files (#322); the raw recording stays
       // as is. If the scan fails, the files are skipped, never made unblurred.
@@ -801,7 +912,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
         try {
           const gif = await mustCall(client, "export_gif", {
             input,
-            ...tailWindow(evidence.durationSec, opts.lastSec),
+            ...window,
             output: join(outDir, "evidence.gif"),
             overwrite: true,
           });
@@ -826,7 +937,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       if (redactedPath) rmSync(redactedPath, { force: true });
     }
     if (evidence.recording && failed && opts.ocrErrors) {
-      evidence.errors = await ocrErrors(client, evidence.recording, evidence.durationSec, opts.lastSec, outDir, warn);
+      evidence.errors = await ocrErrors(client, evidence.recording, window, outDir, warn);
     }
     if (evidence.recording && failed && opts.bugReport) {
       // The redacted repro package (#355). bug_report refuses to package
@@ -839,7 +950,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           actual: `Exited with code ${evidence.exitCode}.`,
           // bug_report's clip is at most MAX_CLIP_SEC; a longer --last would
           // fail its schema and lose the package (#489).
-          clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined,
+          ...(evidence.focus
+            ? { start: evidence.focus.start, end: Math.round((evidence.focus.start + Math.min(evidence.focus.duration, MAX_CLIP_SEC)) * 1000) / 1000 }
+            : { clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined }),
           outputDir: join(outDir, "bug-report"),
           overwrite: true,
         });
@@ -906,17 +1019,15 @@ async function redactCopy(
   return { path: String(out.outputPath), regions: regions.length };
 }
 
-/** OCR the same tail the GIF covers for error lines: find_text scans a whole
- * video, so a longer recording is first cut to its last `lastSec` seconds. */
+/** OCR the same window the GIF covers for error lines (the tail, or around
+ * the first --mark): find_text scans a whole video, so it is cut first. */
 async function ocrErrors(
   client: ToolClient,
   recording: string,
-  durationSec: number | null,
-  lastSec: number,
+  window: { start?: number; duration?: number },
   outDir: string,
   warn: (msg: string) => void,
 ): Promise<string[] | null> {
-  const window = tailWindow(durationSec, lastSec);
   let input = recording;
   let tail: string | null = null;
   try {
