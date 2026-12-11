@@ -190,8 +190,10 @@ export function startReviewServer(opts: ReviewServerOptions): Promise<ReviewServ
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const refused = reviewRequestError({ method: req.method, url: req.url, host: req.headers.host, origin: req.headers.origin }, { port, token });
     if (refused) return send(res, refused, "", "text/plain");
-    lastActivity = Date.now();
     const route = /^\/[0-9a-f]+\/([a-z]*)$/.exec((req.url ?? "").split("?")[0] ?? "")?.[1] ?? "";
+    // The page's heartbeat says it is open, not that anyone is using it, so
+    // it does not hold off the idle stop (#532).
+    if (route !== "ping") lastActivity = Date.now();
     try {
       if (req.method === "GET" && route === "") {
         return send(res, 200, hostPage(), "text/html; charset=utf-8", {

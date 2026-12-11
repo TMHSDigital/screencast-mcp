@@ -130,6 +130,21 @@ describe("startReviewServer (#467)", () => {
     await expect(server!.closed).resolves.toBe("page closed");
   });
 
+  it("stops an open page that only sends heartbeats once the idle time passes (#532)", async () => {
+    const s = await start({ idleTimeoutMs: 1500 });
+    let beating = true;
+    const beats = (async () => {
+      while (beating) {
+        await send(s.port, `${s.base}ping`, { method: "POST", origin: s.origin, body: {} }).catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    })();
+    const why = await Promise.race([server!.closed, new Promise((r) => setTimeout(() => r("still running"), 5000))]);
+    beating = false;
+    await beats;
+    expect(why).toBe("idle");
+  }, 10_000);
+
   it("stops when the page is never opened", async () => {
     await start({ openTimeoutMs: 300 });
     await expect(server!.closed).resolves.toBe("never opened");
