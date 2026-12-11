@@ -340,7 +340,9 @@
         repo ignores captured media so test recordings cannot be committed by
         accident. The server makes no network requests and has no telemetry (the
         <code>review</code> command you run yourself serves the player on 127.0.0.1
-        only, to its own page);
+        only, to its own page, and <code>setup</code> downloads only what you ask
+        for: a whisper model with <code>--whisper-model</code>, FFmpeg through winget
+        if you accept);
         anything a tool returns to your agent (frames, OCR text, event summaries)
         is sent to your model provider like any other tool result. Review frames
         before sharing a file, and use <code>redact_region</code> before anything
