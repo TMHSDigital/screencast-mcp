@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.69.0] - 2026-12-10
+
 ### Added
 
 - `pause_recording` and `resume_recording` work on `backend: "wgc"` window recordings (#316), as they do on gdigrab and ddagrab. A pause finalizes the current part; a resume starts a new window recorder on the same window, with the same frame rate, encoder, cursor and system-audio settings, for the next part, and stop_recording joins the parts. A wgc recording started before this version still cannot pause. A replay buffer and a webcam are still gdigrab/ddagrab only.
@@ -14,6 +16,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The tool list a client loads at the start of each session is 5% smaller: 121,501 bytes instead of 127,845 with every toolset on (#497). Each input and output schema carried the JSON Schema dialect line (`"$schema": "http://json-schema.org/draft-07/schema#"`, 122 copies). Without it MCP reads a schema as JSON Schema 2020-12, which validates these schemas exactly as draft-07 does, since none uses a keyword whose meaning changed between the two.
+
+### Internal
+
+- The pipeline planner shares its bookkeeping: one helper for steps that change the clock (speed, cut, cut_idle, freeze, reverse), one for extra inputs (counted from the `-i` arguments themselves), and per-op tables for the file checks and asset preparation; a test keeps the pipeline description's op list in step with the planner. The planned ffmpeg arguments are byte-identical for all 301 recorded planner calls (#478).
+- A session's in-flight state lives on its session store: the end-of-capture promises and the sidecar finalizers join the op in flight, the paused flag and the quit reason, instead of process-wide maps keyed by id (#483). `resolveSession` takes the store, so no module in `src/utils` imports the server layer (#501).
+- Tool scaffolding: temp folders come from one `withWorkDir` helper in every tool but `wait_for_change`; probed sizes from `requireSize`; the missing-libass error from `requireFilter`; and the tools are registered from one list, `src/tools/index.ts`, which a test holds to `TOOLSETS` (#500).
+- The long-running PowerShell helpers (perf sampler, window pin, repaint nudge) start through one launcher with an encoded script; the input hook's C# moved to `assets/hooks/*.cs`, which the package now ships, and compiles from byte-identical text; 286 exports nothing imported lost their `export`, and the unused synchronous ffmpeg probes were deleted (#501).
+- CI: a dispatch-only `ffmpeg-stress.yml` loops the vidstab passes on `windows-latest` with the pinned FFmpeg and keeps a minidump of any crash; the vidstab integration test retries once only on an ffmpeg access violation and leaves a warning on the run (#519). Two tests that wait on real timers got room for runner stalls.
 
 ## [0.68.1] - 2026-12-09
 
