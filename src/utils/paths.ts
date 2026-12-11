@@ -12,7 +12,7 @@
  */
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, isAbsolute, relative, resolve, sep } from "node:path";
-import { mkdirSync, existsSync, realpathSync } from "node:fs";
+import { mkdirSync, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 
 export function homeRoot(): string {
@@ -119,19 +119,35 @@ export function allowedOutputDirs(env: NodeJS.ProcessEnv = process.env): string[
 }
 
 /** The path with its deepest existing ancestor replaced by its real path, so a
- * junction or symlink inside an allowed dir cannot point a write outside it. */
-function realish(path: string): string {
+ * junction or symlink inside an allowed dir cannot point a write outside it.
+ * A link whose target does not exist yet is followed to that target: a write
+ * through it creates the target, so the target's place is what counts. */
+function realish(path: string, depth = 0): string {
   const tail: string[] = [];
   let cur = resolve(path);
   for (;;) {
     try {
-      return join(realpathSync.native(cur), ...tail.reverse());
+      return join(realpathSync.native(cur), ...[...tail].reverse());
     } catch {
+      const target = depth < MAX_LINK_HOPS ? linkTarget(cur) : null;
+      if (target !== null) return realish(join(target, ...[...tail].reverse()), depth + 1);
       const parent = dirname(cur);
       if (parent === cur) return resolve(path);
       tail.push(basename(cur));
       cur = parent;
     }
+  }
+}
+
+/** Links followed before giving up on a chain (a loop resolves nowhere). */
+const MAX_LINK_HOPS = 40;
+
+/** Where a symlink or junction at `path` points, or null when it is not one. */
+function linkTarget(path: string): string | null {
+  try {
+    return lstatSync(path).isSymbolicLink() ? resolve(dirname(path), readlinkSync(path)) : null;
+  } catch {
+    return null;
   }
 }
 

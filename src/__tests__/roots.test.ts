@@ -5,7 +5,7 @@
  * that advertises roots.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -70,6 +70,24 @@ describe("isWithin", () => {
     expect(isWithin(join(project, "..", "elsewhere", "x.mp4"), project)).toBe(false);
     expect(isWithin(`${project}-evil${"/"}x.mp4`, project)).toBe(false);
     expect(isWithin(base, project)).toBe(false);
+  });
+  it("judges a link that points at a path not created yet by where it points", (ctx) => {
+    const file = join(project, "pending.mp4");
+    const dir = join(project, "pending-dir");
+    try {
+      symlinkSync(join(elsewhere, "not-yet.mp4"), file, "file");
+      symlinkSync(join(elsewhere, "not-yet-dir"), dir, "junction");
+    } catch {
+      ctx.skip(); // creating links needs a privilege this machine may not grant
+    }
+    try {
+      expect(isWithin(file, project)).toBe(false);
+      expect(isWithin(join(dir, "x.mp4"), project)).toBe(false);
+      expect(isWithin(file, elsewhere)).toBe(true);
+    } finally {
+      rmSync(file, { force: true });
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
   it.runIf(process.platform === "win32")("ignores case on Windows", () => {
     expect(isWithin(join(project.toUpperCase(), "x.mp4"), project)).toBe(true);
