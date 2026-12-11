@@ -283,7 +283,9 @@ export function scenePoints(scenes: readonly SceneChange[], minChapterSec: numbe
 
 /** First words of a cue, for a chapter title: one line, cut at a word. */
 function cueTitle(text: string, max = 60): string {
-  const s = text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  // [^<>]: a tag holds no "<", so each try stops at the next one and a long
+  // run of unclosed "<" is linear, not quadratic.
+  const s = text.replace(/<[^<>]+>/g, "").replace(/\s+/g, " ").trim();
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
   const space = cut.lastIndexOf(" ");

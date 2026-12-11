@@ -189,6 +189,16 @@ describe("chapters (#174)", () => {
   });
 });
 
+describe("transcript chapter titles", () => {
+  it("strip tags from cue text, and stay fast on text full of unclosed brackets", () => {
+    const [p] = transcriptPoints([{ start: 0, end: 2, text: "<i>Open</i> the <b>settings</b>" }]);
+    expect(p!.title).toBe("Open the settings");
+    const started = performance.now();
+    transcriptPoints([{ start: 0, end: 2, text: "<".repeat(80_000) }]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe("pipeline chapters (#174)", () => {
   it("records trims and speed changes as time ops", () => {
     const plan = planPipeline("in.mp4", "out.mp4", [
