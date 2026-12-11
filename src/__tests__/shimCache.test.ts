@@ -1,6 +1,6 @@
 /** #393: C# shims compile once and load from a cached DLL afterwards. */
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addTypeCached, runPowerShell } from "../utils/powershell.js";
@@ -8,6 +8,7 @@ import { enumScript } from "../utils/windows.js";
 import { pinScript, restoreScript } from "../utils/windowControl.js";
 import { monitorScript } from "../utils/monitors.js";
 import { dxgiScript } from "../utils/gpu.js";
+import { buildHookScript, hookSource } from "../utils/events.js";
 
 const SRC = "public class ScProbe393{public static int Two(){return 2;}}";
 
@@ -52,4 +53,41 @@ describe("addTypeCached", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("the input hook's C# assets (#501)", () => {
+  it("fills every placeholder, in the hook script too", () => {
+    const events = hookSource("ScEvents.cs", { TYPING_GRAIN_MS: 250, TYPING_GAP_MS: 900, MISSED_INPUT_MS: 1500, MOVE_SAMPLE_MS: 100 });
+    expect(events).toContain("public static class ScEvents");
+    expect(events).toContain("double g=250;");
+    expect(events).not.toMatch(/__[A-Z_]+__/);
+    expect(events).not.toContain("\r");
+    expect(hookSource("ScElems.cs")).toContain("public static class ScElems");
+    const script = buildHookScript("C:/rec/x.events.raw", "masked", 7, { elements: true, focus: "title", hotkeys: true }, "C:\\c");
+    expect(script).toMatch(/'ScEvents-[0-9a-f]{12}\.dll'/);
+    expect(script).toMatch(/'ScElems-[0-9a-f]{12}\.dll'/);
+    expect(script).not.toMatch(/__(SCEVENTS|SCELEMS|ELEMS|PATH|MODE|PARENT|ROTATE|FOCUS|HOTKEYS|[A-Z]+_MS)__/);
+  });
+
+  // Compiles and loads both types only: nothing calls ScEvents.Run, so no
+  // input hook is installed.
+  it.skipIf(process.platform !== "win32")("compiles both C# helpers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-cs-"));
+    try {
+      const events = hookSource("ScEvents.cs", { TYPING_GRAIN_MS: 250, TYPING_GAP_MS: 900, MISSED_INPUT_MS: 1500, MOVE_SAMPLE_MS: 100 });
+      const script = [
+        addTypeCached(events, "ScEvents", dir),
+        "Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase",
+        "$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.ControlType].Assembly.Location,[System.Windows.Point].Assembly.Location)",
+        addTypeCached(hookSource("ScElems.cs"), "ScElems", dir, { referencedAssemblies: "$refs" }),
+        "[ScEvents].Name + ' ' + [ScElems].Name",
+      ].join("\n");
+      // Too long for one command line, as the real hook is: run it from a file.
+      const file = join(dir, "compile.ps1");
+      writeFileSync(file, script, "utf8");
+      expect((await runPowerShell(`Invoke-Expression ([IO.File]::ReadAllText('${file}'))`, "hook compile", { timeoutMs: 80_000 })).trim()).toBe("ScEvents ScElems");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 90_000);
 });

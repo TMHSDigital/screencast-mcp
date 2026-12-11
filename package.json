@@ -13,6 +13,7 @@
     "dist/wgcRecorder.js",
     "assets/cursor",
     "assets/fonts",
+    "assets/hooks",
     "assets/ui",
     "README.md",
     "LICENSE"
