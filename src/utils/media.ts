@@ -19,6 +19,20 @@ const DEFAULT_EDIT_QUALITY: Quality = "standard";
 
 /** A look window (#399): `start`/`end` seconds checked against the video's
  * length like a trim (end clamped to it), or null when neither is given. */
+/**
+ * The time to seek to for the frame showing at `t` (#550). A seek past the
+ * last frame's start writes nothing, so a time inside the video but after
+ * it gives the last frame, rounded down to the millisecond (rounding up
+ * would miss it again). Times at or past the end are returned as given, for
+ * the caller to refuse. Pure.
+ */
+export function frameAt(t: number, info: Pick<MediaInfo, "videoDurationSec" | "durationSec" | "fps">): number {
+  const dur = info.videoDurationSec ?? info.durationSec;
+  if (dur === null || t >= dur) return t;
+  const last = Math.max(0, Math.floor((dur - 1 / (info.fps && info.fps > 0 ? info.fps : 30)) * 1000) / 1000);
+  return Math.min(t, last);
+}
+
 export function lookWindow(
   start: number | undefined,
   end: number | undefined,

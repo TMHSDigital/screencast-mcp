@@ -4,7 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { requireInput, withWorkDir } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, alwaysOnTopField, looseOutput, stillBackendField } from "../utils/toolSpec.js";
-import { requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
+import { probeMedia, requireFfmpeg, runFfmpeg } from "../utils/ffmpeg.js";
+import { frameAt } from "../utils/media.js";
 import { captureReport, holdPin, minimizeRestored, prepareWithConsent } from "../utils/resolveTarget.js";
 import { captureStill } from "../utils/still.js";
 import { buildHighlightArgs, targetSize } from "../utils/diff.js";
@@ -127,8 +128,16 @@ export function register(server: McpServer): void {
           requireInput(args.input!);
           const isImage = IMAGE_EXTENSIONS.has(extname(args.input!).toLowerCase());
           source = join(work, "frame.png");
+          let at = args.timestamp ?? 0;
+          if (!isImage && at > 0) {
+            // A seek past the end writes nothing; one after the last frame's start gets that frame (#550).
+            const info = await probeMedia(args.input!);
+            const length = info.videoDurationSec ?? info.durationSec;
+            if (length !== null && at >= length) throw new ScreencastError(`timestamp ${at}s is past the end of the ${length}s video.`);
+            at = frameAt(at, info);
+          }
           await runFfmpeg(
-            ["-y", "-v", "error", ...(isImage ? [] : ["-ss", String(args.timestamp ?? 0)]), "-i", args.input!, "-frames:v", "1", ...stillOutput(source)],
+            ["-y", "-v", "error", ...(isImage ? [] : ["-ss", String(at)]), "-i", args.input!, "-frames:v", "1", ...stillOutput(source)],
             60_000,
             { signal: extra.signal },
           );

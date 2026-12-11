@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { okResponse } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg } from "../utils/ffmpeg.js";
+import { probeMedia, requireFfmpeg } from "../utils/ffmpeg.js";
 import { DEFAULT_ANIM_FPS, DEFAULT_ANIM_WIDTH, DEFAULT_MAX_BYTES, type AnimFormat } from "../utils/anim.js";
 import { exportAnimation } from "../utils/animExport.js";
 import { markerSpan } from "../utils/chapters.js";
@@ -45,6 +45,15 @@ export function register(server: McpServer): void {
       const output = editOutput(args.output, "anim", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
       const marked = await markerSpan(args.input, args, extra.signal);
       const start = marked.start;
+      if (start !== undefined && start > 0) {
+        // Past the last frame there is nothing to animate; say so instead of a palette error (#550).
+        const info = await probeMedia(args.input);
+        const length = info.videoDurationSec ?? info.durationSec;
+        const last = length === null ? null : length - 1 / (info.fps && info.fps > 0 ? info.fps : 30);
+        if (length !== null && last !== null && start > last) {
+          throw new ScreencastError(`start ${start}s leaves no frame: the ${length}s video's last frame starts at ${Math.max(0, Math.floor(last * 1000) / 1000)}s.`);
+        }
+      }
       const duration = marked.end !== undefined ? marked.end - (start ?? 0) : args.duration;
       return okResponse(
         await exportAnimation(

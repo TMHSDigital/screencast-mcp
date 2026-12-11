@@ -7,7 +7,7 @@ import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
-import { lookWindow } from "../utils/media.js";
+import { frameAt, lookWindow } from "../utils/media.js";
 import { buildSampleByFpsArgs, pickFramePrefix, buildSampleAtTimestampArgs, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD, type SceneChange, DEFAULT_MAX_FRAMES, MAX_FRAMES_CEILING } from "../utils/sampling.js";
 import { subdir, stamp, rand, sequencePattern, resolveOutputDir } from "../utils/paths.js";
 import {
@@ -143,6 +143,8 @@ export function register(server: McpServer): void {
         // Size an fps request against the video's length before writing
         // anything, so a high rate on a long recording cannot fill the disk (#80).
         const durationSec = mode === "timestamps" ? null : (await probeMedia(args.input)).durationSec;
+        // Explicit timestamps: the length tells a time after the last frame from one past the end (#550).
+        const tsInfo = mode === "timestamps" ? await probeMedia(args.input).catch(() => null) : null;
         // A window (#399): fps and scenes look only inside start-end.
         if (mode === "timestamps" && (args.start !== undefined || args.end !== undefined)) {
           throw new ScreencastError("start/end apply to modes fps and scenes; timestamps already say where to look.");
@@ -218,7 +220,7 @@ export function register(server: McpServer): void {
             // Clear any stale file at this path (reused outputDir) so existence
             // after the run reflects only what this invocation wrote.
             rmSync(out, { force: true });
-            await runFfmpeg(buildSampleAtTimestampArgs(args.input, t, out), 60_000, { signal: extra.signal });
+            await runFfmpeg(buildSampleAtTimestampArgs(args.input, tsInfo ? frameAt(t, tsInfo) : t, out), 60_000, { signal: extra.signal });
             return out;
           });
           for (const [i, out] of outs.entries()) {

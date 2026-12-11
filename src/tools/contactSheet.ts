@@ -5,7 +5,7 @@ import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure, runFfmpegBuffer } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
-import { lookWindow } from "../utils/media.js";
+import { frameAt, lookWindow } from "../utils/media.js";
 import { buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD } from "../utils/sampling.js";
 import {
   evenTimes,
@@ -38,7 +38,9 @@ async function makeThumbnail(
 ): Promise<{ outputPath: string; at: number; picked: "given" | "auto"; size: string; style: string }> {
   if (!info.width || !info.height) throw new ScreencastError(`Could not read the size of ${input}.`);
   let at = o.at;
-  if (at !== undefined && at > durationSec) throw new ScreencastError(`at ${at}s is past the end of the ${durationSec}s video.`);
+  if (at !== undefined && at >= durationSec) throw new ScreencastError(`at ${at}s is past the end of the ${durationSec}s video.`);
+  // After the last frame's start but inside the video: the last frame (#550).
+  if (at !== undefined) at = frameAt(at, info);
   if (at === undefined) {
     const win = lookWindow(args.start, args.end, durationSec);
     const base = win?.start ?? 0;
