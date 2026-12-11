@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `stop_recording` from a second server instance no longer stops a paused or resumed `backend: "wgc"` recording that another live instance owns; it refuses, as it does for gdigrab and ddagrab, instead of both instances joining the parts (#529). A wgc recording that was never paused can still be stopped from another instance through its stop file.
+
 ## [0.69.0] - 2026-12-10
 
 ### Added

@@ -648,4 +648,12 @@ describe("foreignStopRefusal (#286)", () => {
     expect(foreignStopRefusal(record({}), 1000, true)).toBeNull();
     expect(foreignStopRefusal(record({ serverPid: 999, backend: "wgc" }), 1000, true)).toBeNull();
   });
+  it("refuses another instance's wgc recording once it has parts: both would join them (#529)", () => {
+    const part = { path: "out.mp4", startMs: 1, durationSec: 3 };
+    // Paused: the owner holds the parts; resumed: a later part is recording.
+    expect(foreignStopRefusal(record({ serverPid: 999, backend: "wgc", status: "paused", segments: { parts: [part] } }), 1000, true)).toMatch(/another running/);
+    expect(foreignStopRefusal(record({ serverPid: 999, backend: "wgc", segments: { parts: [part], current: { path: "out.mp4.parts/1.mp4", startMs: 2 } } }), 1000, true)).toMatch(/another running/);
+    // One part still recording: the stop-file handoff still applies.
+    expect(foreignStopRefusal(record({ serverPid: 999, backend: "wgc", segments: { parts: [], current: { path: "out.mp4", startMs: 1 } } }), 1000, true)).toBeNull();
+  });
 });

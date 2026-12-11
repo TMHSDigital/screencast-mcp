@@ -51,14 +51,17 @@ export function isForeignLiveRecording(
 /** Why this server must not stop a record, or null when it may. Another live
  * instance's gdigrab/ddagrab capture can only be force-killed from here,
  * which leaves both processes finalizing (and joining paused segments) at
- * once; a wgc recording is handed over through its stop file instead (#182).
+ * once; a wgc recording is handed over through its stop file instead (#182),
+ * but only while it is one uninterrupted part: once paused or resumed it has
+ * parts that both instances would join, as for the other backends (#529).
  * Pure (#286). */
 export function foreignStopRefusal(
   record: SessionRecord,
   currentServerPid: number,
   ownerIsAlive: boolean,
 ): string | null {
-  if (record.backend === "wgc" || !isForeignLiveRecording(record, currentServerPid, ownerIsAlive)) return null;
+  const singlePartWgc = record.backend === "wgc" && record.status !== "paused" && !(record.segments?.parts.length ?? 0);
+  if (singlePartWgc || !isForeignLiveRecording(record, currentServerPid, ownerIsAlive)) return null;
   return (
     `Recording ${record.id} belongs to another running screencast-mcp instance (pid ${record.serverPid}). ` +
     "Stop it from the client connected to that instance; closing that instance also finalizes it."
