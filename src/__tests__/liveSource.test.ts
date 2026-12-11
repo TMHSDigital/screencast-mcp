@@ -45,6 +45,19 @@ describe("liveEvents", () => {
     expect(ev.map((e) => [e.type, e.t])).toEqual([["down", 0.5], ["up", 0.6]]);
     expect(() => liveEvents(base({ events: { path: "x", keys: "masked" } }))).toThrow(/no live event log/);
   });
+
+  it("cuts a pause out of the clock, as stop_recording does", () => {
+    const raw = join(home, "paused.events.raw");
+    // Part 1 ran 1.0-3.0 s epoch, paused until 5.0 s, part 2 runs since.
+    writeFileSync(raw, "2000.0,down,300,250,left\n4000.0,down,300,250,left\n5500.0,down,300,250,left\n");
+    const rec = base({
+      videoStartMs: 3_000,
+      segments: { parts: [{ path: "p1.mp4", startMs: 1_000, durationSec: 2 }], current: { path: "p2.mp4", startMs: 5_000 } } as never,
+      events: { path: join(home, "paused.events.jsonl"), keys: "masked", raw, frame: { x: 100, y: 50, w: 640, h: 360 } },
+    });
+    // The click during the pause (4.0 s) is dropped; the one after it lands 0.5 s into part 2.
+    expect(liveEvents(rec, 6_000).map((e) => e.t)).toEqual([1, 2.5]);
+  });
 });
 
 describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#527)", { timeout: 120_000 }, () => {
@@ -102,6 +115,43 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
     expect(readdirSync(tmpdir()).filter((n) => n.startsWith("screencast-live-"))).toEqual([]);
   });
 
+  it("keeps explicit start/end, notes a resumed part, and reads finished or unknown sessions plainly", async () => {
+    const { getStore } = await import("../context.js");
+    const store = getStore();
+    const src = await lookSource(store, { sessionId: "live-done", start: 2, end: 4 });
+    expect([src.start, src.end]).toEqual([2, 4]);
+    src.cleanup();
+    store.create(base({ id: "live-resumed", segments: { parts: [{ path: "p1.mp4", startMs: 1, durationSec: 2 }], current: { path: finished, startMs: 5 } } as never }));
+    const resumed = await lookSource(store, { sessionId: "live-resumed" });
+    expect(resumed.live?.note).toMatch(/since the last resume/);
+    resumed.cleanup();
+    store.create(base({ id: "live-stopped", status: "stopped", outputPath: finished }));
+    const stopped = await lookSource(store, { sessionId: "live-stopped" });
+    expect(stopped).toMatchObject({ input: finished });
+    expect(stopped.live).toBeUndefined();
+    await expect(lookSource(store, { sessionId: "nope" })).rejects.toThrow('No session with id "nope".');
+  });
+
+  it("refuses a copy with no readable video yet, and leaves no temp folder", async () => {
+    const { getStore } = await import("../context.js");
+    const empty = join(home, "header-only.mp4");
+    writeFileSync(empty, Buffer.from("000000186674797069736f6d0000020069736f6d69736f32", "hex"));
+    getStore().create(base({ id: "live-unreadable", outputPath: empty }));
+    const before = readdirSync(tmpdir()).filter((n) => n.startsWith("screencast-live-"));
+    await expect(lookSource(getStore(), { sessionId: "live-unreadable" })).rejects.toThrow("no readable video yet");
+    expect(readdirSync(tmpdir()).filter((n) => n.startsWith("screencast-live-"))).toEqual(before);
+  });
+
+  it("gives a poster and explicit timestamps no default window", async () => {
+    const poster = await call("contact_sheet", { sessionId: "live-done", poster: true, returnImage: false });
+    expect(poster.isError, poster.text).toBe(false);
+    expect(poster.data.warnings).toBeUndefined();
+    const at = await call("sample_frames", { sessionId: "live-done", timestamps: [1, 2], returnImages: false });
+    expect(at.isError, at.text).toBe(false);
+    expect(at.data.window).toBeUndefined();
+    expect(at.data.frameCount).toBe(2);
+  });
+
   it("refuses a replay session, one that wrote nothing yet, and both input and sessionId", async () => {
     expect((await call("contact_sheet", { sessionId: "live-replay" })).text).toContain("save_replay");
     expect((await call("sample_frames", { sessionId: "live-empty", fps: 1 })).text).toContain("has written nothing yet");
@@ -123,7 +173,14 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
   it("reads frames and a sheet from a file ffmpeg is still appending to", async () => {
     // Big enough frames that ffmpeg's write buffer flushes within a second, as a screen capture's do.
     writer = spawn(FFMPEG, ["-v", "error", "-y", "-re", "-f", "lavfi", "-i", "testsrc2=s=640x480:r=30", "-t", "30", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", ...FRAGMENTED_MP4, growing], { stdio: "ignore" });
-    await new Promise((r) => setTimeout(r, 4_000));
+    // Wait until the written prefix holds over a second of video, with a deadline.
+    const { probeMedia } = await import("../utils/ffmpeg.js");
+    for (const deadline = Date.now() + 20_000; ; ) {
+      const d = existsSync(growing) ? await probeMedia(growing).then((i) => i.durationSec ?? 0, () => 0) : 0;
+      if (d > 1.5) break;
+      if (Date.now() > deadline) throw new Error("the writer produced no readable second in 20 s");
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const sheet = await call("contact_sheet", { sessionId: "live-grow", count: 4, returnImage: false });
     expect(sheet.isError, sheet.text).toBe(false);
     const recorded = (sheet.data.live as { recordedSec: number }).recordedSec;
