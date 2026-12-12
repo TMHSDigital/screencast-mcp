@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A pipeline with a `redact { secrets: true }` that finds nothing, before a `zoom` that follows or rings clicks (or an overlay layer with `avoid`), no longer fails with "Internal: missing clicks" after the scan; the clicks stay with their step when the empty redact is dropped (#554).
 - A title card or `backdrop` with a gradient now draws the same gradient every time, top to bottom (or corner to corner). Its end point sat one pixel past the edge, so ffmpeg picked a random one on each render, and now and then drew the card in the first colour only (#553).
 
 ## [0.71.0] - 2026-12-12

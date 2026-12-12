@@ -32,7 +32,8 @@ vi.mock("../utils/track.js", async (orig) => ({
 
 import { addChapters, checkSteps, clockOps, mapBox, prepareAssets, resolveSecrets, secretsFrame, unmapTime, writeSidecars, type PipelineRequest } from "../utils/pipelineRun.js";
 import { bundledFontPath } from "../utils/fonts.js";
-import type { PipelinePlan } from "../utils/pipeline.js";
+import { planPipeline, type PipelinePlan } from "../utils/pipeline.js";
+import { followSteps } from "../utils/pipelineExec.js";
 import type { PipelineStepInput } from "../utils/pipelineStep.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sc-pipeline-run-"));
@@ -103,6 +104,33 @@ describe("resolveSecrets", () => {
     await resolveSecrets(req, true);
     expect(req.steps).toBe(asked);
     expect(asked[0]).toEqual({ op: "redact", secrets: true, regions: [box] });
+  });
+});
+
+describe("clicks after a secret scan that finds nothing (#554)", () => {
+  it("stay with their zoom step when the empty redact is dropped", async () => {
+    writeFileSync(`${input}.events.jsonl`, `${JSON.stringify({ t: 2, type: "down", x: 100, y: 80, inFrame: true, button: "left" })}\n`);
+    try {
+      scan.hits = [];
+      const req = request([{ op: "redact", secrets: true }, { op: "zoom", follow: "clicks" }]);
+      const checked = checkSteps(req.steps, input);
+      expect(Object.keys(checked)).toEqual(["1"]);
+      const steps = await resolveSecrets(req, false);
+      expect(steps.map((s) => s.op)).toEqual(["zoom"]);
+      const clicks = followSteps(checked, req.steps, steps);
+      expect(clicks).toEqual({ 0: checked[1] });
+      // Keyed by the old position, the zoom (now step 1) found no clicks.
+      expect(() => planPipeline(input, req.output, steps, req.src, {}, "standard", { clicks: checked })).toThrow(/missing clicks/);
+      expect(() => planPipeline(input, req.output, steps, req.src, {}, "standard", { clicks })).not.toThrow();
+    } finally {
+      rmSync(`${input}.events.jsonl`, { force: true });
+    }
+  });
+
+  it("drop a step's value when the step itself is gone", () => {
+    const a = { op: "a" };
+    const b = { op: "b" };
+    expect(followSteps({ 0: "x", 1: "y" }, [a, b], [b])).toEqual({ 0: "y" });
   });
 });
 

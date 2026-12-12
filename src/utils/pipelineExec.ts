@@ -25,9 +25,13 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
   const { ffmpeg } = requireFfmpeg();
   const dryRun = args.dryRun ?? false;
   const req = await resolveRequest(args);
-  const clicks = checkSteps(req.steps, req.input);
+  const checked = checkSteps(req.steps, req.input);
   const idle = await scanIdle(ffmpeg, req, extra.signal);
-  const steps = pickStabilizers(await resolveSecrets(req, dryRun, extra.signal));
+  const resolved = await resolveSecrets(req, dryRun, extra.signal);
+  // A secrets redact that found nothing is dropped, so later steps move up:
+  // the clicks follow their step, not its old position (#554).
+  const clicks = followSteps(checked, req.steps, resolved);
+  const steps = pickStabilizers(resolved);
   const work = mkdtempSync(join(tmpdir(), "screencast-pipeline-"));
   // Two-pass stats stay in the temporary folder (#428).
   if (req.encode) req.encode.passlog = join(work, "pass");
@@ -98,6 +102,17 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
 
 /** Choose each stabilize step's method (#432): vidstab when this ffmpeg has
  * both of its filters, else deshake; asking for vidstab without them fails. */
+/** Per-step values keyed by position in `before`, re-keyed by where the same
+ * step object sits in `after` (a subset of it, in order). */
+export function followSteps<T>(byIndex: Record<number, T>, before: readonly unknown[], after: readonly unknown[]): Record<number, T> {
+  const out: Record<number, T> = {};
+  for (const [k, v] of Object.entries(byIndex)) {
+    const j = after.indexOf(before[Number(k)]);
+    if (j >= 0) out[j] = v;
+  }
+  return out;
+}
+
 export function pickStabilizers(steps: PipelineStep[], has: (filter: string) => boolean = hasFilter): PipelineStep[] {
   let vidstab: boolean | undefined;
   return steps.map((s, i) => {
