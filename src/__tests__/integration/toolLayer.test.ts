@@ -583,7 +583,7 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     const outside = mkdtempSync(join(tmpdir(), "sc-outside-"));
     /** Extension a tool accepts for `output`, when not .mp4. */
     const EXT: Record<string, string> = {
-      convert: ".gif", export_gif: ".gif", extract_audio: ".wav", translate_subtitles: ".srt",
+      convert: ".gif", export_gif: ".gif", extract_audio: ".wav", translate_subtitles: ".srt", transcribe: ".srt",
       step_guide: ".md", screen_diff: ".png", contact_sheet: ".png", chapters: ".mp4",
     };
     /** Extra arguments that take a case past its read-only path to the write. */

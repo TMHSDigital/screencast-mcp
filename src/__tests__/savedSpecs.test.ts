@@ -3,7 +3,7 @@
  * schemas as a live call, so a value a call would refuse is refused from a
  * spec too.
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { parseEditSpec } from "../utils/editSpec.js";
 import { ScreencastError } from "../utils/errors.js";
+
+// The spec is checked before ffmpeg is used, so the test runs where none is
+// installed (the publish job).
+vi.mock("../utils/ffmpeg.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/ffmpeg.js")>()),
+  requireFfmpeg: () => ({ ffmpeg: "ffmpeg", ffprobe: "ffprobe" }),
+}));
 
 const home = mkdtempSync(join(tmpdir(), "sc-specs-"));
 process.env.SCREENCAST_HOME = home;

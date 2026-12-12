@@ -44,6 +44,10 @@ vi.mock("../utils/ffmpeg.js", async (orig) => ({
 
 const dir = mkdtempSync(join(tmpdir(), "sc-transcribe-"));
 process.env.SCREENCAST_HOME = dir;
+// Full paths, so ffmpeg.ts does not look the bare names up on PATH (the
+// publish job has none); spawnSync above answers for them.
+process.env.FFMPEG_PATH = join(dir, "ffmpeg.exe");
+process.env.FFPROBE_PATH = join(dir, "ffprobe.exe");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("transcribe progress (#494)", () => {
