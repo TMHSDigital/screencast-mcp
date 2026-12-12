@@ -25,7 +25,7 @@ import { captureReport, holdPin, minimizeRestored, prepareCapture, resolveCaptur
 import { chooseBackend, type WindowPin } from "../utils/windowControl.js";
 import { resolveLoopbackDevice, resolveVideoDevice } from "../utils/audioDevices.js";
 import { confirmCapture, describeTarget } from "../utils/consent.js";
-import { resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
+import { assertReplaceAllowed, resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
 import { beginStart, getStore } from "../context.js";
 import { killPid, serverIdentity, type SessionRecord, type SessionStore } from "../utils/sessions.js";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -52,7 +52,7 @@ import {
   watchStderr,
   type CaptureWatch,
 } from "../utils/recorder.js";
-import { partsDir, webcamPartPath, type SegmentCapture, type WgcSegment } from "../utils/pause.js";
+import { partsDir, webcamOutputPath, webcamPartPath, type SegmentCapture, type WgcSegment } from "../utils/pause.js";
 import { WGC_NO_FRAME } from "../utils/wgc.js";
 import { basename, dirname, join } from "node:path";
 import { diskCheck, freeBytesFor } from "../utils/storage.js";
@@ -434,6 +434,10 @@ async function prepareStart(server: McpServer, args: StartArgs, extra: Extra, co
   const quality: Quality = (args.quality as Quality) ?? DEFAULT_QUALITY;
   const maxDurationSec = resolveMaxDuration(args.maxDurationSec);
   const output = resolveOutput(args.output, subdir("recordings"), `rec-${stamp()}-${rand()}.mp4`, args.overwrite);
+  // What the recording writes beside its output, the webcam file and the
+  // parts folder (removed when it ends), obeys the output's guard (#256).
+  if (args.webcam) assertReplaceAllowed(webcamOutputPath(output), args.overwrite);
+  assertReplaceAllowed(partsDir(output), args.overwrite);
   // A nearly full drive fails partway with a write error (#354).
   const disk = diskCheck(await freeBytesFor(dirname(output)));
   if (disk.refuse) throw new ScreencastError(disk.refuse, "Free some space (delete_recording removes old recordings), or record to another drive with output.");

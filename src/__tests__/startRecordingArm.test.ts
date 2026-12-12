@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -161,6 +161,21 @@ describe("start_recording consent (#480)", () => {
     expect(String(r.data?.backendNote ?? "")).not.toBe("");
     expect(asked).toHaveLength(1);
     await call("stop_recording", { sessionId: r.data!.sessionId as string });
+  });
+});
+
+describe("start_recording beside an existing file", () => {
+  it("does not replace a webcam file or a parts folder without overwrite", async () => {
+    const out = join(home, "talk.mp4");
+    writeFileSync(join(home, "talk.webcam.mp4"), "their camera take");
+    const cam = await call("start_recording", { target: "full", output: out, webcam: {} });
+    expect(cam.isError).toBe(true);
+    expect(cam.text).toContain("talk.webcam.mp4");
+    mkdirSync(`${out}.parts`);
+    const parts = await call("start_recording", { target: "full", output: out });
+    expect(parts.isError).toBe(true);
+    expect(parts.text).toContain(".parts");
+    expect(asked).toEqual([]);
   });
 });
 
