@@ -18,7 +18,7 @@ import { getStore, isShuttingDown } from "./context.js";
 import { errorMessage, ScreencastError } from "./utils/errors.js";
 import { runFfmpeg, probeMedia } from "./utils/ffmpeg.js";
 import { encodeInlineImages } from "./utils/images.js";
-import { tempPath } from "./utils/paths.js";
+import { assertInputAllowed, isNetworkPath, tempPath } from "./utils/paths.js";
 import { loadSavedRecipes, recipesDir, RECIPES } from "./utils/recipes.js";
 
 const json = (uri: string, value: unknown) => ({
@@ -80,7 +80,7 @@ export function registerResources(server: McpServer): void {
     { title: "Recording session", description: "One session's record.", mimeType: "application/json" },
     (uri, { id }) => {
       const s = sessionOrThrow(String(id));
-      return json(uri.href, { ...s, fileExists: existsSync(s.outputPath) });
+      return json(uri.href, { ...s, fileExists: !isNetworkPath(s.outputPath) && existsSync(s.outputPath) });
     },
   );
 
@@ -94,6 +94,8 @@ export function registerResources(server: McpServer): void {
     },
     async (uri, { id }) => {
       const s = sessionOrThrow(String(id));
+      // The path is the registry's, read outside any tool call: check it as an input.
+      assertInputAllowed(s.outputPath, "The session's recording");
       if (!existsSync(s.outputPath)) throw new ScreencastError(`Recording file not found: ${s.outputPath}`);
       const { durationSec } = await probeMedia(s.outputPath);
       const frame = tempPath(".png");

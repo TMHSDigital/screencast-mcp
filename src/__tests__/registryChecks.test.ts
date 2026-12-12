@@ -93,3 +93,33 @@ describe("a paused session's capture plan", () => {
     expect(store.get("p1")?.capture).toEqual(plan);
   });
 });
+
+describe("paths in the registry file", () => {
+  const unc = String.raw`\\host\share\x`;
+
+  it("drops sidecar paths on a network share and records whose output is on one", () => {
+    const r = checkDiskRecord({ ...base, events: { path: `${unc}.events.jsonl`, keys: "masked" }, perf: { path: `${unc}.perf.jsonl` } } as unknown as SessionRecord);
+    expect(r.events).toBeUndefined();
+    expect(r.perf).toBeUndefined();
+    const path = join(home, "sessions-remote.json");
+    writeFileSync(path, JSON.stringify([{ ...base, id: "far", status: "stopped", outputPath: `${unc}.mp4` }, { ...base, id: "near", status: "stopped" }]));
+    const store = new SessionStore(path);
+    store.load();
+    expect(store.get("far")).toBeUndefined();
+    expect(store.get("near")).toBeDefined();
+  });
+
+  it("keep a paused session's output from memory when the file is edited", async () => {
+    const path = join(home, "sessions-output.json");
+    const store = new SessionStore(path);
+    store.create({ ...base, id: "p2", capture: { target: { kind: "full" }, opts: { fps: 30, quality: "standard" } } } as unknown as SessionRecord);
+    store.markPaused("p2");
+    for (const elsewhere of [join(home, "elsewhere.mp4"), `${unc}.mp4`]) {
+      const disk = JSON.parse(readFileSync(path, "utf8")) as Array<Record<string, unknown>>;
+      disk[0]!.outputPath = elsewhere;
+      await new Promise((r) => setTimeout(r, 20));
+      writeFileSync(path, JSON.stringify(disk));
+      expect(store.get("p2")?.outputPath).toBe(out);
+    }
+  });
+});

@@ -33,6 +33,7 @@ import { isLive, type SessionStatus } from "./sessionTypes.js";
 import { LOCK_WAIT_MS, renameWithRetry, withRegistryLock } from "./fileLock.js";
 import { isReplayDir } from "./replayDir.js";
 import { partsDir } from "./sidecars.js";
+import { isNetworkPath } from "./paths.js";
 import { basename as pathBasename, resolve as resolvePath, sep } from "node:path";
 
 /** The capture backends, in the order start_recording lists them; declared
@@ -180,6 +181,13 @@ export function pruneRecords(records: SessionRecord[]): SessionRecord[] {
  */
 export function checkDiskRecord(r: SessionRecord): SessionRecord {
   const out: SessionRecord = { ...r };
+  // Sidecar paths on a network share are never this server's: drop them
+  // rather than let a later read contact that host.
+  const remote = (p: unknown) => typeof p === "string" && isNetworkPath(p);
+  if (out.events && (remote(out.events.path) || remote(out.events.raw))) delete out.events;
+  if (out.perf && remote(out.perf.path)) delete out.perf;
+  if (out.logs && remote(out.logs.path)) delete out.logs;
+  if (out.webcam && remote(out.webcam.path)) delete out.webcam;
   if (out.replay !== undefined && !(out.replay && isReplayDir(out.replay.dir))) delete out.replay;
   const image = out.processImage;
   const recorderImage =
@@ -283,6 +291,8 @@ export class SessionStore {
     // set: a record a newer version wrote must survive this one's rewrite.
     const records = data
       .filter((r): r is SessionRecord => !!r && typeof r === "object" && typeof (r as SessionRecord).id === "string" && typeof (r as SessionRecord).status === "string")
+      // A recording on a network share is never one this server wrote.
+      .filter((r) => typeof r.outputPath !== "string" || !isNetworkPath(r.outputPath))
       .map(checkDiskRecord);
     return new Map(records.map((r) => [r.id, r]));
   }
@@ -329,14 +339,22 @@ export class SessionStore {
 
   /** A session this process paused resumes from the capture plan it made,
    * held in memory, never from the copy on disk: the plan becomes ffmpeg's
-   * arguments. */
+   * arguments. Its output and sidecar paths, which resume, the segment join
+   * and a replay save write to, come from memory too, for every session this
+   * process runs or paused. */
   private keepOwnCapture(disk: Map<string, SessionRecord>): void {
-    for (const id of this.paused) {
+    const own = new Set([...this.paused, ...this.children.keys()]);
+    for (const id of own) {
       const mine = this.records.get(id);
-      const theirs = disk.get(id);
-      if (!theirs) continue;
-      if (mine?.capture) disk.set(id, { ...theirs, capture: mine.capture });
-      else if (theirs.capture) disk.set(id, { ...theirs, capture: undefined });
+      // Missing from disk too (dropped as unusable): this process's copy stands.
+      const theirs = disk.get(id) ?? mine;
+      if (!theirs || !mine) continue;
+      const kept: SessionRecord = { ...theirs, outputPath: mine.outputPath };
+      for (const key of ["webcam", "replay", "events", "perf", "logs"] as const) {
+        if (mine[key] !== undefined) (kept as unknown as Record<string, unknown>)[key] = mine[key];
+      }
+      if (this.paused.has(id)) kept.capture = mine.capture;
+      disk.set(id, kept);
     }
   }
 

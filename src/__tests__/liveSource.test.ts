@@ -167,7 +167,7 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
       await expect(lookSource(store, { sessionId: "away-done" })).rejects.toThrow(/outside the allowed directories/);
       expect(() => liveEvents(base({ events: { path: "x", keys: "masked", raw: join(away, "x.raw"), frame: { x: 0, y: 0, w: 1, h: 1 } } }))).toThrow(/outside the allowed directories/);
       const composed = await call("compose", { inputs: [{ sessionId: "away-done" }, { path: finished }] });
-      expect(composed.text).toMatch(/Input 0 .* is outside the allowed directories/);
+      expect(composed.text).toMatch(/is outside the allowed directories/);
     } finally {
       if (prev === undefined) delete process.env.SCREENCAST_ALLOWED_DIRS;
       else process.env.SCREENCAST_ALLOWED_DIRS = prev;

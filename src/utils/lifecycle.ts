@@ -11,6 +11,7 @@ import type { ChildProcess } from "node:child_process";
 import { probeDuration, requireFfmpeg } from "./ffmpeg.js";
 import { finishReplay, replayEventsPatch, type ReplayStopResult } from "./replay.js";
 import { errorMessage, ScreencastError } from "./errors.js";
+import { assertLocalPath } from "./paths.js";
 import { wgcStopFile } from "./wgc.js";
 import { encoderArgs } from "./gpu.js";
 import {
@@ -121,6 +122,7 @@ export async function joinSegments(
   tools: { ffmpeg: string; ffprobe: string },
 ): Promise<{ patch: Partial<SessionRecord>; count: number; error?: string }> {
   const parts = await finalParts(record, tools.ffprobe);
+  assertLocalPath(record.outputPath, "The recording's output");
   const res = await finishSegments(record.outputPath, parts, {
     ffmpeg: tools.ffmpeg,
     webcamOutput: record.webcam ? webcamOutputPath(record.outputPath) : undefined,
@@ -380,6 +382,7 @@ async function runStop(
       segments = { count: join.count, ...(join.error ? { error: join.error } : {}) };
     }
     // A replay buffer is saved to outputPath on request, else discarded (#197).
+    if (record.replay && opts.saveReplay) assertLocalPath(record.outputPath, "The replay's output");
     const replay = record.replay
       ? await finishReplay(record.replay, {
           save: opts.saveReplay ?? false,

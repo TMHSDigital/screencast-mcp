@@ -15,6 +15,7 @@ import {
 import { resolveSession } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
 import { isRunning, liveEvents } from "../utils/liveSource.js";
+import { assertInputAllowed } from "../utils/paths.js";
 
 /** Events returned per call unless the caller asks for more. */
 const DEFAULT_EVENT_LIMIT = 200;
@@ -82,6 +83,8 @@ export function register(server: McpServer): void {
           );
         }
         path = record.events.path;
+        // From the registry, not the call: checked as an input is.
+        assertInputAllowed(path, "The session's event log");
       } else if (args.input) {
         if (args.input.toLowerCase().endsWith(".jsonl") && !args.input.toLowerCase().endsWith(".events.jsonl")) {
           // Only the logs start_recording writes (<video>.events.jsonl); any

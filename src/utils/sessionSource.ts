@@ -7,6 +7,7 @@
  */
 import { existsSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
+import { assertInputAllowed } from "./paths.js";
 import { eventPaths } from "./events.js";
 import { readMarkers, type Marker } from "./chapters.js";
 import type { SessionRecord, SessionStore } from "./sessions.js";
@@ -31,6 +32,8 @@ export async function resolveSession(store: SessionStore, sessionId: string): Pr
     throw new ScreencastError("The recording is still running; stop_recording it first.");
   }
   await store.whenFinalized(record.id);
+  // The registry is a file, not the caller: its paths get an input's checks.
+  assertInputAllowed(record.outputPath, "The session's recording");
   if (!existsSync(record.outputPath)) throw new ScreencastError(`The session's recording is missing: ${record.outputPath}`);
   return record;
 }
@@ -59,6 +62,7 @@ export async function resolveSessionMedia(
     return { path, eventsPath: existsSync(jsonl) ? jsonl : null, markers: readMarkers(path), ...(record ? { record } : {}) };
   }
   const events = record!.events?.path;
+  if (events) assertInputAllowed(events, "The session's event log");
   return {
     path: record!.outputPath,
     eventsPath: events && existsSync(events) ? events : null,

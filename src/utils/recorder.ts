@@ -6,6 +6,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { errorMessage, ScreencastError } from "./errors.js";
+import { assertLocalPath } from "./paths.js";
 import { logMessage, StderrWatch , type CaptureStats } from "./logging.js";
 import { parseCaptureStart } from "./clock.js";
 import { buildCaptureArgs } from "./targets.js";
@@ -215,6 +216,8 @@ async function runResume(
   if (blocker) throw new ScreencastError(`Cannot resume ${record.id}: ${blocker}.`);
   const seg = record.segments!;
   const capture = record.capture!;
+  // The capture writes here (with -y): a local path only.
+  assertLocalPath(record.outputPath, "The recording's output");
   const backend: CaptureBackend = record.backend ?? "gdigrab";
   const done = recordedSec(seg.parts);
   const capSec = remainingCapSec(record.maxDurationSec, done);
