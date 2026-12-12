@@ -42,6 +42,8 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      // Only ever an .srt: this writes recognised speech, line by line.
+      if (args.output && !/\.srt$/i.test(args.output)) throw new ScreencastError("output must end in .srt.");
       requireFfmpeg();
       requireInput(args.input);
       if (!hasFilter("whisper")) {

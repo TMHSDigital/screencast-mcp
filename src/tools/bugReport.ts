@@ -17,7 +17,7 @@ import { scanVideoFrames, scanMatches, type VideoScan, DEFAULT_SCAN_FRAMES, MAX_
 import { parseEventsJsonl } from "../utils/events.js";
 import { ocrStatus, parseFfmpegVersion, versionTextAsync } from "../utils/capabilities.js";
 import { getMonitors } from "../utils/monitors.js";
-import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
+import { assertReplaceAllowed, resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
 import {
   DEFAULT_CLIP_SEC,
@@ -142,6 +142,8 @@ export function register(server: McpServer): void {
             `The folder already holds a report: ${clash.join(", ")}. Pass overwrite: true to replace it, or choose another outputDir.`,
           );
         }
+        // Replaced only where a single output could be (#256).
+        for (const p of clash) assertReplaceAllowed(p, true);
         if (!existsSync(dir)) {
           mkdirSync(dir, { recursive: true });
           createdDir = dir;

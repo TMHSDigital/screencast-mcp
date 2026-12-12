@@ -14,7 +14,7 @@ import { readFrames, scanMatches, type ReadFrame } from "../utils/ocrScan.js";
 import { resolveSessionMedia } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
 import { DEFAULT_SECRET_PATTERN } from "../utils/secrets.js";
-import { resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
+import { assertReplaceAllowed, resolveOutputDir, subdir, stamp, rand } from "../utils/paths.js";
 import {
   GUIDE_FILES,
   HTML_IMAGE_LADDER,
@@ -111,6 +111,8 @@ export function register(server: McpServer): void {
             `The folder already holds a guide: ${clash.join(", ")}. Pass overwrite: true to replace it, or choose another outputDir.`,
           );
         }
+        // Replaced only where a single output could be (#256).
+        for (const p of clash) assertReplaceAllowed(p, true);
 
         const all = inputSteps(parseEventsJsonl(readFileSync(source.eventsPath, "utf8")));
         const kept = all.slice(0, MAX_GUIDE_STEPS);
