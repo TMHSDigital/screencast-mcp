@@ -155,7 +155,7 @@ const SOURCE_OPS = new Set<PipelineStepInput["op"]>(["redact", "crop", "cursor"]
 
 /** Lay caller steps over a recipe's: a step replaces the recipe's step with
  * the same op (any export replaces the recipe's export); a trim goes first,
- * then redact, crop and cursor (in source coordinates and time); the rest go
+ * then redact, crop, cursor and an overlay that avoids clicks (in source coordinates and time); the rest go
  * before the recipe's export, in order, with music last. A title_card step
  * adds an intro or outro to any recipe. Pure. */
 export function applyOverrides(base: PipelineStepInput[], overrides: PipelineStepInput[]): PipelineStepInput[] {
@@ -174,7 +174,8 @@ export function applyOverrides(base: PipelineStepInput[], overrides: PipelineSte
     const i = out.findIndex((s, j) => j < recipeLen && !replaced.has(j) && s.op === o.op);
     // A trim goes first, so its times are the source's (as contact_sheet shows them).
     if (i === -1 && o.op === "trim") trims.push(o);
-    else if (i === -1 && SOURCE_OPS.has(o.op)) front.push(o);
+    // An overlay that avoids clicks reads the source's clicks and pixels too (#435, #619).
+    else if (i === -1 && (SOURCE_OPS.has(o.op) || (o.op === "overlay" && o.layers.some((l) => (l as { avoid?: boolean }).avoid)))) front.push(o);
     else if (i === -1) out.push(o);
     else {
       out[i] = o;

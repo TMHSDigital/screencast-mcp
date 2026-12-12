@@ -1125,7 +1125,7 @@ Parameters:
 - `steps[export_gif].maxBytes` (integer; ≥ 10000)
 - `steps[export_gif].fps` (number; > 0, ≤ 30)
 - `steps[export_gif].width` (integer; ≥ 64, ≤ 1920)
-- `recipe` (string; at most 64 characters): Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = + audio, captions, 1080p mp4; social_reel = 9:16, big captions; or a saved one (SCREENCAST_HOME/recipes/<name>.json, screencast://recipes). Given steps replace its same-op step; trim, redact, crop and cursor go first (source pixels and time).
+- `recipe` (string; at most 64 characters): Polish preset expanded to steps (see dryRun): pr_demo = cut_idle, click zoom, GIF <=10 MB; tutorial = + audio, captions, 1080p mp4; social_reel = 9:16, big captions; or a saved one (SCREENCAST_HOME/recipes/<name>.json, screencast://recipes). Given steps replace its same-op step; trim, redact, crop, cursor and an overlay that avoids clicks go first (source pixels and time).
 - `quality` ("draft" | "standard" | "high"): Encoder preset for an mp4 result (default standard).
 - `dryRun` (boolean): Return the plan (ffmpeg command, output size) without running it.
 - `output` (string): Output path; default SCREENCAST_HOME/edits.

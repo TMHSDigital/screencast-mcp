@@ -243,6 +243,16 @@ describe("recipes (#244)", () => {
     expect(applyOverrides(base, [{ op: "scale", width: 640 }]).at(-2)).toEqual({ op: "scale", width: 640 });
     expect(out).toHaveLength(base.length + 1);
   });
+  it("puts an overlay that avoids clicks ahead of the recipe's zoom, and a plain one after (#619)", () => {
+    const base = recipeSteps("pr_demo", { hasAudio: false, hasClicks: true, transcribeBlocker: null }).steps;
+    const avoid = { op: "overlay" as const, layers: [{ file: "cam.png", avoid: true }] };
+    const plain = { op: "overlay" as const, layers: [{ file: "logo.png" }] };
+    const ops = applyOverrides(base, [avoid]).map((s) => s.op);
+    expect(ops.indexOf("overlay")).toBeLessThan(ops.indexOf("zoom"));
+    const later = applyOverrides(base, [plain]).map((s) => s.op);
+    expect(later.indexOf("overlay")).toBeGreaterThan(later.indexOf("zoom"));
+  });
+
   it("adds title cards to a recipe before its export, with music after them (#367)", () => {
     const base = recipeSteps("tutorial", full).steps;
     const out = applyOverrides(base, [{ op: "music", music: "bed.mp3" }, { op: "title_card", text: "Intro" }]);
