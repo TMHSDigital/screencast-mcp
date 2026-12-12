@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Upgrade notes
 
-- `audio.device` (and `--audio-device`) must now name a loopback device, such as Stereo Mix or a virtual cable; a microphone name is refused with a pointer to `microphone`. If your loopback driver has a name the server does not recognise, list it in the new `SCREENCAST_LOOPBACK_DEVICES` setting.
+- `audio.device` must now name a loopback device, such as Stereo Mix or a virtual cable; a microphone name is refused (microphone capture is not supported). The CLI's `--audio` picks a loopback device as before. If your loopback driver has a name the server does not recognise, list it in the new `SCREENCAST_LOOPBACK_DEVICES` setting.
 - The GitHub Action now passes its record options with the new `record --args-env` option. A workflow that pins the Action's `package:` input to a CLI older than 0.71.0 must update that pin.
 - With `--redact-secrets`, the kept `recording.mp4` is now the redacted copy (solid boxes instead of blur). If the scan fails, the recording is left out and no GIF or contact sheet is made.
 - Compiled PowerShell helpers are now cached in `%LOCALAPPDATA%\screencast-mcp\shim-cache`. The old `cache` folder under `SCREENCAST_HOME` is no longer used and can be deleted.
@@ -39,7 +39,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `read_events` reads a `.jsonl` file only when it is a recording's `<name>.events.jsonl`, and returns only the known event fields.
 - Playlist and stream-list files (`.m3u8`, `.m3u`, `.hls`, `.mpd`, `.sdp`, `.ffconcat`) are refused as inputs.
 - Saved edit and timeline specs are checked with the same rules as the matching tool call, and an error names the field.
-- An armed `start_recording` (`when`) names everything it will capture in its consent question: screen, system audio device, microphone, webcam and event log.
+- An armed `start_recording` (`when`) names everything it will capture in its consent question: screen, system audio device, webcam and event log.
 - Files written next to an output (subtitles, markers, preview sheets, a recording's webcam file and parts folder) and `bug_report` and `step_guide` files follow the output's `overwrite` setting.
 - With `--redact-secrets`, the command line in `evidence.json` and the strings in the log and event files are masked too.
 - Helper programs (PowerShell, `tasklist`, `taskkill`, `where`, `explorer`, `rundll32`) are started by their full system path, and ffmpeg is found only on `PATH` or at `FFMPEG_PATH` / `FFPROBE_PATH`, never in the current folder.
