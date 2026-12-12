@@ -40,6 +40,25 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
+      # A manual dispatch skips the workflow_run gate, so it must name main
+      # and a commit CI has already passed (#559).
+      - name: Require main and a green CI run for a manual release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::A manual release runs from main only (got $GITHUB_REF)."
+            exit 1
+          fi
+          ok=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --limit 20 --json conclusion --jq 'any(.[]; .conclusion == "success")')
+          if [ "$ok" != "true" ]; then
+            echo "::error::No successful CI run for $SHA; push it and let CI pass first."
+            exit 1
+          fi
+
       - name: Read version from package.json
         id: ver
         run: |

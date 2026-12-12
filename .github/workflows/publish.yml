@@ -29,6 +29,9 @@ jobs:
 
   publish:
     needs: build-test
+    # Only a release tag publishes: release.yml dispatches this on v<version>
+    # (#559); a dispatch on a branch or another ref stops here.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
