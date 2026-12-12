@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.71.1] - 2026-12-12
+
+### Upgrade notes
+
+- `SCREENCAST_CONFIRM_CAPTURE` now reads any value other than `auto` or an off word (`0`, `false`, `no`, `off`, `never`) as `always`: every capture asks first, and a client that cannot ask captures nothing. A misspelled value used to mean `auto`. The server warns about such a value on stderr at startup.
+- `bug_report` leaves the recording's sound out of its clip unless `keepAudio: true`.
+- `record --secret-pattern` (Action input `secret-pattern`) now covers the default secrets as well as the given pattern, everywhere record scans or masks.
+- `record` on/off options given a value (`--discard-on-success=false`) now honour it, and refuse values other than true/false, 1/0, yes/no, on/off.
+
 ### Added
 
 - A pipeline `overlay` layer with `avoid: true` gets out of the way of clicks: with the recording's event log (or the step's `events`), a webcam bubble moves to a free corner 0.2 s before a logged click lands under it and goes back after 2 s with no click there, so it never covers the button being clicked and does not bounce during a burst of clicks (#435). Clicks are followed through earlier trims, cuts and speed changes; the layer takes no x, y or width keyframes of its own, and must come before a zoom, reframe, backdrop, transform or stabilize.
@@ -27,6 +36,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `screencast-mcp call`, `record` (and so the Action) and `review` no longer give up on a tool call after 60 s: an edit of a long recording, `--redact-secrets`, `--bug-report` and `--ocr-errors` used to fail with "Request timed out" and throw the work away. Calls now wait up to 6 hours, and the wait restarts while a job reports progress (#555).
 - A pipeline with a `redact { secrets: true }` that finds nothing, before a `zoom` that follows or rings clicks (or an overlay layer with `avoid`), no longer fails with "Internal: missing clicks" after the scan; the clicks stay with their step when the empty redact is dropped (#554).
 - A title card or `backdrop` with a gradient now draws the same gradient every time, top to bottom (or corner to corner). Its end point sat one pixel past the edge, so ffmpeg picked a random one on each render, and now and then drew the card in the first colour only (#553).
+
+### Security
+
+- Security hardening.
 
 ## [0.71.0] - 2026-12-12
 
