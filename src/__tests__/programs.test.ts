@@ -39,8 +39,9 @@ afterEach(() => {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
-  rmSync(root, { recursive: true, force: true });
-  rmSync(near, { recursive: true, force: true });
+  // Retried: on Windows a scanner can hold a file open for a moment (ENOTEMPTY).
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(near, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("systemProgram", () => {
