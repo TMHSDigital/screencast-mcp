@@ -221,6 +221,13 @@ describe("caller-written event logs (#437)", () => {
     expect(normalizeEvent({ t: 2, type: "key", keys: "Ctrl+S" })).toEqual({ t: 2, type: "key", keys: "Ctrl+S", x: 0, y: 0, inFrame: true });
     expect(normalizeEvent({ t: 1, type: "move", x: 5, y: 5, inFrame: false })?.inFrame).toBe(false);
   });
+  it("keeps only the fields an event has", () => {
+    expect(normalizeEvent({ t: 1, type: "key", keys: "x", payload: "other data", nested: { a: 1 } })).toEqual({ t: 1, type: "key", keys: "x", x: 0, y: 0, inFrame: true });
+    const click = normalizeEvent({ t: 2, type: "down", x: 1, y: 2, button: "left", element: { role: "Button", name: "Save", extra: "no", automationId: 7 } });
+    expect(click?.element).toEqual({ role: "Button", name: "Save" });
+    expect(normalizeEvent({ t: 3, type: "wheel", x: 1, y: 1, delta: -120, axis: "vertical" })).toMatchObject({ delta: -120, axis: "vertical" });
+    expect(normalizeEvent({ t: 4, type: "focus", app: "a.exe", title: "T", element: "not an object" })).toEqual({ t: 4, type: "focus", app: "a.exe", title: "T", x: 0, y: 0, inFrame: true });
+  });
   it("drops lines without a time, a known type, or a pointer position", () => {
     expect(normalizeEvent({ type: "down", x: 1, y: 1 })).toBeNull();
     expect(normalizeEvent({ t: 1, type: "tap", x: 1, y: 1 })).toBeNull();

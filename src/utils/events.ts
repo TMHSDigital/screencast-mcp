@@ -284,22 +284,32 @@ export function normalizeEvent(raw: unknown): InputEvent | null {
   const positioned = POSITIONED.has(e.type);
   const hasXY = typeof e.x === "number" && Number.isFinite(e.x) && typeof e.y === "number" && Number.isFinite(e.y);
   if (positioned && !hasXY) return null;
+  // Built from the known fields only: anything else on the line is not part
+  // of an event and is not passed on. An optional field of the wrong shape is
+  // dropped too (#502): a durationSec of "2" would surface as NaN in a summary.
   const out: InputEvent = {
-    ...(e as InputEvent),
+    t: e.t,
+    type: e.type,
     x: hasXY ? e.x! : 0,
     y: hasXY ? e.y! : 0,
     inFrame: typeof e.inFrame === "boolean" ? e.inFrame : true,
   };
-  // An optional field of the wrong shape is dropped rather than passed on
-  // (#502): a durationSec of "2" would surface as NaN in a summary.
+  const src = e as Record<string, unknown>;
   const fields = out as unknown as Record<string, unknown>;
   for (const key of ["button", "keys", "reason", "app", "title"]) {
-    if (fields[key] !== undefined && typeof fields[key] !== "string") delete fields[key];
+    if (typeof src[key] === "string") fields[key] = src[key];
   }
   for (const key of ["delta", "durationSec"]) {
-    if (fields[key] !== undefined && !(typeof fields[key] === "number" && Number.isFinite(fields[key]))) delete fields[key];
+    if (typeof src[key] === "number" && Number.isFinite(src[key])) fields[key] = src[key];
   }
-  if (out.axis !== undefined && out.axis !== "vertical" && out.axis !== "horizontal") delete out.axis;
+  if (e.axis === "vertical" || e.axis === "horizontal") out.axis = e.axis;
+  const el = src.element as Record<string, unknown> | undefined;
+  if (el && typeof el === "object" && typeof el.role === "string") {
+    out.element = { role: el.role };
+    for (const key of ["name", "app", "automationId"] as const) {
+      if (typeof el[key] === "string") out.element[key] = el[key] as string;
+    }
+  }
   return out;
 }
 

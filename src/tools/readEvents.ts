@@ -83,7 +83,12 @@ export function register(server: McpServer): void {
         }
         path = record.events.path;
       } else if (args.input) {
-        path = args.input.endsWith(".jsonl") ? args.input : eventPaths(args.input).jsonl;
+        if (args.input.toLowerCase().endsWith(".jsonl") && !args.input.toLowerCase().endsWith(".events.jsonl")) {
+          // Only the logs start_recording writes (<video>.events.jsonl); any
+          // other JSON Lines file is not an event log.
+          throw new ScreencastError(`${args.input} is not an event log (<recording>.events.jsonl).`, "Pass the recording, its .events.jsonl, or sessionId.");
+        }
+        path = args.input.toLowerCase().endsWith(".events.jsonl") ? args.input : eventPaths(args.input).jsonl;
       } else {
         throw new ScreencastError("Pass sessionId or input.");
       }

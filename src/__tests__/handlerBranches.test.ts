@@ -117,6 +117,14 @@ describe("read_events branches (#545)", () => {
     expect(r.data.warning).toContain("missing events in the gaps");
   });
 
+  it("takes only an event log as a direct path, not any JSON Lines file", async () => {
+    const other = f("notes.jsonl");
+    writeFileSync(other, formatEventsJsonl([down(1)]));
+    const r = await call("read_events", { input: other });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("is not an event log");
+  });
+
   it("caps the events at the default limit and says how many more matched", async () => {
     const log = f("many.events.jsonl");
     writeFileSync(log, formatEventsJsonl(Array.from({ length: 201 }, (_, i) => down(i * 0.1))));
