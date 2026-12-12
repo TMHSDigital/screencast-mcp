@@ -26,7 +26,7 @@ import { chooseBackend, type WindowPin } from "../utils/windowControl.js";
 import { resolveLoopbackDevice, resolveVideoDevice } from "../utils/audioDevices.js";
 import { confirmCapture, describeTarget } from "../utils/consent.js";
 import { assertReplaceAllowed, resolveOutput, subdir, stamp, rand } from "../utils/paths.js";
-import { beginStart, getStore } from "../context.js";
+import { beginStart, getStore, isShuttingDown } from "../context.js";
 import { killPid, serverIdentity, type SessionRecord, type SessionStore } from "../utils/sessions.js";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -329,6 +329,9 @@ async function launchCapture(c: CapturePlan, p: EncoderPick) {
     c.backend === "wgc"
       ? { hwnd: c.window!.hwnd!, fps: c.fps, encode: [...encoderArgs(p.encoder, c.quality), ...captureKeyframeArgs(c.fps)], cursor: !c.hideCursor, ...(c.audio ? { audioDevice: c.audio.device } : {}) }
       : undefined;
+  // Shutdown may have begun during this call's awaits (consent, checks), and
+  // its stop pass may be over: start nothing now.
+  if (isShuttingDown()) throw new ScreencastError("The server is shutting down; the recording was not started.");
   const spawnedAt = Date.now();
   const child = wgc
     ? spawnWgcRecorder({ ffmpeg: c.ffmpeg, ...wgc, output: c.output, maxDurationSec: c.maxDurationSec })
