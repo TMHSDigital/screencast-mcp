@@ -172,7 +172,10 @@ async function bulkCleanup(
       if (!seen || seen.startedAt < r.startedAt) byVideo.set(r.outputPath.toLowerCase(), r);
     }
     const finished = [...byVideo.values()].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
-    const candidates = finished.slice(args.keepLast ?? 0).filter((r) => Date.parse(r.stoppedAt ?? r.startedAt) < cutoff);
+    // keepLast counts recordings that still have their file: a failed or
+    // hand-deleted session is no recording to keep (#621).
+    const kept = new Set(finished.filter((r) => existsSync(r.outputPath)).slice(0, args.keepLast ?? 0));
+    const candidates = finished.filter((r) => !kept.has(r) && Date.parse(r.stoppedAt ?? r.startedAt) < cutoff);
     for (const r of candidates) {
       try {
         // By age only: what was made from it may be newer, and stays.

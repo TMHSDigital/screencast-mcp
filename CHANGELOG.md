@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A bulk `delete_recording` with `keepLast` keeps that many recordings that still have their file: a failed or hand-deleted session no longer takes one of the places (#621).
 - `screencast-mcp call <tool> @file.json` with a missing or unreadable file is a usage error (exit 2) naming the file, instead of "Fatal error" and exit 1 (#622).
 
 ### Changed

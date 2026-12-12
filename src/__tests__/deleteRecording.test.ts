@@ -194,6 +194,21 @@ describe("delete_recording (#321)", () => {
       expect((kept.data?.recordings as { items: Array<{ video: string }> }).items.map((i) => i.video)).toEqual([a]);
     });
 
+    it("keepLast counts recordings that still have their file (#621)", async () => {
+      const gone = join(dir, "keep-failed.mp4");
+      // The newest session failed and never wrote its file.
+      getStore().create({ ...rec("keep-failed", gone, "stopped"), startedAt: daysAgo(0.5).toISOString(), stoppedAt: daysAgo(0.5).toISOString() });
+      try {
+        const res = await call({ olderThanDays: 0, keepLast: 1 });
+        const items = (res.data?.recordings as { items: Array<{ video: string }> }).items.map((i) => i.video);
+        // The newest recording with a file (bulk-c, a day old) is the one kept.
+        expect(items).not.toContain(join(dir, "bulk-c.mp4"));
+        expect(items).toContain(gone);
+      } finally {
+        getStore().remove(["keep-failed"]);
+      }
+    });
+
     it("deletes with dryRun: false: recordings with their sidecars and registry entries", async () => {
       const v = made("bulk-d", "bulk-d.mp4", 40);
       const res = await call({ olderThanDays: 35, dryRun: false });
