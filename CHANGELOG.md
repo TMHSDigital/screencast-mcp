@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.70.0] - 2026-12-11
+
 ### Added
 
 - `contact_sheet` and `sample_frames` take a `sessionId`, and with it, like `read_events`, can look at a recording while it is still running (#527). An agent supervising a long run can check the last minute without stopping the recording, which used to end the evidence. A running session's file (fragmented MP4) is copied to a temporary folder and read from there, so the recorder is not disturbed. A look covers its last 30 s unless `start`/`end` say otherwise, and the result carries `live` with the seconds recorded so far. `read_events` converts the events logged so far, as `stop_recording` will. After a pause, only the part since the last resume is in the running file; replay-buffer sessions are refused with a pointer to `save_replay`. Editing tools still refuse running sessions.
@@ -24,6 +26,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A frame asked for between the last frame and the end of the video (9.99 s on a 10 s, 30 fps clip) now gives the last frame: `sample_frames` no longer skips it as "past the end", and a `contact_sheet` thumbnail there no longer fails with ENOENT (#550). `find_text` with a `timestamp` at or past the end, and `export_gif` with a `start` after the last frame, now say where the video ends instead of failing inside ffmpeg.
 - A pipeline `freeze` placed inside the last frame's interval (for example at 9.95 s on a 10 s, 10 fps clip) now lengthens the video, not only the audio, and the reported length is right (#549). It is treated as a freeze at the end, since there is no later frame to split at.
 - A pipeline `freeze` at the end of the video after an earlier freeze now lengthens the picture as well as the sound (#539). ffmpeg's start padding leaves the stream's end time behind, so the end hold's padding added nothing: two freezes of 3 s and 2 s on a 6 s clip gave 9 s of video under 11 s of audio, and the reported length was wrong. The end hold now pads and cuts at the planned length.
+
+### Security
+
+- Security hardening.
 
 ## [0.69.1] - 2026-12-11
 
