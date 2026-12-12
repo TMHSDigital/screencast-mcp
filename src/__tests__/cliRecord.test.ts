@@ -5,7 +5,7 @@
  * runRecord gets a fake MCP client, so nothing is captured.
  */
 import { afterEach, describe, it, expect } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -341,14 +341,30 @@ describe("runRecord evidence", () => {
     expect(r.evidence.errors).toEqual(["AssertionError: expected 1"]);
   });
 
-  it("--redact-secrets makes the GIF and contact sheet from a blurred copy (#322)", async () => {
+  /** A recording and its redacted render as real files, since the render
+   * replaces the recording. */
+  function media(): { rec: string; red: string; dir: string } {
+    const dir = mkdtempSync(join(tmpdir(), "sc-cli-media-"));
+    dirs.push(dir);
+    const rec = join(dir, "rec.mp4");
+    const red = join(dir, "redacted.mp4");
+    writeFileSync(rec, "raw frames");
+    writeFileSync(red, "covered frames");
+    return { rec, red, dir };
+  }
+  const FAKE_TOKEN = "ghp_" + "Q7".repeat(15);
+
+  it("--redact-secrets replaces the recording with its redacted render and makes the shared files from it (#322)", async () => {
+    const { rec, red } = media();
+    writeFileSync(`${rec}.logs.jsonl`, JSON.stringify({ t: 1, source: "app.log", line: `auth ${FAKE_TOKEN}` }) + "\n");
+    writeFileSync(`${rec}.events.jsonl`, JSON.stringify({ t: 2, type: "focus", app: "a.exe", title: `token ${FAKE_TOKEN}` }) + "\n");
     const regions = [{ x: 10, y: 20, width: 100, height: 12, start: 1, end: 4 }];
     const r = await run(
       {
-        start_recording: started,
-        stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 600 },
+        start_recording: { sessionId: "s1", outputPath: rec },
+        stop_recording: { sessionId: "s1", status: "stopped", outputPath: rec, durationSec: 600 },
         find_text: { matches: [], redactRegions: regions },
-        redact_region: { outputPath: "redacted.mp4" },
+        redact_region: { outputPath: red },
         export_gif: { outputPath: "evidence.gif" },
         contact_sheet: { outputPath: "contact-sheet.png" },
       },
@@ -356,30 +372,55 @@ describe("runRecord evidence", () => {
       { redactSecrets: true, secretPattern: "sk-[a-z]+" },
     );
     // A 600 s recording is sampled every 5 s to stay within 120 frames.
-    expect(r.calls.find((c) => c.name === "find_text")?.args).toMatchObject({ input: "rec.mp4", query: "sk-[a-z]+", regex: true, redact: true, scanEverySec: 5 });
-    expect(r.calls.find((c) => c.name === "redact_region")?.args).toMatchObject({ input: "rec.mp4", regions, style: "blur" });
-    expect(r.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: "redacted.mp4" });
-    expect(r.calls.find((c) => c.name === "contact_sheet")?.args).toMatchObject({ input: "redacted.mp4" });
+    expect(r.calls.find((c) => c.name === "find_text")?.args).toMatchObject({ input: rec, query: "sk-[a-z]+", regex: true, redact: true, scanEverySec: 5 });
+    expect(r.calls.find((c) => c.name === "redact_region")?.args).toMatchObject({ input: rec, regions, style: "box" });
+    expect(readFileSync(rec, "utf8")).toBe("covered frames");
+    expect(existsSync(red)).toBe(false);
+    expect(r.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: rec });
+    expect(r.calls.find((c) => c.name === "contact_sheet")?.args).toMatchObject({ input: rec });
+    expect(r.evidence.recording).toBe(rec);
     expect(r.evidence.redactions).toBe(1);
+    // The sidecars in the folder are masked too, with the default pattern
+    // as well as the one given.
+    for (const kind of ["logs", "events"]) {
+      const text = readFileSync(`${rec}.${kind}.jsonl`, "utf8");
+      expect(text).not.toContain(FAKE_TOKEN);
+      expect(() => JSON.parse(text.trim())).not.toThrow();
+    }
   });
 
-  it("--redact-secrets uses the recording as is when nothing is found, and skips the files when the scan fails", async () => {
-    const clean = await run(
-      { start_recording: started, stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 }, find_text: { redactRegions: [] }, export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
+  it("--redact-secrets keeps the recording as is when nothing is found, and leaves it out when the scan fails", async () => {
+    const clean = media();
+    const ok = await run(
+      { start_recording: { sessionId: "s1", outputPath: clean.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: clean.rec, durationSec: 5 }, find_text: { redactRegions: [] }, export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
       1,
       { redactSecrets: true },
     );
-    expect(clean.calls.some((c) => c.name === "redact_region")).toBe(false);
-    expect(clean.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: "rec.mp4" });
-    expect(clean.evidence.redactions).toBe(0);
+    expect(ok.calls.some((c) => c.name === "redact_region")).toBe(false);
+    expect(ok.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: clean.rec });
+    expect(ok.evidence.redactions).toBe(0);
+    expect(readFileSync(clean.rec, "utf8")).toBe("raw frames");
+    const bad = media();
     const broken = await run(
-      { start_recording: started, stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 }, find_text: new Error("no OCR"), export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
+      { start_recording: { sessionId: "s1", outputPath: bad.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: bad.rec, durationSec: 5 }, find_text: new Error("no OCR"), export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
       1,
       { redactSecrets: true },
     );
     expect(broken.calls.some((c) => c.name === "export_gif" || c.name === "contact_sheet")).toBe(false);
     expect(broken.evidence.gif).toBeNull();
+    expect(broken.evidence.recording).toBeNull();
+    expect(existsSync(bad.rec)).toBe(false);
     expect(broken.evidence.warnings.join(" ")).toMatch(/secret scan failed/);
+  });
+
+  it("masks secrets in the command it reports", async () => {
+    const r = await run({ start_recording: { sessionId: "s1", outputPath: "rec.mp4" }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 } }, 0, {
+      command: ["mytest", `--api-key=${FAKE_TOKEN}`, "--name=sk-custommatch"],
+      secretPattern: "sk-custom[a-z]+",
+    });
+    expect(r.evidence.command).toMatch(/^mytest --/);
+    expect(r.evidence.command).not.toContain(FAKE_TOKEN);
+    expect(r.evidence.command).not.toContain("sk-custommatch");
   });
 
   it("does not OCR a passing run", async () => {

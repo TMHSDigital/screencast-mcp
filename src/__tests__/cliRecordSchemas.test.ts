@@ -7,7 +7,7 @@
  * the tool's output schema.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -74,8 +74,8 @@ describe("record's tool calls match the tools' schemas (#501)", () => {
     const calls: Array<{ name: string; args: Json }> = [];
     const reads: Array<{ name: string; field: string }> = [];
     const answers: Record<string, Json> = {
-      start_recording: { sessionId: "s1", status: "recording", backend: "gdigrab", outputPath: "rec.mp4" },
-      stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 120 },
+      start_recording: { sessionId: "s1", status: "recording", backend: "gdigrab", outputPath: join(outDir, "rec.mp4") },
+      stop_recording: { sessionId: "s1", status: "stopped", outputPath: join(outDir, "rec.mp4"), durationSec: 120 },
       save_replay: { sessionId: "s1", outputPath: join(outDir, "recording.mp4"), durationSec: 20 },
       find_text: { matchCount: 1, matches: [], redactRegions: [{ x: 10, y: 20, width: 30, height: 12 }] },
       redact_region: { outputPath: join(outDir, ".redacted.mp4") },
@@ -87,6 +87,8 @@ describe("record's tool calls match the tools' schemas (#501)", () => {
     const client: ToolClient = {
       async call(name, args) {
         calls.push({ name, args });
+        // The redacted render replaces the recording, so it has to exist.
+        if (name === "redact_region") writeFileSync(join(outDir, ".redacted.mp4"), "");
         const answer = answers[name];
         if (!answer) return { isError: true, text: `the fake has no answer for ${name}`, structured: undefined };
         const structured = new Proxy(answer, {

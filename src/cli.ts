@@ -12,7 +12,8 @@
  * index.ts only hands over when the first argument is a subcommand here.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { sidecarPath } from "./utils/sidecars.js";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -200,14 +201,14 @@ export const RECORD_FLAGS: readonly RecordFlag[] = [
   { flag: "--ocr-errors", help: ["on failure, OCR the last <sec> seconds for error lines (Windows OCR)"], actionInput: "ocr-errors", set: on("ocrErrors") },
   {
     flag: "--redact-secrets",
-    help: ["OCR the recording and blur on-screen secrets (API keys, tokens,", "password: values) in the GIF and contact sheet (Windows OCR)"],
+    help: ["OCR the recording and cover on-screen secrets (API keys, tokens,", "password: values) in it and in the GIF and contact sheet, and mask", "the log and event sidecars (Windows OCR)"],
     actionInput: "redact-secrets",
     set: on("redactSecrets"),
   },
   {
     flag: "--secret-pattern",
     arg: "<re>",
-    help: ["with --redact-secrets, the regex to blur instead of the default"],
+    help: ["with --redact-secrets, the regex to cover instead of the default"],
     actionInput: "secret-pattern",
     set: (s, v) => (s.options.secretPattern = v),
   },
@@ -576,6 +577,36 @@ export function commandLine(command: readonly string[], platform: NodeJS.Platfor
     .join(" ");
 }
 
+/** Text with secrets masked: the default pattern, and a --secret-pattern too
+ * when one is given. */
+export function maskText(text: string, pattern?: string): string {
+  const once = maskSecrets([text], DEFAULT_SECRET_PATTERN)[0] ?? text;
+  return pattern ? (maskSecrets([once], pattern)[0] ?? once) : once;
+}
+
+/** Mask every string in a JSON Lines sidecar in place; a line that is not
+ * JSON is masked as text. Missing files are skipped. */
+function maskSidecar(path: string, pattern: string | undefined, warn: (msg: string) => void): void {
+  if (!existsSync(path)) return;
+  const maskValue = (v: unknown): unknown =>
+    typeof v === "string" ? maskText(v, pattern) : Array.isArray(v) ? v.map(maskValue) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskValue(x)])) : v;
+  try {
+    const lines = readFileSync(path, "utf8").split(/\r?\n/);
+    const out = lines.map((line) => {
+      if (!line.trim()) return line;
+      try {
+        return JSON.stringify(maskValue(JSON.parse(line)));
+      } catch {
+        return maskText(line, pattern);
+      }
+    });
+    writeFileSync(path, out.join("\n"));
+  } catch (err) {
+    rmSync(path, { force: true });
+    warn(`could not mask ${path}, so it was removed: ${errorMessage(err)}`);
+  }
+}
+
 /** The command as a person would type it, for evidence.json and logs. */
 export function displayCommand(command: readonly string[]): string {
   if (command.length === 1) return command[0] ?? "";
@@ -778,7 +809,7 @@ export interface Evidence {
   contactSheet: string | null;
   /** OCR'd error lines from the end of a failing run (--ocr-errors), else null. */
   errors: string[] | null;
-  /** With --redact-secrets: secret regions blurred in the GIF and contact sheet. */
+  /** With --redact-secrets: secret regions covered in the recording, the GIF and the contact sheet. */
   redactions?: number;
   /** With --bug-report on a failing run: the package's report.md. */
   bugReport?: string | null;
@@ -826,7 +857,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
   const outDir = resolve(opts.outDir);
   mkdirSync(outDir, { recursive: true });
   const evidence: Evidence = {
-    command: displayCommand(opts.command),
+    // The command can carry a token; evidence.json, the bug report title and
+    // the Action's summary and PR comment all show this.
+    command: maskText(displayCommand(opts.command), opts.secretPattern),
     exitCode: 0,
     target: opts.target,
     recording: null,
@@ -954,22 +987,25 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
     }
     const window = evidence.focus ? { start: evidence.focus.start, duration: evidence.focus.duration } : tailWindow(evidence.durationSec, opts.lastSec);
     const wanted = opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
-    if (evidence.recording && wanted) {
-      // Blurred copy for the shareable files (#322); the raw recording stays
-      // as is. If the scan fails, the files are skipped, never made unblurred.
-      let input: string | null = evidence.recording;
-      let redactedPath: string | null = null;
-      if (opts.redactSecrets) {
-        try {
-          const redacted = await redactCopy(client, evidence.recording, evidence.durationSec, opts.secretPattern, outDir, warn);
-          evidence.redactions = redacted?.regions ?? 0;
-          redactedPath = redacted?.path ?? null;
-          if (redactedPath) input = redactedPath;
-        } catch (err) {
-          warn(`secret scan failed, so the GIF and contact sheet were skipped: ${errorMessage(err)}`);
-          input = null;
-        }
+    // --redact-secrets covers everything in the evidence folder (#322): the
+    // recording is replaced by its redacted render and the log and event
+    // sidecars are masked, so no unredacted copy is left to upload. If the
+    // scan fails, the recording is removed and the GIF and sheet skipped.
+    let scanFailed = false;
+    const kept = !(!failed && opts.discardOnSuccess);
+    if (evidence.recording && opts.redactSecrets && kept) {
+      try {
+        const redacted = await redactCopy(client, evidence.recording, evidence.durationSec, opts.secretPattern, outDir, warn);
+        evidence.redactions = redacted?.regions ?? 0;
+        if (redacted) renameSync(redacted.path, evidence.recording);
+      } catch (err) {
+        warn(`secret scan failed, so the recording, GIF and contact sheet are left out: ${errorMessage(err)}`);
+        scanFailed = true;
       }
+      for (const kind of ["logs.jsonl", "events.jsonl"] as const) maskSidecar(sidecarPath(evidence.recording, kind), opts.secretPattern, warn);
+    }
+    if (evidence.recording && wanted) {
+      const input: string | null = scanFailed ? null : evidence.recording;
       if (input && opts.gif) {
         try {
           const gif = await mustCall(client, "export_gif", {
@@ -996,7 +1032,6 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           warn(`contact_sheet failed: ${errorMessage(err)}`);
         }
       }
-      if (redactedPath) rmSync(redactedPath, { force: true });
     }
     if (evidence.recording && failed && opts.ocrErrors) {
       evidence.errors = await ocrErrors(client, evidence.recording, window, outDir, warn);
@@ -1023,7 +1058,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
         warn(`bug_report failed: ${errorMessage(err)}`);
       }
     }
-    if (!failed && opts.discardOnSuccess && evidence.recording) {
+    if (evidence.recording && (scanFailed || (!failed && opts.discardOnSuccess))) {
       rmSync(evidence.recording, { force: true });
       evidence.recording = null;
     }
@@ -1073,11 +1108,13 @@ async function redactCopy(
   const out = await mustCall(client, "redact_region", {
     input: recording,
     regions,
-    style: "blur",
+    // Solid boxes: the redacted render replaces the recording, and a blur
+    // can sometimes be read back.
+    style: "box",
     output: join(outDir, ".redacted.mp4"),
     overwrite: true,
   });
-  warn(`blurred ${regions.length} on-screen secret region(s) in the shared files`);
+  warn(`covered ${regions.length} on-screen secret region(s) in the recording and the shared files`);
   return { path: String(out.outputPath), regions: regions.length };
 }
 
