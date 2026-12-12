@@ -7,7 +7,7 @@
  * bare name: Windows' own programs come from %SystemRoot%, and anything else
  * is found by walking PATH's absolute entries here.
  */
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 
 export type SystemProgram = "powershell" | "tasklist" | "taskkill" | "explorer" | "rundll32" | "where";
@@ -31,6 +31,20 @@ function isProgram(path: string): boolean {
     if (!statSync(path).isFile()) return false;
     if (process.platform !== "win32") accessSync(path, constants.X_OK);
     return true;
+  } catch (err) {
+    return isAppAlias(path, err);
+  }
+}
+
+/** An App Execution Alias (winget, python from the Store): a reparse point in
+ * WindowsApps that stat cannot open (EACCES) but Windows runs (#573). */
+function isAppAlias(path: string, err: unknown): boolean {
+  if (process.platform !== "win32" || !/\.exe$/i.test(path)) return false;
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  if (code !== "EACCES" && code !== "EPERM" && code !== "UNKNOWN") return false;
+  try {
+    const l = lstatSync(path);
+    return l.isSymbolicLink() || l.isFile();
   } catch {
     return false;
   }
