@@ -282,7 +282,7 @@ A window target records through Windows Graphics Capture by default, so other wi
 | `SCREENCAST_EDITS_RETENTION_DAYS` | off | Delete files in `edits/` older than this many days, at startup and daily, keeping any whose `.edit.json` or markers were touched since (never recordings) |
 | `SCREENCAST_PS_TIMEOUT_MS` | 20000 (OCR 60000) | Limit for the PowerShell helpers that list monitors and windows and run OCR |
 | `SCREENCAST_OCR_LANGUAGE` | Windows profile languages | OCR recognizer language for every OCR tool, as a tag such as `de-DE` or `ja` (an installed OCR language; `doctor` lists them). `find_text` and `index_recording` also take `language` per call |
-| `SCREENCAST_CONFIRM_CAPTURE` | `auto` | Asks you to confirm each live capture through MCP elicitation. `auto`: ask when the client supports elicitation. `1`/`always`: ask every time (no grants), and refuse captures in clients that cannot. `0`/`off`: never ask |
+| `SCREENCAST_CONFIRM_CAPTURE` | `auto` | Asks you to confirm each live capture through MCP elicitation. `auto`: ask when the client supports elicitation. `1`/`always`: ask every time (no grants), and refuse captures in clients that cannot. `0`/`off`: never ask. Any other value counts as `always` |
 | `SCREENCAST_TOOLSETS` | `all` | Comma-separated toolsets to expose; the rest are not loaded, which shrinks the tool list the agent pays for on every turn (`core` is always on) |
 | `SCREENCAST_LOOPBACK_DEVICES` | none | `;`-separated exact names of system-audio loopback devices whose names are not recognized (Stereo Mix, virtual-audio-capturer, VB-CABLE and Voicemeeter outputs are); `audio.device` only takes a loopback device |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | `PATH` lookup | Explicit ffmpeg / ffprobe binaries |

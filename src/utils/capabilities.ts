@@ -154,7 +154,7 @@ export function settingProblems(env: NodeJS.ProcessEnv = process.env): string[] 
   }
   const confirm = env.SCREENCAST_CONFIRM_CAPTURE;
   if (confirm !== undefined && confirm.trim() !== "" && !CONFIRM_VALUES.includes(confirm.trim().toLowerCase())) {
-    out.push(`SCREENCAST_CONFIRM_CAPTURE="${confirm}" is not auto, always (1/true/yes/on) or off (0/false/no/never), so captures follow auto.`);
+    out.push(`SCREENCAST_CONFIRM_CAPTURE="${confirm}" is not auto, always (1/true/yes/on) or off (0/false/no/never), so every capture asks first, as with always.`);
   }
   return out;
 }

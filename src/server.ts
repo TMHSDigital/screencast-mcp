@@ -17,6 +17,7 @@ import { TOOL_REGISTRARS } from "./tools/index.js";
 import { registerResources } from "./resources.js";
 import { registerPrompts } from "./prompts.js";
 import { attachLogging, logMessage } from "./utils/logging.js";
+import { CONFIRM_CAPTURE_ENV } from "./utils/consent.js";
 import { trackClientRoots } from "./utils/roots.js";
 import { assertArgPaths } from "./utils/argPaths.js";
 import { errorResponse, ScreencastError } from "./utils/errors.js";
@@ -28,6 +29,10 @@ const version = packageVersion();
 
 export function createServer(options: { toolsets?: string } = {}): McpServer {
   const selection = parseToolsets(options.toolsets ?? process.env.SCREENCAST_TOOLSETS);
+  const confirm = process.env[CONFIRM_CAPTURE_ENV]?.trim().toLowerCase();
+  if (confirm && !["auto", "1", "true", "yes", "on", "always", "0", "false", "no", "off", "never"].includes(confirm)) {
+    console.error(`screencast-mcp: ${CONFIRM_CAPTURE_ENV}="${process.env[CONFIRM_CAPTURE_ENV]}" is not auto, always or off; every capture will ask first, as with always.`);
+  }
   if (selection.unknown.length > 0) {
     console.error(
       `screencast-mcp: ignoring unknown SCREENCAST_TOOLSETS entries: ${selection.unknown.join(", ")} ` +

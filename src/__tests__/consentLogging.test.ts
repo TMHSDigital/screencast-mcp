@@ -115,7 +115,9 @@ describe("capture consent (#222, #266)", () => {
   it("reads the mode setting, auto by default", () => {
     expect(confirmCaptureMode({})).toBe("auto");
     expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: "auto" })).toBe("auto");
-    expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: "maybe" })).toBe("auto");
+    // A value the server does not know asks every time rather than turning prompts off.
+    for (const v of ["maybe", "required", "ask", "strict"]) expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: v })).toBe("always");
+    expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: "   " })).toBe("auto");
     for (const v of ["0", "false", "No", " off ", "never"]) expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: v })).toBe("off");
     for (const v of ["1", "true", "YES", " on ", "always"]) expect(confirmCaptureMode({ [CONFIRM_CAPTURE_ENV]: v })).toBe("always");
     expect(confirmCaptureRequired({})).toBe(false);

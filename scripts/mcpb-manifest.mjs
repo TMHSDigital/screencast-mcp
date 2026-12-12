@@ -132,7 +132,7 @@ export function buildManifest(p, toolList) {
         description:
           "Ask before every recording, screenshot, live find_text, and wait_for_change, showing what will be " +
           "captured. auto (default): ask when the client supports MCP elicitation. always: ask, and refuse in " +
-          "clients that cannot. off: never ask.",
+          "clients that cannot. off: never ask. Any other value counts as always.",
         required: false,
         default: "auto",
       },

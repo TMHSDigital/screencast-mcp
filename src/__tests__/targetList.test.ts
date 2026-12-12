@@ -135,6 +135,6 @@ describe("capabilities parsing (#195)", () => {
     });
     expect(bad).toHaveLength(5);
     expect(bad.join("\n")).toMatch(/RETENTION_DAYS="7d"[\s\S]*nothing is pruned/);
-    expect(bad.join("\n")).toMatch(/CONFIRM_CAPTURE="alwyas"[\s\S]*follow auto/);
+    expect(bad.join("\n")).toMatch(/CONFIRM_CAPTURE="alwyas"[\s\S]*every capture asks first/);
   });
 });

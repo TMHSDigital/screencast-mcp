@@ -10,6 +10,8 @@
  * - `1`/`true`/`yes`/`on`/`always`: ask every time, and fail closed (capture
  *   nothing) in a client that cannot ask.
  * - `0`/`false`/`no`/`off`/`never`: never ask.
+ * - anything else: read as `always`, so a misspelled value asks every time
+ *   instead of turning prompts off; the server warns about it at startup.
  *
  * Grants (#522): in `auto` mode a still capture (screenshot, find_text on a
  * target, wait_for_change) offers "allow once / for 5 minutes / for this
@@ -31,12 +33,12 @@ export const CONFIRM_TIMEOUT_MS = 5 * 60 * 1000;
 type ConfirmMode = "auto" | "always" | "off";
 
 /** The consent mode from SCREENCAST_CONFIRM_CAPTURE (see the module comment).
- * Unrecognised values read as `auto`. */
+ * Unrecognised values read as `always`. */
 export function confirmCaptureMode(env: NodeJS.ProcessEnv = process.env): ConfirmMode {
   const v = (env[CONFIRM_CAPTURE_ENV] ?? "").trim().toLowerCase();
-  if (["1", "true", "yes", "on", "always"].includes(v)) return "always";
+  if (v === "" || v === "auto") return "auto";
   if (["0", "false", "no", "off", "never"].includes(v)) return "off";
-  return "auto";
+  return "always";
 }
 
 /** True when every confirmation is required, so a client that cannot ask is
