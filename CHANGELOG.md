@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `xfade_transition` renders at the first video's size and frame rate (rounded to even sizes) instead of always 1920x1080 at 30 fps, and takes `width`, `height` and `fps` like `assemble_highlights` (#616).
 - A paused or resumed recording that the server reaps at its next start (the earlier server exited before joining its parts) now answers `stop_recording` with its length and a preview, instead of "segments are still being joined" on every call; its error still says the parts were not joined (#620).
 - A bulk `delete_recording` with `keepLast` keeps that many recordings that still have their file: a failed or hand-deleted session no longer takes one of the places (#621).
 - `screencast-mcp call <tool> @file.json` with a missing or unreadable file is a usage error (exit 2) naming the file, instead of "Fatal error" and exit 1 (#622).

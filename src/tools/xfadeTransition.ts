@@ -19,9 +19,15 @@ const inputSchema = {
     .positive()
     .optional()
     .describe(`Transition length in seconds (default ${DEFAULT_TRANSITION_DUR}).`),
+  width: z.number().int().positive().optional().describe("Output width (default: the first video's)."),
+  height: z.number().int().positive().optional().describe("Output height (default: the first video's)."),
+  fps: z.number().int().positive().optional().describe("Output fps (default: the first video's)."),
   output: editOutputField,
   overwrite: overwriteField,
 };
+
+/** H.264 with yuv420p needs even sizes: round down, at least 2. */
+const even = (v: number) => Math.max(2, Math.floor(v / 2) * 2);
 
 export function register(server: McpServer): void {
   server.registerTool(
@@ -29,7 +35,7 @@ export function register(server: McpServer): void {
     {
       title: "Crossfade Transition",
       description:
-        "Join two videos with an xfade transition (audio crossfaded); they need not match in size, " +
+        "Join two videos with an xfade transition (audio crossfaded) at the first one's size and fps; they need not match in size, " +
         "fps, or audio. For more clips use assemble_highlights.",
       inputSchema,
       outputSchema: OUTPUT_PATH,
@@ -54,7 +60,14 @@ export function register(server: McpServer): void {
         args.inputB,
         [durA, durB],
         output,
-        { transition: args.transition, duration: args.duration },
+        {
+          transition: args.transition,
+          duration: args.duration,
+          // The first clip's frame, as concat keeps it, not a fixed 1080p30 (#616).
+          ...(args.width ?? a.width ? { width: args.width ?? even(a.width!) } : {}),
+          ...(args.height ?? a.height ? { height: args.height ?? even(a.height!) } : {}),
+          ...(args.fps ?? a.fps ? { fps: args.fps ?? Math.max(1, Math.round(a.fps!)) } : {}),
+        },
         clipHasAudio,
       );
       await runEditJob(ffArgs, { output, durationSec: durA + durB, extra });

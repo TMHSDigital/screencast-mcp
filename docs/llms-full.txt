@@ -1487,7 +1487,7 @@ Minimal call:
 
 **Crossfade Transition** (since v0.6.0)
 
-Join two videos with an xfade transition (audio crossfaded); they need not match in size, fps, or audio. For more clips use assemble_highlights.
+Join two videos with an xfade transition (audio crossfaded) at the first one's size and fps; they need not match in size, fps, or audio. For more clips use assemble_highlights.
 
 Parameters:
 
@@ -1495,6 +1495,9 @@ Parameters:
 - `inputB` (string; required): Incoming video.
 - `transition` (string): xfade name (default fade): fade, wipeleft, slideup, circleopen, dissolve, ...
 - `duration` (number; > 0): Transition length in seconds (default 1).
+- `width` (integer; > 0): Output width (default: the first video's).
+- `height` (integer; > 0): Output height (default: the first video's).
+- `fps` (integer; > 0): Output fps (default: the first video's).
 - `output` (string): Output path; default SCREENCAST_HOME/edits.
 - `overwrite` (boolean): Replace an existing output.
 
