@@ -8,7 +8,7 @@ import { getStore, isShuttingDown, markShuttingDown, startsSettled } from "./con
 import { sweepStalePins } from "./utils/windowControl.js";
 import { probeDuration, requireFfmpeg } from "./utils/ffmpeg.js";
 import { abortEditJobs } from "./utils/jobs.js";
-import { stopAll } from "./utils/lifecycle.js";
+import { shutdownIds, stopAll } from "./utils/lifecycle.js";
 import { cleanupReplayDirs } from "./utils/replay.js";
 import { errorMessage } from "./utils/errors.js";
 import { disarmAll } from "./utils/triggers.js";
@@ -64,7 +64,7 @@ export async function shutdown(reason: string, exitCode = 0, deps: Partial<Shutd
     // Armed recordings (#336) must not start during or after shutdown.
     d.disarmAll();
     const store = d.getStore();
-    if (store.activeIds().length > 0) {
+    if (shutdownIds(store).length > 0) {
       let ffprobe: string | null = null;
       try {
         ffprobe = d.ffprobe();

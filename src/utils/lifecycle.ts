@@ -268,6 +268,15 @@ async function runPause(
   }
 }
 
+/** The sessions a shutdown must stop: those this instance records or paused,
+ * and any with a pause or resume in flight, which has let go of its capture
+ * but not yet recorded the new state (#631). */
+export function shutdownIds(store: SessionStore): string[] {
+  const ids = new Set(store.activeIds());
+  for (const [id, op] of sessionOps.get(store) ?? []) if (op.kind !== "stop") ids.add(id);
+  return [...ids];
+}
+
 /**
  * Stop every recording this instance owns (server shutdown, #76). Stops run in
  * parallel and the whole pass is capped at `capMs` so a wedged ffmpeg cannot
@@ -278,7 +287,8 @@ export async function stopAll(
   probe: StopOptions["probe"],
   capMs = 10_000,
 ): Promise<string[]> {
-  const ids = store.activeIds();
+  // stopSession queues behind a pause or resume in flight.
+  const ids = shutdownIds(store);
   const stops = ids.map(async (id) => {
     const record = store.get(id);
     if (!record) return;
