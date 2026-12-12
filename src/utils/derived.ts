@@ -5,8 +5,9 @@
  * so delete_recording can remove the transcripts, translations, edits and
  * bug reports made from a recording, and what was made from those in turn.
  */
-import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { renameWithRetry, withRegistryLock } from "./fileLock.js";
 import { homeRoot, isWithin } from "./paths.js";
 
 export interface DerivedEntry {
@@ -34,10 +35,18 @@ export function noteDerived(tool: string, source: string, outputs: readonly stri
     .filter((o) => key(o) !== key(source))
     .map((o) => JSON.stringify({ source: resolve(source), output: resolve(o), tool, at: new Date().toISOString() } satisfies DerivedEntry));
   if (lines.length === 0) return;
+  const path = derivedLogPath(root);
+  const append = () => appendFileSync(path, `${lines.join("\n")}\n`);
   try {
-    appendFileSync(derivedLogPath(root), `${lines.join("\n")}\n`);
+    // Under the log's lock, so a delete rewriting the log meanwhile in another
+    // server instance cannot drop this line with the old file (#627).
+    withRegistryLock(path, append, 2_000);
   } catch {
-    // The note is a convenience for later clean-up.
+    try {
+      append();
+    } catch {
+      // The note is a convenience for later clean-up.
+    }
   }
 }
 
@@ -108,15 +117,24 @@ export function derivedFrom(video: string, root: string = homeRoot()): { files: 
 /** Drop the notes about `paths` (as source or output) once they are deleted. */
 export function forgetDerived(paths: readonly string[], root: string = homeRoot()): void {
   const gone = new Set(paths.map(key));
-  const entries = readDerived(root);
-  const kept = entries.filter((e) => !gone.has(key(e.source)) && !gone.has(key(e.output)));
-  if (kept.length === entries.length) return;
   const path = derivedLogPath(root);
-  const tmp = `${path}.${process.pid}.tmp`;
+  const rewrite = () => {
+    // Read and replace under the lock that appends take, so a line another
+    // server instance adds meanwhile is not lost with the old file (#627).
+    const entries = readDerived(root);
+    const kept = entries.filter((e) => !gone.has(key(e.source)) && !gone.has(key(e.output)));
+    if (kept.length === entries.length) return;
+    const tmp = `${path}.${process.pid}.tmp`;
+    try {
+      writeFileSync(tmp, kept.map((e) => JSON.stringify(e)).join("\n") + (kept.length > 0 ? "\n" : ""));
+      renameWithRetry(tmp, path);
+    } catch {
+      rmSync(tmp, { force: true });
+    }
+  };
   try {
-    writeFileSync(tmp, kept.map((e) => JSON.stringify(e)).join("\n") + (kept.length > 0 ? "\n" : ""));
-    renameSync(tmp, path);
+    withRegistryLock(path, rewrite, 2_000);
   } catch {
-    rmSync(tmp, { force: true });
+    // Lock busy: the lines stay, and the next delete tries again.
   }
 }

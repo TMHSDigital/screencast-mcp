@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A delete no longer drops lines another server instance adds to the derived-file log at the same moment: appends and rewrites of `derived.jsonl` share a lock (#627).
 - Two server instances (or the CLI `mark` command and a client) adding markers to the same recording at once keep both: a marker is now added to the registry's current list under its lock, instead of a list read before (#628).
 - A recording deleted by one server instance is no longer written back to the registry by another instance's late update to it (#629).
 - The event log keeps a typing burst that starts in the first half-second of a recording or just before a resume: the helper stamps bursts on a 0.5 s grid, so such a burst was stamped before the video and dropped. It now starts at 0 (or at the resume) with the part that was typed in the video (#611).

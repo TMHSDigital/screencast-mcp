@@ -22,6 +22,19 @@ const at = (...p: string[]) => {
 };
 
 describe("the derived log", () => {
+  it("rewrites the log only under the lock appends take (#627)", () => {
+    const root = mkdtempSync(join(home, "lock-"));
+    const log = derivedLogPath(root);
+    noteDerived("trim", join(root, "a.mp4"), [join(root, "a-trim.mp4")], root);
+    // Another server instance holds the log's lock (mid-append).
+    writeFileSync(`${log}.lock`, JSON.stringify({ pid: process.pid, at: Date.now(), nonce: "x" }));
+    forgetDerived([join(root, "a.mp4")], root);
+    expect(readDerived(root)).toHaveLength(1); // not rewritten behind the holder's back
+    rmSync(`${log}.lock`);
+    forgetDerived([join(root, "a.mp4")], root);
+    expect(readDerived(root)).toHaveLength(0);
+  });
+
   it("follows what was made from a recording, and from that, under SCREENCAST_HOME only", () => {
     const root = mkdtempSync(join(home, "log-"));
     const rec = join(root, "rec.mp4");
