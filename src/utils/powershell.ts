@@ -10,7 +10,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
-import { homeRoot } from "./paths.js";
+import { shimCacheDir } from "./paths.js";
 import { systemProgram } from "./programs.js";
 
 /** Make PowerShell write UTF-8. By default it writes the console's OEM code
@@ -87,10 +87,8 @@ if(-not $__ok){Add-Type -TypeDefinition $__src${refs}}
 `;
 }
 
-/** Where compiled PowerShell shims are cached. */
-export function shimCacheDir(): string {
-  return join(homeRoot(), "cache");
-}
+/** Where compiled PowerShell shims are cached (outside SCREENCAST_HOME). */
+export { shimCacheDir };
 
 /** powershell's arguments for a script (plus the payload preamble when the
  * script takes a payload). Pure. */

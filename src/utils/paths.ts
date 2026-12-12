@@ -215,8 +215,23 @@ export function assertInputAllowed(path: string, label = "Input"): void {
 }
 
 /** Refuse a write target outside the allowed dirs, when they are known. */
+/**
+ * Where compiled PowerShell helpers are cached: the per-user local app data
+ * folder, never under SCREENCAST_HOME. A file there is loaded and run by
+ * every later helper, and the home can sit in a synced or shared folder that
+ * tool calls write into.
+ */
+export function shimCacheDir(): string {
+  const local = process.env.LOCALAPPDATA?.trim();
+  const base = local && isAbsolute(local) ? local : join(homedir(), process.platform === "win32" ? join("AppData", "Local") : ".cache");
+  return join(base, "screencast-mcp", "shim-cache");
+}
+
 export function assertOutputAllowed(path: string): void {
   assertLocalPath(path, "Output");
+  if (isWithin(path, shimCacheDir())) {
+    throw new ScreencastError(`Output ${path} is inside the helper cache (${shimCacheDir()}), which tools do not write to.`);
+  }
   if (clientRoots === "pending" && envAllowedDirs().length === 0 && !isWithin(path, homeRoot())) {
     throw new ScreencastError(
       `Output ${path} is outside SCREENCAST_HOME and the client's workspace roots have not loaded yet. ` +
