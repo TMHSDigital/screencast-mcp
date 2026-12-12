@@ -233,6 +233,17 @@ describe("buildReportMarkdown (#198)", () => {
     expect(md).toContain("2 regions boxed out");
   });
 
+  it("writes step text from the screen as plain text, and log sources inside their block", () => {
+    const md = buildReportMarkdown({
+      ...base,
+      steps: [{ t: 72.5, action: "click", text: 'Click the "x [here](https://example.invalid) ![p](https://example.invalid/p.png)" button' }],
+      logs: [{ t: 1, source: "app```\n# heading", line: "ok ```` done" }],
+    });
+    expect(md).toContain('Click the "x \\[here\\](https://example.invalid) !\\[p\\](https://example.invalid/p.png)" button');
+    expect(md).not.toMatch(/^# heading/m);
+    expect(md).toContain("[app''' # heading] ok '''' done");
+  });
+
   it("says why steps, errors, or the scan are missing", () => {
     const md = buildReportMarkdown({
       ...base,

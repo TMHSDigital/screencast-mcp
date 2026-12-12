@@ -18,6 +18,7 @@ import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { formatTimecode } from "./sheet.js";
 import { ringSize, DEFAULT_RING_COLOR } from "./zoom.js";
 import { r3 } from "./num.js";
+import { mdText } from "./markdown.js";
 
 /** Steps written to a guide at most; the rest are counted. */
 export const MAX_GUIDE_STEPS = 100;
@@ -252,8 +253,7 @@ export interface GuideData {
   redactions: number;
 }
 
-/** Markdown inline text: no emphasis, code, link, or HTML characters. */
-const md = (s: string) => s.replace(/\s*\n\s*/g, " ").replace(/([\\`*_[\]<>#|])/g, "\\$1");
+const md = mdText;
 
 function footer(g: GuideData): string {
   const scan =

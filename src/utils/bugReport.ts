@@ -16,6 +16,7 @@ import { formatTimecode } from "./sheet.js";
 import type { ReproStep } from "./steps.js";
 import { summarizePerf, type PerfSample } from "./perf.js";
 import { r3 } from "./num.js";
+import { fencedLine, mdText } from "./markdown.js";
 
 /** Seconds of the recording's end the clip keeps by default. */
 export const DEFAULT_CLIP_SEC = 30;
@@ -213,7 +214,9 @@ export function buildReportMarkdown(r: BugReportData): string {
     out.push(`_${r.stepsNote ?? "No input events in the recording."} Add the steps by hand._`, "");
   } else {
     out.push("From the recording's input event log; times are on the recording's clock, positions in video pixels.", "");
-    r.steps.forEach((s, i) => out.push(`${i + 1}. \`${formatTimecode(s.t)}\` ${s.text}`));
+    // Step text names controls and windows as the screen showed them: plain
+    // text here, never links, images or headings.
+    r.steps.forEach((s, i) => out.push(`${i + 1}. \`${formatTimecode(s.t)}\` ${mdText(s.text)}`));
     if (r.stepsOmitted) out.push("", `_${r.stepsOmitted} more steps not shown (see report.json)._`);
     out.push("");
   }
@@ -241,7 +244,7 @@ export function buildReportMarkdown(r: BugReportData): string {
     if (r.logs.length === 0) out.push("_No log lines during the clip._", "");
     else {
       out.push("Lines the app logged during the clip (and the 5 s before it); times from the clip start.", "", "```text");
-      for (const l of r.logs) out.push(`${l.t < 0 ? "-" : ""}${formatTimecode(Math.abs(l.t))} [${l.source}] ${l.line.replace(/\x60{3}/g, "'''")}`);
+      for (const l of r.logs) out.push(`${l.t < 0 ? "-" : ""}${formatTimecode(Math.abs(l.t))} [${fencedLine(l.source)}] ${fencedLine(l.line)}`);
       out.push("```", "");
     }
   }
