@@ -12,7 +12,7 @@
  * processes), pid metadata in processes.ts, and the registry lock in
  * fileLock.ts (#360); this module re-exports them.
  */
-import { readFileSync, writeFileSync, existsSync, copyFileSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, copyFileSync, statSync, rmSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
 import { errorMessage, ScreencastError } from "./errors.js";
 import type { Quality } from "./targets.js";
@@ -373,8 +373,15 @@ export class SessionStore {
       () => {
         const pruned = pruneRecords([...this.overlay(this.readDisk(true)).values()]);
         const tmp = `${this.path}.${process.pid}.tmp`;
-        writeFileSync(tmp, JSON.stringify(pruned, null, 2));
-        renameWithRetry(tmp, this.path);
+        try {
+          writeFileSync(tmp, JSON.stringify(pruned, null, 2));
+          renameWithRetry(tmp, this.path);
+        } catch (err) {
+          // A failed write or rename (a held sessions.json, a full disk) left
+          // a stray, maybe partial, temp file behind (#601).
+          rmSync(tmp, { force: true });
+          throw err;
+        }
         this.seen = this.signature();
         this.records = new Map(pruned.map((r) => [r.id, r]));
         this.pending.clear();
