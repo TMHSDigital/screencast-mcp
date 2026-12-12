@@ -11,7 +11,7 @@
  * case where output is pointed back into the project.
  */
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, extname, join, isAbsolute, relative, resolve, sep } from "node:path";
 import { mkdirSync, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 
@@ -182,8 +182,23 @@ export function assertLocalPath(path: string, label = "Path"): void {
  * client roots and no SCREENCAST_ALLOWED_DIRS, inputs are unconfined (as
  * outputs are); once either is set, a prompt-injected call cannot pull an
  * arbitrary file into a video or a tool result. */
+/** Playlists and stream descriptions: ffmpeg opens the files and addresses
+ * written inside them, which no path check sees. */
+const LIST_INPUT_EXTS = new Set([".m3u8", ".m3u", ".hls", ".mpd", ".sdp", ".ffconcat"]);
+
+/** Refuse a playlist or stream list as an input, confined or not. */
+export function assertNotListInput(path: string, label = "Input"): void {
+  const ext = extname(path).toLowerCase();
+  if (!LIST_INPUT_EXTS.has(ext)) return;
+  throw new ScreencastError(
+    `${label} ${path} is a playlist or stream list (${ext}); the files it names would be opened unchecked.`,
+    "Pass the media file itself.",
+  );
+}
+
 export function assertInputAllowed(path: string, label = "Input"): void {
   assertLocalPath(path, label);
+  assertNotListInput(path, label);
   const full = resolve(path);
   if (clientRoots === "pending" && envAllowedDirs().length === 0 && !isWithin(full, homeRoot())) {
     throw new ScreencastError(

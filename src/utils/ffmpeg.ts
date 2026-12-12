@@ -434,5 +434,15 @@ export async function probeMedia(input: string, opts: { ffprobe?: string; signal
   if (res.code !== 0) {
     throw runFailure("ffprobe", res);
   }
-  return parseMediaInfo(JSON.parse(res.stdout));
+  const info = parseMediaInfo(JSON.parse(res.stdout));
+  // Whatever the file is called: a playlist or list demuxer would open the
+  // files it names, which no path check sees.
+  const listFormat = (info.format ?? "").split(",").find((f) => LIST_FORMATS.has(f.trim()));
+  if (listFormat) {
+    throw new ScreencastError(`${input} is a ${listFormat} playlist or stream list, not a media file.`, "Pass the media file itself.");
+  }
+  return info;
 }
+
+/** ffprobe format names of demuxers that read other files or addresses. */
+const LIST_FORMATS = new Set(["hls", "dash", "concat", "sdp", "rtp", "rtsp"]);
