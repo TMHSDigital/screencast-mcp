@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, sourceVideo, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
@@ -22,6 +22,7 @@ import {
   MIN_RATE,
   type Placement,
 } from "../utils/narrate.js";
+import { assertReplaceAllowed } from "../utils/paths.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Path to the video."),
@@ -67,7 +68,8 @@ export function register(server: McpServer): void {
       const output = editOutput(args.output, "narrated", editOutputExt(video), { overwrite: args.overwrite });
       // The .srt beside the result is an output too: never clobber one without overwrite (#256).
       const srtPath = sidecarPath(output, "srt");
-      if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
+      assertReplaceAllowed(srtPath, args.overwrite);
+      assertReplaceAllowed(sidecarPath(output, "markers.json"), args.overwrite);
 
       // Synthesized lines go in a private folder, removed afterwards (#500).
       return await withWorkDir("tts", async (work) => {

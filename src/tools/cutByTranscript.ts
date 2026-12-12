@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
@@ -11,6 +11,7 @@ import { buildCutIdleArgs, MAX_CUTS } from "../utils/idle.js";
 import { planTranscriptCuts, retimeCues } from "../utils/transcriptCut.js";
 import { editOutputExt } from "../utils/container.js";
 import { sidecarPath } from "../utils/sidecars.js";
+import { assertReplaceAllowed } from "../utils/paths.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -70,7 +71,7 @@ export function register(server: McpServer): void {
       const ext = editOutputExt(args.input);
       const output = editOutput(args.output, "cut-transcript", ext, { overwrite: args.overwrite });
       const srtPath = sidecarPath(output, "srt");
-      if (!args.overwrite && existsSync(srtPath)) throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
+      assertReplaceAllowed(srtPath, args.overwrite);
       await runEditJob(buildCutIdleArgs(args.input, output, cuts, info.audioCodec !== null), {
         output,
         durationSec: duration - removedSec,

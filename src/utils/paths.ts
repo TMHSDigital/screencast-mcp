@@ -246,6 +246,17 @@ function assertOverwriteAllowed(path: string): void {
   );
 }
 
+/** The output guard for a file or folder written beside an output (a
+ * sidecar, a report's files, a recording's parts): one that exists is
+ * replaced only with overwrite, and never outside the allowed folders. */
+export function assertReplaceAllowed(path: string, overwrite = false): void {
+  if (!existsSync(path)) return;
+  if (!overwrite) {
+    throw new ScreencastError(`Output already exists: ${path}. Pass overwrite: true to replace it, or choose a different path.`);
+  }
+  assertOverwriteAllowed(path);
+}
+
 /** Resolve a caller-supplied output path, or build a default under a subdir.
  *
  * A relative path resolves under `defaultDir` (a SCREENCAST_HOME subdir), not

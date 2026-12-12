@@ -12,11 +12,12 @@ import { pipelineStepSchema } from "../utils/pipelineStep.js";
 import { isStillPath, layerSchema, MAX_LAYERS, type LayerMedia } from "../utils/layers.js";
 import { planSequence, MAX_AUDIO_TRACKS, MAX_CLIPS, type SeqAudio, type SeqClip } from "../utils/sequence.js";
 import { exportArgs, exportSchema, firstPassArgs, resolveExportEncoder } from "../utils/export.js";
-import { readMarkers, writeMarkers, type Marker } from "../utils/chapters.js";
+import { markersPath as markerSidecar, readMarkers, writeMarkers, type Marker } from "../utils/chapters.js";
 import { executePipeline } from "../utils/pipelineExec.js";
 import { assertArgPaths } from "../utils/argPaths.js";
 import { sidecarPath } from "../utils/sidecars.js";
 import { STILL_OPS } from "../utils/stepEffects.js";
+import { assertReplaceAllowed } from "../utils/paths.js";
 
 const clipSchema = z.object({
   file: z.string().min(1),
@@ -267,6 +268,7 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
       let markersPath: string | undefined;
       if (placed.length > 0) {
         try {
+          assertReplaceAllowed(markerSidecar(output), args.overwrite);
           markersPath = writeMarkers(output, placed);
         } catch {
           /* best effort */

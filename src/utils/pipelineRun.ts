@@ -35,7 +35,7 @@ import { bundledFontPath, fontFamilyName, resolveFontFileArg, resolveTextFont } 
 import { mapTime, mapWindow, retimeAss, retimeCues, type Span } from "./timeline.js";
 import { applyOverrides, isBuiltinRecipe, recipeSteps, savedRecipe } from "./recipes.js";
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
-import { samePath } from "./paths.js";
+import { assertReplaceAllowed, samePath } from "./paths.js";
 import { assertArgPaths } from "./argPaths.js";
 import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
 import { previewSheetPath } from "./sheet.js";
@@ -86,6 +86,8 @@ export interface PipelineRequest {
   output: string;
   /** Where a transcript made for captions goes, next to an mp4 result. */
   srtPath: string;
+  /** The call's overwrite, for the sidecars written beside the output. */
+  overwrite?: boolean;
   /** The last step is export_gif: the chain renders to a temporary mp4 first. */
   gif: boolean;
   timeoutMs: number;
@@ -183,15 +185,11 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   // output, an existing file there is only replaced with overwrite (#256).
   const srtPath = sidecarPath(output, "srt");
   const transcribes = !gif && steps.some((s) => s.op === "burn_subtitles" && s.transcribe);
-  if (transcribes && !args.overwrite && existsSync(srtPath)) {
-    throw new ScreencastError(`Output already exists: ${srtPath}. Pass overwrite: true to replace it.`);
-  }
+  if (transcribes) assertReplaceAllowed(srtPath, args.overwrite);
   // So does the contact sheet of a preview with frames, beside a path the
   // caller chose (#454).
   const sheetPath = previewSheetPath(output);
-  if (args.preview === "frames" && args.output && !args.overwrite && existsSync(sheetPath)) {
-    throw new ScreencastError(`Output already exists: ${sheetPath}. Pass overwrite: true to replace it.`);
-  }
+  if (args.preview === "frames" && args.output) assertReplaceAllowed(sheetPath, args.overwrite);
   const recipe = args.recipe ?? spec?.recipe;
   return {
     input,
@@ -205,6 +203,7 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
     chapters: args.chapters ?? spec?.chapters ?? false,
     output,
     srtPath,
+    ...(args.overwrite && { overwrite: true }),
     gif,
     timeoutMs: jobTimeoutMs(info.durationSec),
     warnings,
@@ -801,6 +800,7 @@ export function writeSidecars(
   if (markers.length > 0) {
     try {
       const kept = markers.filter((m) => m.t < (plan.durationSec ?? Infinity));
+      assertReplaceAllowed(sidecarPath(req.output, "markers.json"), req.overwrite);
       out.markersPath = writeMarkers(req.output, kept, undefined, sidecarPath(req.output, "markers.json"));
     } catch (err) {
       // The chapters are in the file; only the sidecar is missing.
