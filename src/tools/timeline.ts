@@ -60,6 +60,20 @@ const inputSchema = {
   overwrite: overwriteField,
 };
 
+/** What a saved spec may set: the call's fields, less the call-only ones. */
+const savedArgsSchema = z
+  .object({
+    clips: inputSchema.clips,
+    overlays: inputSchema.overlays,
+    audio: inputSchema.audio,
+    width: inputSchema.width,
+    height: inputSchema.height,
+    fps: inputSchema.fps,
+    quality: inputSchema.quality,
+    encode: inputSchema.encode,
+  })
+  .strict();
+
 type Args = {
   [K in keyof typeof inputSchema]?: z.infer<(typeof inputSchema)[K]>;
 };
@@ -284,6 +298,16 @@ function mergeSpec(raw: Args): Args {
   }
   if (saved.tool !== "timeline" || !saved.args) throw new ScreencastError(`${raw.fromSpec} is not a timeline spec.`);
   if ((saved.version ?? 0) > SPEC_VERSION) throw new ScreencastError(`${raw.fromSpec} was written by a newer version.`);
+  // Values in a spec come from disk, after the call's schema ran: hold them to
+  // the same schema. A spec never carries the call-only fields (output,
+  // overwrite, dryRun, fromSpec), so it cannot set them either.
+  const checked = savedArgsSchema.safeParse(saved.args);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    const where = issue?.path.length ? issue.path.join(".") : "its args";
+    throw new ScreencastError(`${raw.fromSpec} has an invalid ${where}: ${issue?.message ?? "not valid"}.`, "Fix or re-create the spec; its values are checked like a timeline call's.");
+  }
+  saved.args = checked.data as Args;
   // Paths in a spec come from disk, after the per-call check: hold them to the same rules.
   assertArgPaths(saved.args);
   const given = Object.fromEntries(Object.entries(raw).filter(([k, v]) => v !== undefined && k !== "fromSpec"));

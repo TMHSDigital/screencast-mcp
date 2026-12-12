@@ -6,10 +6,11 @@
  * same-op steps, so a tweak never re-encodes an already encoded result, and
  * anyone can see which trims and redactions a clip went through.
  */
-import type { ExportSpec } from "./export.js";
+import { exportSchema, type ExportSpec } from "./export.js";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { z } from "zod";
 import { ScreencastError } from "./errors.js";
-import type { PipelineStepInput } from "./pipelineStep.js";
+import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { stepEffect } from "./stepEffects.js";
 import { sidecarPath } from "./sidecars.js";
 
@@ -37,6 +38,16 @@ export function editSpecPath(output: string): string {
   return sidecarPath(output, "edit.json");
 }
 
+/** What a spec carries into a render: checked with the same schemas as a
+ * pipeline call's own arguments, since a spec file can come from anywhere. */
+const specFieldsSchema = z.object({
+  steps: z.array(pipelineStepSchema),
+  recipe: z.string().optional(),
+  quality: z.enum(["draft", "standard", "high"]).optional(),
+  chapters: z.boolean().optional(),
+  encode: exportSchema.optional(),
+});
+
 /** Parse and check a spec file's text. Pure. */
 export function parseEditSpec(text: string, path = "the edit spec"): EditSpec {
   let raw: unknown;
@@ -52,7 +63,13 @@ export function parseEditSpec(text: string, path = "the edit spec"): EditSpec {
   if (s.version > EDIT_SPEC_VERSION) {
     throw new ScreencastError(`${path} was written by a newer version (spec ${s.version}).`, "Update screencast-mcp to re-render it.");
   }
-  return s as EditSpec;
+  const fields = specFieldsSchema.safeParse({ steps: s.steps, recipe: s.recipe, quality: s.quality, chapters: s.chapters, encode: s.encode });
+  if (!fields.success) {
+    const issue = fields.error.issues[0];
+    const where = issue?.path.length ? issue.path.join(".") : "its fields";
+    throw new ScreencastError(`${path} has an invalid ${where}: ${issue?.message ?? "not valid"}.`, "Fix or re-create the spec; its values are checked like a pipeline call's.");
+  }
+  return { ...(s as EditSpec), ...fields.data };
 }
 
 export function readEditSpec(path: string): EditSpec {
