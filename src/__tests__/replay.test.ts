@@ -23,6 +23,7 @@ import {
   segmentListPath,
   segmentOutputArgs,
   sliceEvents,
+  replayRoot,
 } from "../utils/replay.js";
 import { buildConcatArgs, concatListContent } from "../utils/media.js";
 import { buildCaptureArgs } from "../utils/targets.js";
@@ -31,6 +32,20 @@ import { stopSession } from "../utils/lifecycle.js";
 import type { InputEvent } from "../utils/events.js";
 
 const scratch: string[] = [];
+/** Run `fn` with SCREENCAST_HOME at a fresh folder: replay buffers live
+ * under its replay/ folder, the only place one is deleted from. */
+async function withHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
+  const saved = process.env.SCREENCAST_HOME;
+  const home = tempDir();
+  process.env.SCREENCAST_HOME = home;
+  try {
+    return await fn(home);
+  } finally {
+    if (saved === undefined) delete process.env.SCREENCAST_HOME;
+    else process.env.SCREENCAST_HOME = saved;
+  }
+}
+
 function tempDir(): string {
   const d = mkdtempSync(join(tmpdir(), "sc-replay-"));
   scratch.push(d);
@@ -198,9 +213,9 @@ describe("replay directories", () => {
     expect(replayEventsPatch({ ...buf, events: undefined }, { saved: true, discarded: true, save })).toEqual({});
   });
 
-  it("finishReplay discards without save, and keeps the buffer when a save fails", async () => {
-    const dir = join(tempDir(), "buf-x");
-    mkdirSync(dir);
+  it("finishReplay discards without save, and keeps the buffer when a save fails", () => withHome(async () => {
+    const dir = join(replayRoot(), "buf-x");
+    mkdirSync(dir, { recursive: true });
     const buf = { dir, bufferSec: 10, segmentSec: 2, wrap: 8 };
     const failed = await finishReplay(buf, { save: true, output: join(dir, "..", "o.mp4") });
     expect(failed).toMatchObject({ saved: false, discarded: false });
@@ -215,14 +230,13 @@ describe("replay directories", () => {
     expect(existsSync(dir)).toBe(true);
     expect(await finishReplay(buf, { save: false, output: "o.mp4" })).toEqual({ saved: false, discarded: true });
     expect(existsSync(dir)).toBe(false);
-  });
+  }));
 });
 
 describe("stopping a replay session", () => {
-  it("discards the buffer by default and reports it", async () => {
-    const root = tempDir();
-    const dir = join(root, "buf-stop");
-    mkdirSync(dir);
+  it("discards the buffer by default and reports it", () => withHome(async (root) => {
+    const dir = join(replayRoot(), "buf-stop");
+    mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "seg00000.ts"), "x");
     const store = new SessionStore(join(root, "sessions.json"));
     store.load();
@@ -254,7 +268,7 @@ describe("stopping a replay session", () => {
     expect(res.replay).toEqual({ saved: false, discarded: true });
     expect(existsSync(dir)).toBe(false);
     expect(res.record?.status).toBe("stopped");
-  });
+  }));
 });
 
 describe("copyShared (#293)", () => {

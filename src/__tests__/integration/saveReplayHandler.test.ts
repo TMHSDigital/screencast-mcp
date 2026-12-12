@@ -29,7 +29,7 @@ describe.skipIf(!AVAILABLE)("save_replay handler (#544)", { timeout: 120_000 }, 
 
   /** A finished ring of `footageSec` seconds in a buffer of `bufferSec`. */
   function ring(name: string, bufferSec: number, footageSec: number, events = false): ReplayBuffer {
-    const dir = join(home, name);
+    const dir = join(home, "replay", `buf-${name}`);
     mkdirSync(dir, { recursive: true });
     const buf: ReplayBuffer = {
       dir,

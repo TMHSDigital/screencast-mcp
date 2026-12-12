@@ -154,8 +154,8 @@ describe("stop_recording on a session that already ended (#348)", () => {
 
   it("discards a leftover replay buffer, or reports a save that failed and keeps it", async () => {
     const replayRec = async () => {
-      const dir = join(home, `buf-${++n}`);
-      mkdirSync(dir);
+      const dir = join(home, "replay", `buf-${++n}`);
+      mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "seg-000.ts"), "");
       return { dir, rec: await seed({ replay: { dir, bufferSec: 30, segmentSec: 2, wrap: 17 } }) };
     };

@@ -31,6 +31,9 @@ import { isAlive, killPid, processInfo, processInfoAsync } from "./processes.js"
 import { classifyOrphan, isForeignLiveRecording, isOwnRecorder, ownerAlive } from "./orphans.js";
 import { isLive, type SessionStatus } from "./sessionTypes.js";
 import { LOCK_WAIT_MS, renameWithRetry, withRegistryLock } from "./fileLock.js";
+import { isReplayDir } from "./replayDir.js";
+import { partsDir } from "./sidecars.js";
+import { basename as pathBasename, resolve as resolvePath, sep } from "node:path";
 
 /** gdigrab (screen rectangle), wgc (one window, #113), or ddagrab (Desktop
  * Duplication on the GPU, #199). */
@@ -169,6 +172,41 @@ export function pruneRecords(records: SessionRecord[]): SessionRecord[] {
   return [...active, ...finished];
 }
 
+/**
+ * A record as read from the registry file, with the fields that decide what
+ * is deleted or killed held to what this server writes there (the file can
+ * be edited by anything that can write SCREENCAST_HOME): a replay folder must
+ * be one under SCREENCAST_HOME/replay, a recorder image ffmpeg or node, and
+ * every part the output itself or inside its parts folder. A field that fails
+ * is dropped, which turns the action off rather than aiming it elsewhere.
+ */
+export function checkDiskRecord(r: SessionRecord): SessionRecord {
+  const out: SessionRecord = { ...r };
+  if (out.replay !== undefined && !(out.replay && isReplayDir(out.replay.dir))) delete out.replay;
+  const image = out.processImage;
+  const recorderImage =
+    typeof image === "string" && (/^(?:ffmpeg[\w.-]*|node)\.exe$/i.test(image) || image.toLowerCase() === pathBasename(process.execPath).toLowerCase());
+  if (image !== undefined && !recorderImage) {
+    delete out.processImage;
+  }
+  if (out.segments !== undefined) {
+    const output = typeof out.outputPath === "string" ? resolvePath(out.outputPath) : null;
+    const dir = output ? resolvePath(partsDir(output)) + sep : null;
+    const fold = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+    const ok = (p: unknown): boolean => {
+      if (typeof p !== "string" || output === null || dir === null) return false;
+      const full = fold(resolvePath(p));
+      return full === fold(output) || full.startsWith(fold(dir));
+    };
+    const partOk = (p: { path?: unknown; webcamPath?: unknown } | undefined): boolean => !!p && ok(p.path) && (p.webcamPath === undefined || ok(p.webcamPath));
+    const parts = Array.isArray(out.segments?.parts) ? out.segments.parts.filter(partOk) : [];
+    const current = out.segments?.current && partOk(out.segments.current) ? out.segments.current : undefined;
+    out.segments = { ...out.segments, parts, ...(current ? { current } : {}) };
+    if (!current) delete out.segments.current;
+  }
+  return out;
+}
+
 export class SessionStore {
   private records = new Map<string, SessionRecord>();
   /** Fields this instance created or changed since its last write, by id. Only
@@ -245,9 +283,9 @@ export class SessionStore {
     // One entry of the wrong shape is skipped, not a reason to call the whole
     // registry corrupt (#502). The status is not checked against the known
     // set: a record a newer version wrote must survive this one's rewrite.
-    const records = data.filter(
-      (r): r is SessionRecord => !!r && typeof r === "object" && typeof (r as SessionRecord).id === "string" && typeof (r as SessionRecord).status === "string",
-    );
+    const records = data
+      .filter((r): r is SessionRecord => !!r && typeof r === "object" && typeof (r as SessionRecord).id === "string" && typeof (r as SessionRecord).status === "string")
+      .map(checkDiskRecord);
     return new Map(records.map((r) => [r.id, r]));
   }
 
@@ -287,7 +325,21 @@ export class SessionStore {
       return;
     }
     this.seen = sig;
+    this.keepOwnCapture(disk);
     this.records = new Map(pruneRecords([...this.overlay(disk).values()]).map((r) => [r.id, r]));
+  }
+
+  /** A session this process paused resumes from the capture plan it made,
+   * held in memory, never from the copy on disk: the plan becomes ffmpeg's
+   * arguments. */
+  private keepOwnCapture(disk: Map<string, SessionRecord>): void {
+    for (const id of this.paused) {
+      const mine = this.records.get(id);
+      const theirs = disk.get(id);
+      if (!theirs) continue;
+      if (mine?.capture) disk.set(id, { ...theirs, capture: mine.capture });
+      else if (theirs.capture) disk.set(id, { ...theirs, capture: undefined });
+    }
   }
 
   load(): void {

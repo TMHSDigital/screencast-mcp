@@ -76,7 +76,7 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
     await client.connect(b);
     const { getStore } = await import("../context.js");
     getStore().create(base({ id: "live-done", outputPath: finished }));
-    getStore().create(base({ id: "live-replay", outputPath: finished, replay: { dir: home } as never }));
+    getStore().create(base({ id: "live-replay", outputPath: finished, replay: { dir: join(home, "replay", "buf-live") } as never }));
     getStore().create(base({ id: "live-empty", outputPath: join(home, "nothing-yet.mp4") }));
     getStore().create(base({ id: "live-grow", outputPath: growing }));
   });
@@ -161,7 +161,7 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
       const outside = join(away, "elsewhere.mp4");
       writeFileSync(outside, "x");
       const store = getStore();
-      store.create(base({ id: "away-live", segments: { parts: [], current: { path: outside, startMs: 1 } } as never }));
+      store.create(base({ id: "away-live", outputPath: outside, segments: { parts: [], current: { path: outside, startMs: 1 } } as never }));
       store.create(base({ id: "away-done", status: "stopped", outputPath: outside }));
       await expect(lookSource(store, { sessionId: "away-live" })).rejects.toThrow(/outside the allowed directories/);
       await expect(lookSource(store, { sessionId: "away-done" })).rejects.toThrow(/outside the allowed directories/);

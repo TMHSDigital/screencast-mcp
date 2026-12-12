@@ -66,7 +66,7 @@ function session(over: Partial<SessionRecord> = {}): string {
     status: "recording",
     startedAt: new Date().toISOString(),
     videoStartMs: Date.now() - 5_000,
-    replay: { dir: join(home, `${id}-ring`), bufferSec: 30, segmentSec: 2, wrap: 16 },
+    replay: { dir: join(home, "replay", `buf-${id}-ring`), bufferSec: 30, segmentSec: 2, wrap: 16 },
     ...over,
   });
   return id;

@@ -26,7 +26,8 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { probeMedia, runCapture, stderrTail } from "./ffmpeg.js";
 import { jobTimeoutMs } from "./jobs.js";
 import { buildConcatArgs, concatListContent } from "./media.js";
-import { homeRoot, rand, sequencePattern, stamp } from "./paths.js";
+import { rand, sequencePattern, stamp } from "./paths.js";
+import { isReplayDir, REPLAY_DIR_NAME, replayRoot } from "./replayDir.js";
 import { type Quality } from "./targets.js";
 import { encodeTail, FASTSTART } from "./encode.js";
 import { mapPool } from "./pool.js";
@@ -55,8 +56,7 @@ export const MAX_REPLAY_SEC = 3600;
 const SEGMENT_PATTERN = "seg%05d.ts";
 const SEGMENT_NAME = /^seg(\d{5})\.ts$/;
 const LIST_NAME = "segments.csv";
-/** Replay buffer directories are named like this under replayRoot(). */
-const DIR_NAME = /^buf-[\w-]+$/;
+const DIR_NAME = REPLAY_DIR_NAME;
 
 /** A replay session's buffer, stored on its session record. */
 export interface ReplayBuffer {
@@ -82,10 +82,7 @@ export function replayEventRotateSec(bufferSec: number): number {
   return bufferSec + REPLAY_EVENT_SLACK_SEC;
 }
 
-/** Where replay buffers live: SCREENCAST_HOME/replay. */
-export function replayRoot(): string {
-  return join(homeRoot(), "replay");
-}
+export { replayRoot };
 
 /** Segments in the ring for a buffer of `bufferSec`. Pure. */
 export function replayWrap(bufferSec: number, segmentSec = REPLAY_SEGMENT_SEC): number {
@@ -395,6 +392,8 @@ export function resetReplaySegments(buf: Pick<ReplayBuffer, "dir">): void {
 
 /** Delete a buffer's segments. Never throws. */
 export function discardReplay(buf: Pick<ReplayBuffer, "dir">): boolean {
+  // Only ever a replay buffer folder: the name can come from the registry.
+  if (!isReplayDir(buf.dir)) return false;
   try {
     rmSync(buf.dir, { recursive: true, force: true });
     return !existsSync(buf.dir);

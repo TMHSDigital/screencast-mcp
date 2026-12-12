@@ -322,6 +322,7 @@ describe("SessionStore", () => {
     a.create(record({
       id: "unjoined",
       pid: 2_000_000_000,
+      outputPath: "C:/r/a.mp4",
       segments: { parts: [{ path: "C:/r/a.mp4", startMs: 1, durationSec: 3 }], current: { path: "C:/r/a.mp4.parts/part-001.mp4", startMs: 5 } },
     }));
     a.create(record({ id: "plain", pid: 2_000_000_000 }));
