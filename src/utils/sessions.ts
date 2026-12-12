@@ -222,6 +222,13 @@ export class SessionStore {
   private pending = new Map<string, Partial<SessionRecord>>();
   /** Records this instance deleted, kept out of the next write (#321). */
   private removed = new Set<string>();
+  /** Changes computed from the current on-disk record at write time, under
+   * the lock, so an element another instance added to the same list field
+   * is kept (#628). */
+  private mutators = new Map<string, Array<(cur: SessionRecord) => Partial<SessionRecord>>>();
+  /** Ids this instance created and has not written yet: the only records a
+   * patch may re-create when the disk lacks them (#629). */
+  private fresh = new Set<string>();
   /** Identity of the registry file as last read or written, so get()/list()
    * re-read it only when another instance has replaced it (#235). */
   private seen: string | null = null;
@@ -309,11 +316,17 @@ export class SessionStore {
   }
 
   /** Lay this instance's unwritten changes over the on-disk records, field by
-   * field, falling back to our own copy for a record the disk no longer has. */
+   * field. A record the disk no longer has comes back only if this instance
+   * created it or runs its capture: otherwise another instance deleted it, and
+   * a late patch must not re-create it (#629). */
   private overlay(disk: Map<string, SessionRecord>): Map<string, SessionRecord> {
-    for (const [id, patch] of this.pending) {
-      const base = disk.get(id) ?? this.records.get(id);
-      if (base) disk.set(id, { ...base, ...patch });
+    for (const id of new Set([...this.pending.keys(), ...this.mutators.keys()])) {
+      const own = this.fresh.has(id) || this.children.has(id) || this.paused.has(id);
+      const base = disk.get(id) ?? (own ? this.records.get(id) : undefined);
+      if (!base) continue;
+      let next: SessionRecord = { ...base, ...this.pending.get(id) };
+      for (const fn of this.mutators.get(id) ?? []) next = { ...next, ...fn(next) };
+      disk.set(id, next);
     }
     for (const id of this.removed) disk.delete(id);
     return disk;
@@ -402,6 +415,8 @@ export class SessionStore {
         this.records = new Map(pruned.map((r) => [r.id, r]));
         this.pending.clear();
         this.removed.clear();
+        this.mutators.clear();
+        this.fresh.clear();
       },
       this.lockWaitMs,
     );
@@ -419,11 +434,13 @@ export class SessionStore {
   create(record: SessionRecord): void {
     this.records.set(record.id, record);
     this.pending.set(record.id, record);
+    this.fresh.add(record.id);
     try {
       this.persist();
     } catch (err) {
       this.records.delete(record.id);
       this.pending.delete(record.id);
+      this.fresh.delete(record.id);
       throw err;
     }
   }
@@ -476,6 +493,32 @@ export class SessionStore {
     this.pending.set(id, { ...this.pending.get(id), ...patch });
     this.persist();
     return this.records.get(id) ?? next;
+  }
+
+  /** Change a session from its current value on disk, read under the
+   * registry lock at write time, so a list field (markers) another instance
+   * changed meanwhile is extended rather than overwritten (#628). `fn` may run
+   * more than once and must not have side effects. */
+  mutate(id: string, fn: (cur: SessionRecord) => Partial<SessionRecord>): SessionRecord | undefined {
+    let cur = this.records.get(id);
+    if (!cur) {
+      this.refresh();
+      cur = this.records.get(id);
+    }
+    if (!cur) return undefined;
+    const fns = this.mutators.get(id) ?? [];
+    fns.push(fn);
+    this.mutators.set(id, fns);
+    this.records.set(id, { ...cur, ...fn(cur) });
+    try {
+      this.persist();
+    } catch (err) {
+      fns.splice(fns.indexOf(fn), 1);
+      if (!fns.length) this.mutators.delete(id);
+      this.records.set(id, cur);
+      throw err;
+    }
+    return this.records.get(id);
   }
 
   /** update() for event handlers: a failed registry write (a full disk, a

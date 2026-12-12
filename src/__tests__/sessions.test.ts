@@ -163,6 +163,34 @@ describe("SessionStore", () => {
     expect(store.isStopping("a")).toBe(false);
   });
 
+  it("keeps a marker another instance added before this one writes (#628)", () => {
+    const p = newPath();
+    const a = new SessionStore(p);
+    a.load();
+    a.create(record({ id: "m" }));
+    const b = new SessionStore(p);
+    b.load();
+    expect(b.get("m")).toBeDefined(); // B's view is read before A writes
+    a.mutate("m", (cur) => ({ markers: [...(cur.markers ?? []), { t: 1, label: "A", at: "" }] }));
+    b.mutate("m", (cur) => ({ markers: [...(cur.markers ?? []), { t: 2, label: "B", at: "" }] }));
+    const onDisk = (JSON.parse(readFileSync(p, "utf8")) as SessionRecord[]).find((r) => r.id === "m");
+    expect(onDisk?.markers?.map((m) => m.label)).toEqual(["A", "B"]);
+  });
+
+  it("does not bring back a record another instance deleted (#629)", () => {
+    const p = newPath();
+    const a = new SessionStore(p);
+    a.load();
+    a.create(record({ id: "gone", status: "stopped" }));
+    const b = new SessionStore(p);
+    b.load();
+    expect(b.get("gone")).toBeDefined();
+    a.remove(["gone"]);
+    b.tryUpdate("gone", { durationSec: 3 });
+    const onDisk = JSON.parse(readFileSync(p, "utf8")) as SessionRecord[];
+    expect(onDisk.some((r) => r.id === "gone")).toBe(false);
+  });
+
   it("persists across reloads", () => {
     const p = newPath();
     const a = new SessionStore(p);

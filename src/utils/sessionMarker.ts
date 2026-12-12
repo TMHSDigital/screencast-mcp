@@ -24,8 +24,10 @@ export function editSessionMarker(store: SessionStore, sessionId: string, edit: 
   if (edit.action === "move" && record.durationSec != null && edit.t > record.durationSec) {
     throw new ScreencastError(`at ${edit.t}s is past the end of the recording (${record.durationSec}s).`);
   }
-  const markers = editMarker(record.markers ?? [], edit);
-  store.update(sessionId, { markers });
+  // Edited from the registry's current list at write time, so a marker
+  // another instance added meanwhile is kept (#628).
+  const saved = store.mutate(sessionId, (cur) => ({ markers: editMarker(cur.markers ?? [], edit) }));
+  const markers = saved?.markers ?? editMarker(record.markers ?? [], edit);
   let sidecar = markersPath(record.outputPath);
   let warning: string | undefined;
   try {
@@ -61,10 +63,11 @@ export function addSessionMarker(store: SessionStore, sessionId: string, label: 
     throw new ScreencastError(`at ${t}s is past the end of the recording (${record.durationSec}s).`);
   }
   const marker: Marker = { t, label, at: new Date().toISOString() };
-  // Patch only the markers field: the registry merges field by field, so a
-  // stop or event-log update meanwhile is kept (#235).
-  const markers = insertMarker(record.markers ?? [], marker);
-  store.update(sessionId, { markers });
+  // Inserted into the registry's current list at write time, under its lock,
+  // so a marker another instance added meanwhile is kept (#628); other fields
+  // merge field by field as before (#235).
+  const saved = store.mutate(sessionId, (cur) => ({ markers: insertMarker(cur.markers ?? [], marker) }));
+  const markers = saved?.markers ?? insertMarker(record.markers ?? [], marker);
   let sidecar = markersPath(record.outputPath);
   let warning: string | undefined;
   try {

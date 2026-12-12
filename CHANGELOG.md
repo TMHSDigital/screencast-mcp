@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two server instances (or the CLI `mark` command and a client) adding markers to the same recording at once keep both: a marker is now added to the registry's current list under its lock, instead of a list read before (#628).
+- A recording deleted by one server instance is no longer written back to the registry by another instance's late update to it (#629).
 - The event log keeps a typing burst that starts in the first half-second of a recording or just before a resume: the helper stamps bursts on a 0.5 s grid, so such a burst was stamped before the video and dropped. It now starts at 0 (or at the resume) with the part that was typed in the video (#611).
 - A missed-input gap whose input came back while the recording was paused now ends where that stretch of video ended, instead of running to the end of the recording (#612).
 - `xfade_transition` renders at the first video's size and frame rate (rounded to even sizes) instead of always 1920x1080 at 30 fps, and takes `width`, `height` and `fps` like `assemble_highlights` (#616).
