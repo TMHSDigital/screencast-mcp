@@ -159,7 +159,11 @@ export async function resolveRequest(args: PipelineArgs): Promise<PipelineReques
   } else if (args.recipe) {
     // A team's saved recipe (#496): its steps, with the call's laid over them
     // the same way as a built-in's.
-    steps = applyOverrides(savedRecipe(args.recipe).steps, steps);
+    const saved = savedRecipe(args.recipe).steps;
+    // A saved recipe's file paths come from disk, not the call: they get the
+    // same check as the call's own arguments (as fromEdit steps do).
+    assertArgPaths({ steps: saved });
+    steps = applyOverrides(saved, steps);
   }
   if (args.preview && steps.some((s) => s.op === "export_gif" || s.op === "export_preset")) {
     // A preview is a plain small mp4 of the edits (#430).

@@ -4,7 +4,7 @@
  * spec too.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -17,6 +17,7 @@ import { ScreencastError } from "../utils/errors.js";
 vi.mock("../utils/ffmpeg.js", async (orig) => ({
   ...(await orig<typeof import("../utils/ffmpeg.js")>()),
   requireFfmpeg: () => ({ ffmpeg: "ffmpeg", ffprobe: "ffprobe" }),
+  probeMedia: async () => ({ durationSec: 5, videoDurationSec: 5, width: 320, height: 240, fps: 30, audioCodec: null }),
 }));
 
 const home = mkdtempSync(join(tmpdir(), "sc-specs-"));
@@ -95,5 +96,26 @@ describe("timeline fromSpec", () => {
     });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/has an invalid (its args|output|overwrite)|Unrecognized key/i);
+  });
+});
+
+describe("saved recipe files", () => {
+  it("are held to the same allowed folders as the call's own step files", async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), "sc-specs-out-"));
+    mkdirSync(join(home, "recipes"), { recursive: true });
+    const layer = { op: "overlay", layers: [{ file: join(elsewhere, "logo.png") }] };
+    writeFileSync(join(home, "recipes", "brand.json"), JSON.stringify({ steps: [layer] }));
+    writeFileSync(f("a.mp4"), "");
+    process.env.SCREENCAST_ALLOWED_DIRS = home;
+    try {
+      const direct = await call("pipeline", { input: f("a.mp4"), steps: [layer], dryRun: true });
+      expect(direct.text).toMatch(/outside the allowed directories/);
+      const viaRecipe = await call("pipeline", { input: f("a.mp4"), recipe: "brand", dryRun: true });
+      expect(viaRecipe.isError).toBe(true);
+      expect(viaRecipe.text).toMatch(/outside the allowed directories/);
+    } finally {
+      delete process.env.SCREENCAST_ALLOWED_DIRS;
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
   });
 });
