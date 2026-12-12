@@ -267,7 +267,6 @@ function seekSafeBeforeTrim(s: PipelineStep): boolean {
   }
 }
 
-/** Plan the fused command. `assets[i]` holds the files callout step i needs. */
 /** The plan as it is built, step by step (#478): the frame, the clock, the
  * filtergraph and its inputs, and what the steps record for later. One
  * object instead of two dozen variables the steps closed over. */
@@ -311,6 +310,7 @@ interface PlanState {
   warnings: string[];
 }
 
+/** Plan the fused command. `assets[i]` holds the files callout step i needs. */
 export function planPipeline(
   input: string,
   output: string,

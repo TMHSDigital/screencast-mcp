@@ -7,7 +7,8 @@ branding:
 
 # Runs `screencast-mcp record` (#179): the same capture and edit tools the MCP
 # server exposes, driven from the command line. Windows runners only: capture
-# uses gdigrab on the runner's interactive desktop.
+# uses the `backend` input (gdigrab by default for full/monitor) on the
+# runner's interactive desktop.
 inputs:
   command:
     description: The test command to run while recording, as one line for cmd.exe (so `npm test && npm run e2e` and `-g "a & b"` work as written).
@@ -37,7 +38,7 @@ inputs:
     description: "Encoder preset: draft, standard, or high. Empty uses the default (standard)."
     default: ""
   audio:
-    description: Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack.
+    description: Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack; a driver with an unrecognised name must be listed in SCREENCAST_LOOPBACK_DEVICES.
     default: "false"
   elements:
     description: Name the UI element each click hits in recording.mp4.events.jsonl (implies events).

@@ -62,11 +62,6 @@ export function logFfmpegWarnings(stderr: string, data: Record<string, unknown> 
 /** Report dropped frames at most this often while a recording runs. */
 export const DROP_REPORT_INTERVAL_MS = 10_000;
 
-/**
- * Watches a long-running capture's stderr as it streams: each distinct
- * warning line is forwarded once, and a growing `drop=` count in the stats
- * line is reported at most every DROP_REPORT_INTERVAL_MS.
- */
 /** A capture's frame counts from ffmpeg's stats line (#464). */
 export interface CaptureStats {
   /** Frames written. */
@@ -85,6 +80,11 @@ function statNumber(line: string, key: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * Watches a long-running capture's stderr as it streams: each distinct
+ * warning line is forwarded once, and a growing `drop=` count in the stats
+ * line is reported at most every DROP_REPORT_INTERVAL_MS.
+ */
 export class StderrWatch {
   private partial = "";
   private readonly seen = new Set<string>();

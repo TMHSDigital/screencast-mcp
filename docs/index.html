@@ -326,7 +326,10 @@
         <li>System audio capture (<code>start_recording</code> with
         <code>audio.source</code> = system) needs a virtual-audio loopback device,
         since gdigrab is video-only and Windows has no native loopback. Use
-        <code>list_audio_devices</code> to find one. Microphone capture is not
+        <code>list_audio_devices</code> to find one. A loopback driver whose name
+        is not recognised (Stereo Mix, virtual-audio-capturer, VB-CABLE and
+        Voicemeeter are) must be listed by exact name in
+        <code>SCREENCAST_LOOPBACK_DEVICES</code>. Microphone capture is not
         supported.</li>
       </ul>
     </section>

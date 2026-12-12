@@ -67,10 +67,10 @@ export interface LoudnessMeasurement {
   output_i?: number;
 }
 
-/** Pull the last loudnorm JSON block out of ffmpeg's stderr. Pure. */
 /** parseLoudnorm's error for a silent track, the one case a caller may skip (#487). */
 export class SilentAudioError extends ScreencastError {}
 
+/** Pull the last loudnorm JSON block out of ffmpeg's stderr. Pure. */
 export function parseLoudnorm(stderr: string): LoudnessMeasurement {
   const blocks = stderr.match(/\{[^{}]*"input_i"[^{}]*\}/g);
   const lastBlock = blocks?.at(-1);

@@ -17,8 +17,6 @@ import type { MediaInfo } from "./probe.js";
 /** Edit re-encodes default to the same preset as a standard capture. */
 const DEFAULT_EDIT_QUALITY: Quality = "standard";
 
-/** A look window (#399): `start`/`end` seconds checked against the video's
- * length like a trim (end clamped to it), or null when neither is given. */
 /**
  * The time to seek to for the frame showing at `t` (#550). A seek past the
  * last frame's start writes nothing, so a time inside the video but after
@@ -33,6 +31,8 @@ export function frameAt(t: number, info: Pick<MediaInfo, "videoDurationSec" | "d
   return Math.min(t, last);
 }
 
+/** A look window (#399): `start`/`end` seconds checked against the video's
+ * length like a trim (end clamped to it), or null when neither is given. */
 export function lookWindow(
   start: number | undefined,
   end: number | undefined,

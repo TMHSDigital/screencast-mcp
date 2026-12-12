@@ -100,7 +100,7 @@
           <tr><td><code>replay-seconds</code></td><td></td><td>Keep only the last this-many seconds (an integer 4-3600, at least last-seconds) in a rolling buffer with no cap, and save them as recording.mp4 when the command fails (or on every run with artifacts: always). Bounded disk for multi-hour runs. Needs backend gdigrab or ddagrab, not wgc; not with perf or logs. Empty records the whole run.</td></tr>
           <tr><td><code>backend</code></td><td><code>auto</code></td><td>Capture backend: auto (wgc for a window, else gdigrab), gdigrab, ddagrab (one display on the GPU), or wgc (a window even when covered; FFmpeg 8+).</td></tr>
           <tr><td><code>quality</code></td><td></td><td>Encoder preset: draft, standard, or high. Empty uses the default (standard).</td></tr>
-          <tr><td><code>audio</code></td><td><code>false</code></td><td>Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack.</td></tr>
+          <tr><td><code>audio</code></td><td><code>false</code></td><td>Also record what the machine plays. Needs a loopback audio device, which hosted runners usually lack; a driver with an unrecognised name must be listed in SCREENCAST_LOOPBACK_DEVICES.</td></tr>
           <tr><td><code>elements</code></td><td><code>false</code></td><td>Name the UI element each click hits in recording.mp4.events.jsonl (implies events).</td></tr>
           <tr><td><code>discard-on-success</code></td><td><code>true</code></td><td>Delete the recording when the command passes, so green runs upload nothing but evidence.json.</td></tr>
           <tr><td><code>output-dir</code></td><td><code>screencast-evidence</code></td><td>Folder for recording.mp4, evidence.gif, contact-sheet.png, and evidence.json.</td></tr>

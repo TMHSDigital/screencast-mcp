@@ -35,8 +35,6 @@ import { isReplayDir } from "./replayDir.js";
 import { partsDir } from "./sidecars.js";
 import { basename as pathBasename, resolve as resolvePath, sep } from "node:path";
 
-/** gdigrab (screen rectangle), wgc (one window, #113), or ddagrab (Desktop
- * Duplication on the GPU, #199). */
 /** The capture backends, in the order start_recording lists them; declared
  * here once and re-exported by startPlan (#480). */
 export const CAPTURE_BACKENDS = ["gdigrab", "wgc", "ddagrab"] as const;

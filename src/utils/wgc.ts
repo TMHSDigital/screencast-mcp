@@ -15,7 +15,7 @@
  * produces the first frame. The recorder speaks ffmpeg's protocol to the
  * session code: "q" on stdin (or the duration cap) finalizes the file and
  * exits 0. Everything in this module is pure, except that nudgeScript reads
- * where the compiled shims are cached (under SCREENCAST_HOME).
+ * where the compiled shims are cached (outside SCREENCAST_HOME; see shimCacheDir).
  */
 import { ScreencastError } from "./errors.js";
 import { buildAudioInputArgs, FRAGMENTED_MP4 } from "./targets.js";

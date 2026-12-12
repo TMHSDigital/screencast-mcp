@@ -218,10 +218,6 @@ export function assertLocalPath(path: string, label = "Path"): void {
   }
 }
 
-/** Refuse a read from outside the allowed dirs, when they are known. With no
- * client roots and no SCREENCAST_ALLOWED_DIRS, inputs are unconfined (as
- * outputs are); once either is set, a prompt-injected call cannot pull an
- * arbitrary file into a video or a tool result. */
 /** Playlists and stream descriptions: ffmpeg opens the files and addresses
  * written inside them, which no path check sees. */
 const LIST_INPUT_EXTS = new Set([".m3u8", ".m3u", ".hls", ".mpd", ".sdp", ".ffconcat"]);
@@ -236,6 +232,10 @@ export function assertNotListInput(path: string, label = "Input"): void {
   );
 }
 
+/** Refuse a read from outside the allowed dirs, when they are known. With no
+ * client roots and no SCREENCAST_ALLOWED_DIRS, inputs are unconfined (as
+ * outputs are); once either is set, a prompt-injected call cannot pull an
+ * arbitrary file into a video or a tool result. */
 export function assertInputAllowed(path: string, label = "Input"): void {
   assertLocalPath(path, label);
   assertNotListInput(path, label);
@@ -254,7 +254,6 @@ export function assertInputAllowed(path: string, label = "Input"): void {
   );
 }
 
-/** Refuse a write target outside the allowed dirs, when they are known. */
 /**
  * Where compiled PowerShell helpers are cached: the per-user local app data
  * folder, never under SCREENCAST_HOME. A file there is loaded and run by
@@ -267,6 +266,7 @@ export function shimCacheDir(): string {
   return join(base, "screencast-mcp", "shim-cache");
 }
 
+/** Refuse a write target outside the allowed dirs, when they are known. */
 export function assertOutputAllowed(path: string): void {
   assertLocalPath(path, "Output");
   if (isWithin(path, shimCacheDir())) {

@@ -677,14 +677,14 @@ export function parseToolArgs(raw: string | undefined, readFile: (p: string) => 
   return value as Record<string, unknown>;
 }
 
-/** The server and an in-memory client connected to it: the tool handlers run
- * in this process, exactly as an MCP client would call them. */
 /** The CLI runs edits on whole recordings in-process: the SDK's 60 s request
  * default would cancel them (#555). A long cap, reset by the job's progress
  * (an onprogress handler makes the client send a progress token); the
  * server's own job timeout still stops a stuck ffmpeg. */
 export const CLI_CALL_OPTIONS = { timeout: 6 * 3600_000, resetTimeoutOnProgress: true, onprogress: () => {} };
 
+/** The server and an in-memory client connected to it: the tool handlers run
+ * in this process, exactly as an MCP client would call them. */
 export async function connect(): Promise<ToolClient> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   // Every toolset: SCREENCAST_TOOLSETS trims what an agent sees, not the CLI.
@@ -1244,12 +1244,6 @@ function openInBrowser(url: string): void {
   }
 }
 
-/**
- * The review player in a browser (#467), for clients without MCP Apps: the
- * server runs here as an Apps-capable client, and src/review.ts serves the
- * player on 127.0.0.1 and relays its calls. Ends when the page closes, then
- * prints what the player shared (notes, the export) for the agent.
- */
 /** The review command's in-process client: Apps-capable, with the
  * recording's folder and this folder as its roots, connected once the
  * server has read them. Exported for tests. */
@@ -1272,6 +1266,12 @@ export async function connectReviewClient(target: string): Promise<{ client: Cli
   return { client, asSession };
 }
 
+/**
+ * The review player in a browser (#467), for clients without MCP Apps: the
+ * server runs here as an Apps-capable client, and src/review.ts serves the
+ * player on 127.0.0.1 and relays its calls. Ends when the page closes, then
+ * prints what the player shared (notes, the export) for the agent.
+ */
 async function runReview(target: string, open: boolean, io: CliIo): Promise<number> {
   const { client, asSession } = await connectReviewClient(target);
   try {

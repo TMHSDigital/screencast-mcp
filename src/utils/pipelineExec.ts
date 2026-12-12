@@ -100,8 +100,6 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
   }
 }
 
-/** Choose each stabilize step's method (#432): vidstab when this ffmpeg has
- * both of its filters, else deshake; asking for vidstab without them fails. */
 /** Per-step values keyed by position in `before`, re-keyed by where the same
  * step object sits in `after` (a subset of it, in order). */
 export function followSteps<T>(byIndex: Record<number, T>, before: readonly unknown[], after: readonly unknown[]): Record<number, T> {
@@ -113,6 +111,8 @@ export function followSteps<T>(byIndex: Record<number, T>, before: readonly unkn
   return out;
 }
 
+/** Choose each stabilize step's method (#432): vidstab when this ffmpeg has
+ * both of its filters, else deshake; asking for vidstab without them fails. */
 export function pickStabilizers(steps: PipelineStep[], has: (filter: string) => boolean = hasFilter): PipelineStep[] {
   let vidstab: boolean | undefined;
   return steps.map((s, i) => {

@@ -85,8 +85,8 @@ const DEFAULT_STILL_SEC = 3;
 const specPath = (output: string) => sidecarPath(output, "timeline.json");
 
 /** Steps that make sense on a still image clip (#438): drawing, framing and
- * look, but nothing that needs motion, sound or a recording's event log. */
-/** The steps a still image takes (#479: from the step effects table). */
+ * look, but nothing that needs motion, sound or a recording's event log
+ * (#479: from the step effects table). */
 const STILL_STEP_OPS = STILL_OPS;
 
 /** A still image as a silent video of `len` seconds, with even dimensions

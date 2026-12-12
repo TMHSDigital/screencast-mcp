@@ -472,15 +472,6 @@ function itemsOf(index: RecordingIndex): Item[] {
   return items;
 }
 
-/**
- * Search the index. A plain query matches through OCR misreads
- * (normalizeForMatch); a segment whose items hold the whole phrase scores 2 per
- * matching item, and one that only holds every word of it (spread over lines)
- * scores 1. A regex query scores 2 per matching item. Matching runs on the
- * text with secret-pattern matches masked (unless secretPattern is null), so
- * neither snippets nor hits reveal a secret. Hits come back best first, then
- * earliest. Pure.
- */
 /** Reject a query search cannot use. Pure. */
 function checkQuery(query: string, regex: boolean): void {
   if (query.trim().length === 0) throw new ScreencastError("query must not be empty.");
@@ -514,6 +505,15 @@ function maskedItems(index: RecordingIndex, pattern: string): { items: Item[]; n
   return entry;
 }
 
+/**
+ * Search the index. A plain query matches through OCR misreads
+ * (normalizeForMatch); a segment whose items hold the whole phrase scores 2 per
+ * matching item, and one that only holds every word of it (spread over lines)
+ * scores 1. A regex query scores 2 per matching item. Matching runs on the
+ * text with secret-pattern matches masked (unless secretPattern is null), so
+ * neither snippets nor hits reveal a secret. Hits come back best first, then
+ * earliest. Pure.
+ */
 export function searchIndex(
   index: RecordingIndex,
   query: string,

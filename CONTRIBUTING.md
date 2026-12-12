@@ -43,7 +43,7 @@ npm run eval -- --agent anthropic --json evals/results/baseline.json
 │   ├── index.ts          # entry: connects the server over stdio, or hands a subcommand to cli.ts
 │   ├── server.ts         # builds the McpServer and wires every tool, prompt, and resource
 │   ├── context.ts        # process-wide singletons (the session store)
-│   ├── cli.ts            # headless CLI: record -- <command>, call <tool>, tools, doctor, setup
+│   ├── cli.ts            # headless CLI: record -- <command>, call <tool>, review <video>, tools, doctor, setup
 │   ├── setup.ts          # `setup`: checks this machine and wires up MCP clients
 │   ├── serverLifecycle.ts # boot reconciliation and shutdown (recordings, edit jobs) for the stdio server
 │   ├── prompts.ts        # MCP prompts (workflows as slash commands)
