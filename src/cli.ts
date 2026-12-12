@@ -12,9 +12,10 @@
  * index.ts only hands over when the first argument is a subcommand here.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { sidecarPath } from "./utils/sidecars.js";
 import { dirname, join, resolve } from "node:path";
+import { recordingSidecars } from "./utils/recordingFiles.js";
 import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -1095,6 +1096,11 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       try {
         // A scanner can hold the fresh mp4 for a moment (EBUSY/EPERM).
         rmSync(evidence.recording, { force: true, maxRetries: 5, retryDelay: 200 });
+        if (!scanFailed) {
+          // Discarded on success: its log, event and perf sidecars go too.
+          const side = recordingSidecars(evidence.recording, readdirSync(dirname(evidence.recording)), outDir);
+          for (const f of [...side.files, ...side.dirs]) rmSync(f, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        }
         evidence.recording = null;
       } catch (err) {
         warn(`could not delete ${evidence.recording}${scanFailed ? " (not redacted)" : ""}: ${errorMessage(err)}`);

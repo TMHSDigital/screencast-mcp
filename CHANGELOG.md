@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `screencast-mcp record --discard-on-success` removes the recording's log, event and perf sidecars along with the recording when the command passes.
 - `export_gif` names its size-budget attempts with a random tag (`<name>.try.<tag>.<n>.gif`), so files next to the output named `<name>.try0.gif` and so on are no longer replaced or removed.
 - `delete_recording` removes only the files `bug_report` or `step_guide` wrote in their folder, and the folder only once it is empty; an output name reused by a later call, or a file changed since, stays with its newer owner.
 - A cancelled `save_replay` (or an auto-save stopped by the end of its recording) no longer leaves a truncated, unplayable mp4 at its output that blocks a retry: the clip is cut to a partial file and moved into place only when complete (#633).

@@ -5,7 +5,7 @@
  * runRecord gets a fake MCP client, so nothing is captured.
  */
 import { afterEach, describe, it, expect } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -167,6 +167,20 @@ describe("runRecord evidence", () => {
     expect(r.code).toBe(0);
     expect(r.evidence.exitCode).toBe(0);
     expect(r.err).toMatch(/could not delete/);
+  });
+
+  it("removes the recording's sidecars with it when it is discarded on success", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "sc-discard-"));
+    dirs.push(folder);
+    const rec = join(folder, "recording.mp4");
+    for (const f of [rec, `${rec}.logs.jsonl`, `${rec}.events.jsonl`, `${rec}.perf.jsonl`]) writeFileSync(f, "x");
+    const r = await run(
+      { start_recording: { sessionId: "s1", outputPath: rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: rec, durationSec: 5 } },
+      0,
+      { discardOnSuccess: true, gif: false, contactSheet: false },
+    );
+    expect(r.code).toBe(0);
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("passes --events, --perf and --log to start_recording (#355)", async () => {
