@@ -116,6 +116,20 @@ describe("pipeline overlay avoid", () => {
     expect(p.summary).toContain("overlay: 0 layer(s) move for clicks");
   });
 
+  it("hit-tests and mirrors a circle layer by the circle it draws (#557)", () => {
+    // A 480x270 camera drawn as a circle: the picture is the 270 px square at x=20.
+    const cam = { width: 1280, height: 720, still: false };
+    const circle = { file: "cam.mp4", width: 480, shape: "circle" as const, x: 20, y: 430, avoid: true };
+    const plan = (t: number, x: number, y: number) =>
+      planPipeline("in.mp4", "out.mp4", [{ op: "overlay", layers: [circle] }], src, {}, "standard", { layers: { 0: [cam] }, clicks: { 0: [{ t, x, y }] } });
+    // Right of the circle but inside the uncropped 480 px box: no move.
+    expect(plan(5, 400, 500).summary).toContain("overlay: 0 layer(s) move for clicks");
+    // On the circle: it moves to the mirrored corner, 20 px from the right edge (1280 - 270 - 20).
+    const p = plan(5, 100, 500);
+    expect(p.summary).toContain("overlay: 1 layer(s) move for clicks");
+    expect(p.args[p.args.indexOf("-filter_complex") + 1]).toContain("x='20+(970)*");
+  });
+
   it("refuses x/y keyframes and a layer after a zoom", () => {
     const opts = { layers: { 0: [IMG], 1: [IMG] }, clicks: { 0: [{ t: 5, x: 1100, y: 600 }], 1: [{ t: 5, x: 1100, y: 600 }] } };
     expect(() =>

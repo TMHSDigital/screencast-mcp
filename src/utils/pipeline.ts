@@ -949,7 +949,11 @@ function avoidingLayer(l: Layer & { avoid?: boolean }, k: number, m: LayerMedia,
     const t = mapTime(c.t, state.timeOps);
     return t === null ? [] : [{ t, x: c.x * g.sx + g.ox, y: c.y * g.sy + g.oy }];
   });
-  const { w, h } = layerSize(l, m);
+  // The picture as drawn: a circle is cropped to a square of the short side
+  // first (decorParts), then any border goes around it (#557).
+  const size = layerSize(l, m);
+  const side = Math.min(size.w, size.h);
+  const [w, h] = l.shape === "circle" ? [side, side] : [size.w, size.h];
   const outset = l.border?.width ?? 0;
   const box = { x: (l.x ?? 0) - outset, y: (l.y ?? 0) - outset, w: w + 2 * outset, h: h + 2 * outset };
   const keys = avoidKeyframes(box, { width: state.W, height: state.H }, clicks, l.start ?? 0, l.end ?? state.dur ?? Infinity);
