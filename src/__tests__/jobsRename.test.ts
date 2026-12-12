@@ -7,7 +7,7 @@ import { join } from "node:path";
 const renameMock = vi.hoisted(() => vi.fn());
 vi.mock("../utils/fileLock.js", async (orig) => ({
   ...(await orig<typeof import("../utils/fileLock.js")>()),
-  renameWithRetry: renameMock,
+  renameWithRetryAsync: renameMock,
 }));
 // "ffmpeg" writes the partial it is pointed at (the last argument).
 vi.mock("../utils/ffmpeg.js", async (orig) => ({
@@ -47,7 +47,7 @@ describe("runEditJob rename (#458)", () => {
     dirs.push(dir);
     const out = join(dir, "out.mp4");
     const real = await vi.importActual<typeof import("../utils/fileLock.js")>("../utils/fileLock.js");
-    renameMock.mockImplementation((from: string, to: string, ms?: number) => real.renameWithRetry(from, to, ms));
+    renameMock.mockImplementation((from: string, to: string, ms?: number) => real.renameWithRetryAsync(from, to, ms));
     await runEditJob(["-y", "-i", "in.mp4", out], { output: out });
     expect(readFileSync(out, "utf8")).toBe("encoded");
   });

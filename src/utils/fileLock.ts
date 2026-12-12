@@ -4,6 +4,8 @@
  * errors. Split out of sessions.ts (#360).
  */
 import { readFileSync, writeFileSync, renameSync, openSync, closeSync, unlinkSync, statSync } from "node:fs";
+import { rename } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { isAlive } from "./processes.js";
 
@@ -58,6 +60,23 @@ export function renameWithRetry(from: string, to: string, waitMs = 1_000): void 
       const code = (err as NodeJS.ErrnoException).code;
       if ((code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") || Date.now() >= deadline) throw err;
       sleepSync(15);
+    }
+  }
+}
+
+/** renameWithRetry for async callers: waits between tries without blocking
+ * the event loop, so a held output does not freeze the server for the 10 s a
+ * finished edit or join may wait (#580). */
+export async function renameWithRetryAsync(from: string, to: string, waitMs = 1_000): Promise<void> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if ((code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") || Date.now() >= deadline) throw err;
+      await delay(15);
     }
   }
 }

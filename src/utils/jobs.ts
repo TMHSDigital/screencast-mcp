@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
+import { MEDIA_RENAME_WAIT_MS, renameWithRetryAsync } from "./fileLock.js";
 import { runFfmpeg, StallError } from "./ffmpeg.js";
 
 /** The `extra` argument the SDK passes to every tool callback. */
@@ -196,7 +196,7 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   try {
     await runWatched(ffArgs, jobTimeoutMs(decoded), signal, spanned(report, job.span), duration, trace, () => rmSync(partial, { force: true }));
     try {
-      renameWithRetry(partial, job.output, MEDIA_RENAME_WAIT_MS);
+      await renameWithRetryAsync(partial, job.output, MEDIA_RENAME_WAIT_MS);
     } catch (err) {
       // The edit is done: keep it and say where, rather than delete minutes
       // of work over a file someone has open (#458).

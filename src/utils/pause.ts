@@ -25,7 +25,7 @@
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { MEDIA_RENAME_WAIT_MS, renameWithRetry } from "./fileLock.js";
+import { MEDIA_RENAME_WAIT_MS, renameWithRetryAsync } from "./fileLock.js";
 import { probeMedia, runCapture, stderrTail } from "./ffmpeg.js";
 import type { MediaInfo } from "./probe.js";
 import { jobTimeoutMs } from "./jobs.js";
@@ -279,7 +279,7 @@ export async function finishSegments(
     const res = await runCapture(opts.ffmpeg, args, jobTimeoutMs(total));
     if (res.code === 0 && existsSync(tmp)) {
       try {
-        renameWithRetry(tmp, output, MEDIA_RENAME_WAIT_MS);
+        await renameWithRetryAsync(tmp, output, MEDIA_RENAME_WAIT_MS);
         result.joined = true;
       } catch (err) {
         // The join is done: keep it and the parts instead of throwing out of
