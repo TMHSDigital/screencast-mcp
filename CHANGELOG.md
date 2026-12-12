@@ -7,6 +7,42 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.71.0] - 2026-12-12
+
+### Upgrade notes
+
+- `audio.device` (and `--audio-device`) must now name a loopback device, such as Stereo Mix or a virtual cable; a microphone name is refused with a pointer to `microphone`. If your loopback driver has a name the server does not recognise, list it in the new `SCREENCAST_LOOPBACK_DEVICES` setting.
+- The GitHub Action now passes its record options with the new `record --args-env` option. A workflow that pins the Action's `package:` input to a CLI older than 0.71.0 must update that pin.
+- With `--redact-secrets`, the kept `recording.mp4` is now the redacted copy (solid boxes instead of blur). If the scan fails, the recording is left out and no GIF or contact sheet is made.
+- Compiled PowerShell helpers are now cached in `%LOCALAPPDATA%\screencast-mcp\shim-cache`. The old `cache` folder under `SCREENCAST_HOME` is no longer used and can be deleted.
+
+### Added
+
+- `SCREENCAST_LOOPBACK_DEVICES` (also in the Claude Desktop bundle settings and the MCP Registry listing): extra device names to accept as system audio.
+- `screencast-mcp record --args-env <NAME>` reads further record options from an environment variable holding a JSON array of strings.
+
+### Changed
+
+- `transcribe` writes only `.srt` files.
+- `read_events` reads a `.jsonl` file only when it is a recording's `<name>.events.jsonl`, and returns only the known event fields.
+- Playlist and stream-list files (`.m3u8`, `.m3u`, `.hls`, `.mpd`, `.sdp`, `.ffconcat`) are refused as inputs.
+- Saved edit and timeline specs are checked with the same rules as the matching tool call, and an error names the field.
+- An armed `start_recording` (`when`) names everything it will capture in its consent question: screen, system audio device, microphone, webcam and event log.
+- Files written next to an output (subtitles, markers, preview sheets, a recording's webcam file and parts folder) and `bug_report` and `step_guide` files follow the output's `overwrite` setting.
+- With `--redact-secrets`, the command line in `evidence.json` and the strings in the log and event files are masked too.
+- Helper programs (PowerShell, `tasklist`, `taskkill`, `where`, `explorer`, `rundll32`) are started by their full system path, and ffmpeg is found only on `PATH` or at `FFMPEG_PATH` / `FFPROBE_PATH`, never in the current folder.
+- The Action edits only its own PR comment.
+- Bug report steps quote on-screen names as plain text.
+- Retention cleanup no longer follows links.
+
+### Fixed
+
+- Re-timing long `.ass` subtitle lines and reading fonts with very large tables no longer takes excessive time.
+
+### Security
+
+- Security hardening.
+
 ## [0.70.0] - 2026-12-11
 
 ### Added
