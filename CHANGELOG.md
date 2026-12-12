@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `start_recording { stopWhen }` no longer captures and reads the screen while the recording is paused, so text that shows only during a pause does not stop it.
 - `bug_report` writes the Environment table (the recorded target and window title) as plain text, and report and guide text no longer turns bare web addresses or e-mail addresses into links.
 - `step_guide` captions a click on a word of a long line as `[REDACTED]` when the whole line masks that word, as its screenshot does; it judged the lone word, which lost the label that marks it.
 - `screencast-mcp record --discard-on-success` removes the recording's log, event and perf sidecars along with the recording when the command passes.

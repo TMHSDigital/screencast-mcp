@@ -204,8 +204,10 @@ export function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyA
 export function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string; backend: CaptureBackend }): void {
   const done = new AbortController();
   void store.sessionEnded(id).then(() => done.abort());
+  const seen = textWatcher(o.target, o.exactTitle, o.text, o.backend);
   void waitForConditions({
-    checks: [textWatcher(o.target, o.exactTitle, o.text, o.backend)],
+    // Nothing is captured or read while the recording is paused.
+    checks: [async () => (store.get(id)?.status === "paused" ? false : seen())],
     timeoutMs: Number.POSITIVE_INFINITY,
     intervalMs: ARM_POLL_MS,
     signal: done.signal,
