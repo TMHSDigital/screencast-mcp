@@ -100,8 +100,11 @@ inputs:
 
 outputs:
   exit-code:
-    description: The test command's exit code.
+    description: The CLI's exit code, which is the test command's exit code when the command ran (see recorder-failed).
     value: ${{ steps.record.outputs.exit-code }}
+  recorder-failed:
+    description: "'true' when screencast-mcp itself failed and wrote no evidence.json, so exit-code is not the command's result."
+    value: ${{ steps.record.outputs.recorder-failed }}
   gif:
     description: Path of the GIF, when one was made.
     value: ${{ steps.record.outputs.gif }}
@@ -299,6 +302,12 @@ runs:
           foreach ($w in $e.warnings) { $lines += "- Warning: $w"; Write-Host "::warning::screencast: $w" }
           $lines += ""
           $lines -join "`n" >> $env:GITHUB_STEP_SUMMARY
+        } else {
+          # No evidence: screencast-mcp failed (a usage error, a crash) before
+          # the command's result was recorded, so its code is not the command's (#582).
+          "recorder-failed=true" >> $env:GITHUB_OUTPUT
+          Write-Host "::error::screencast-mcp did not write evidence.json (exit $code); the command's result is unknown. See the log above."
+          @("### Screencast: screencast-mcp failed (exit $code)", "", "No evidence.json was written, so the command's result is unknown; see the step log.", "") -join "`n" >> $env:GITHUB_STEP_SUMMARY
         }
         exit 0
 
@@ -345,7 +354,7 @@ runs:
         $json = Join-Path $env:SC_OUT 'evidence.json'
         if (Test-Path $json) { $e = Get-Content $json -Raw | ConvertFrom-Json }
         $cmd = if ($e) { ($e.command -replace '`', "'") } else { '(unknown)' }
-        $verdict = if ($code -eq 0) { 'passed' } else { "failed (exit $code)" }
+        $verdict = if (-not $e) { "not recorded: screencast-mcp failed (exit $code)" } elseif ($code -eq 0) { 'passed' } else { "failed (exit $code)" }
         $lines = @($env:SC_MARKER, "### Screencast ($env:SC_KEY): ``$cmd`` $verdict", "")
         $lines += "| | |", "|---|---|", "| Exit code | $code |"
         if ($e -and $e.endReason) { $lines += "| Recording | ended by $($e.endReason) after $($e.durationSec) s; the command ran $($e.commandSec) s |" }
@@ -361,7 +370,7 @@ runs:
         if ($e -and $e.contactSheet) { $have += 'contact sheet' }
         if ($e -and $e.recording) { $have += 'recording' }
         if ($e -and $e.bugReport) { $have += 'bug report (bug-report/report.md)' }
-        $have += 'evidence.json'
+        if ($e) { $have += 'evidence.json' }
         if ($env:SC_ARTIFACT_URL) { $lines += "**Evidence:** [$env:SC_ARTIFACT_NAME]($env:SC_ARTIFACT_URL) ($($have -join ', ')) from [this run]($env:SC_RUN_URL)." }
         else { $lines += "**Evidence:** [this run]($env:SC_RUN_URL) (no artifact was uploaded)." }
         $lines += "", "<sub>GitHub cannot show images stored in workflow artifacts, so open the artifact for the GIF. Updated by run attempt $env:SC_ATTEMPT.</sub>"
@@ -377,6 +386,11 @@ runs:
       shell: pwsh
       env:
         SC_CODE: ${{ steps.record.outputs.exit-code }}
+        SC_RECORDER_FAILED: ${{ steps.record.outputs.recorder-failed }}
       run: |
-        Write-Host "::error::The recorded command failed with exit code $env:SC_CODE; the screencast evidence is in the uploaded artifact."
+        if ($env:SC_RECORDER_FAILED -eq 'true') {
+          Write-Host "::error::screencast-mcp failed (exit $env:SC_CODE) before the command's result was recorded; see the record step's log."
+        } else {
+          Write-Host "::error::The recorded command failed with exit code $env:SC_CODE; the screencast evidence is in the uploaded artifact."
+        }
         exit [int]$env:SC_CODE
