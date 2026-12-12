@@ -66,12 +66,22 @@ describe.skipIf(!AVAILABLE)("speed and concat handlers (#545)", { timeout: 120_0
   });
 
   it("joins matching clips by stream copy and leaves no list file", async () => {
-    const lists = () => readdirSync(tmpdir()).filter((n) => n.startsWith("screencast-") && n.endsWith(".txt"));
-    const before = lists();
-    const r = await call("concat", { inputs: [f("a.mp4"), f("b.mp4")] });
-    expect(r.isError, r.text).toBe(false);
-    expect(r.data.mode).toBe("copy");
-    expect(lists()).toEqual(before);
+    // A private temp folder, so list files other test files write meanwhile do not count.
+    const own = mkdtempSync(join(home, "tmp-"));
+    const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+    process.env.TEMP = process.env.TMP = process.env.TMPDIR = own;
+    try {
+      expect(tmpdir()).toBe(own);
+      const r = await call("concat", { inputs: [f("a.mp4"), f("b.mp4")] });
+      expect(r.isError, r.text).toBe(false);
+      expect(r.data.mode).toBe("copy");
+      expect(readdirSync(own).filter((n) => n.endsWith(".txt"))).toEqual([]);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 
   it("re-encodes clips of different sizes and says why", async () => {
