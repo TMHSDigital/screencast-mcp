@@ -117,7 +117,8 @@ describe("read_events branches (#545)", () => {
 
   it("refuses a stopped session recorded without an event log", async () => {
     const { getStore } = await import("../context.js");
-    getStore().create({ id: "no-ev", target: "full", outputPath: f("a.mp4"), fps: 30, quality: "standard", pid: null, status: "stopped", startedAt: new Date().toISOString() });
+    writeFileSync(f("no-ev.mp4"), "placeholder");
+    getStore().create({ id: "no-ev", target: "full", outputPath: f("no-ev.mp4"), fps: 30, quality: "standard", pid: null, status: "stopped", startedAt: new Date().toISOString() });
     expect((await call("read_events", { sessionId: "no-ev" })).text).toContain("recorded without an event log");
   });
 });
