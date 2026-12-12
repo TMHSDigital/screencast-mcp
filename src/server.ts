@@ -16,10 +16,10 @@ import { TOOL_REGISTRARS } from "./tools/index.js";
 
 import { registerResources } from "./resources.js";
 import { registerPrompts } from "./prompts.js";
-import { attachLogging } from "./utils/logging.js";
+import { attachLogging, logMessage } from "./utils/logging.js";
 import { trackClientRoots } from "./utils/roots.js";
 import { assertArgPaths } from "./utils/argPaths.js";
-import { errorResponse } from "./utils/errors.js";
+import { errorResponse, ScreencastError } from "./utils/errors.js";
 import { packageVersion } from "./utils/packageRoot.js";
 
 // Read from package.json so the advertised version never drifts from it (the
@@ -73,6 +73,15 @@ export function captureRegisteredTools(server: McpServer): Map<string, Registere
         assertArgPaths(input);
         return await handler(input, extra);
       } catch (err) {
+        // A ScreencastError is an expected refusal; anything else is a bug
+        // or an unexpected failure: keep its stack where it can be found
+        // (stderr is the MCP client's server log) and name the tool (#569).
+        if (!(err instanceof ScreencastError) && !(err instanceof Error && err.name === "AbortError")) {
+          const name = String(args[0]);
+          const stack = err instanceof Error ? (err.stack ?? err.message) : String(err);
+          process.stderr.write(`screencast-mcp: unexpected error in ${name}: ${stack}\n`);
+          logMessage("error", `Unexpected error in ${name}`, { tool: name, stack });
+        }
         return errorResponse(err);
       }
     };

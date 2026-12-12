@@ -3,7 +3,7 @@
  * throws, sync or async, comes back as an error result with its message and
  * hint. Tool handlers rely on this instead of each carrying a try/catch.
  */
-import { describe, it, expect, afterAll, beforeAll } from "vitest";
+import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -53,6 +53,24 @@ describe("the tool handler wrapper (#500)", () => {
     const odd = await call({ how: "string" });
     expect(odd.isError).toBe(true);
     expect(odd.text).toContain("not even an Error");
+  });
+
+  it("writes the stack of an unexpected error to stderr with the tool's name, not of a refusal (#569)", async () => {
+    const writes: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+      writes.push(String(chunk));
+      return true;
+    });
+    try {
+      await call({ how: "plain" });
+      await call({ how: "sync" });
+    } finally {
+      spy.mockRestore();
+    }
+    const logged = writes.join("");
+    expect(logged).toContain("unexpected error in probe");
+    expect(logged).toMatch(/a plain error\s+at /);
+    expect(logged).not.toContain("No such window");
   });
 
   it("leaves a handler that returns alone, and still checks path arguments first", async () => {
