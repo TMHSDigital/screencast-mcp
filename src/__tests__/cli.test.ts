@@ -217,6 +217,14 @@ describe("helpers", () => {
     expect(tailWindow(null, 30)).toEqual({});
     expect(tailWindow(10.1234, 2)).toEqual({ start: 8.123, duration: 2 });
   });
+  it("parseToolArgs makes a missing @file a usage error (#622)", () => {
+    const missing = () => {
+      throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    };
+    expect(() => parseToolArgs("@nope.json", missing)).toThrow(CliUsageError);
+    expect(() => parseToolArgs("@nope.json", missing)).toThrow(/Could not read the tool arguments from nope.json/);
+  });
+
   it("parseToolArgs reads inline JSON or @file and insists on an object", () => {
     expect(parseToolArgs(undefined)).toEqual({});
     expect(parseToolArgs('{"a":1}')).toEqual({ a: 1 });

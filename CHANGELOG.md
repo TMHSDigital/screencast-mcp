@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `screencast-mcp call <tool> @file.json` with a missing or unreadable file is a usage error (exit 2) naming the file, instead of "Fatal error" and exit 1 (#622).
+
 ### Changed
 
 - `delete_recording` also deletes what tools made from the recording under `SCREENCAST_HOME`: edits, transcripts written to `edits/`, their translations, and bug report and step guide folders, and what was made from those in turn. Each tool call that reads a file and writes one is noted in `SCREENCAST_HOME/derived.jsonl`; the confirmation names what will go, and `includeDerived: false` keeps them. Bulk clean-up by age leaves them alone (#574).

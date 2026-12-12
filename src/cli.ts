@@ -670,7 +670,15 @@ export function errorLines(matches: ReadonlyArray<{ line?: unknown; text?: unkno
 /** Parses `call` arguments: inline JSON, `@path` to a JSON file, or none. */
 export function parseToolArgs(raw: string | undefined, readFile: (p: string) => string = (p) => readFileSync(p, "utf8")): Record<string, unknown> {
   if (raw === undefined || raw.trim() === "") return {};
-  const text = raw.startsWith("@") ? readFile(raw.slice(1)) : raw;
+  let text = raw;
+  if (raw.startsWith("@")) {
+    // A missing or unreadable file is the caller's mistake: a usage error (exit 2), not a crash (#622).
+    try {
+      text = readFile(raw.slice(1));
+    } catch (err) {
+      throw new CliUsageError(`Could not read the tool arguments from ${raw.slice(1)}: ${errorMessage(err)}`);
+    }
+  }
   let value: unknown;
   try {
     value = parseJsonText(text);
