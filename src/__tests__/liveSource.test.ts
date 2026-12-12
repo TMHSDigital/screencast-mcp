@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -104,7 +104,11 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
     const { getStore } = await import("../context.js");
     const src = await lookSource(getStore(), { sessionId: "live-done" });
     expect(src.live?.recordedSec).toBeCloseTo(40, 0);
-    expect(src.start).toBeCloseTo(10, 0);
+    // The copy holds only the fragments the last 30 s need (#572): its clock
+    // starts offsetSec into the recording.
+    expect(src.offsetSec).toBeGreaterThan(0);
+    expect(statSync(src.input).size).toBeLessThan(statSync(finished).size);
+    expect(src.start! + src.offsetSec).toBeCloseTo(10, 0);
     expect(existsSync(src.input)).toBe(true);
     src.cleanup();
     expect(existsSync(src.input)).toBe(false);
@@ -119,7 +123,15 @@ describe.skipIf(!AVAILABLE)("a running recording, read while ffmpeg writes it (#
     const { getStore } = await import("../context.js");
     const store = getStore();
     const src = await lookSource(store, { sessionId: "live-done", start: 2, end: 4 });
-    expect([src.start, src.end]).toEqual([2, 4]);
+    expect([src.start! + src.offsetSec, src.end! + src.offsetSec]).toEqual([2, 4]);
+    const late = await lookSource(store, { sessionId: "live-done", start: 24, end: 26 });
+    expect(late.offsetSec).toBeGreaterThan(20);
+    expect(late.start! + late.offsetSec).toBeCloseTo(24, 3);
+    late.cleanup();
+    // The whole recording when the caller needs it (a poster, explicit timestamps).
+    const whole = await lookSource(store, { sessionId: "live-done" }, { whole: true });
+    expect(whole.offsetSec).toBe(0);
+    whole.cleanup();
     src.cleanup();
     store.create(base({ id: "live-resumed", segments: { parts: [{ path: "p1.mp4", startMs: 1, durationSec: 2 }], current: { path: finished, startMs: 5 } } as never }));
     const resumed = await lookSource(store, { sessionId: "live-resumed" });

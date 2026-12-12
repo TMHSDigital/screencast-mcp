@@ -152,7 +152,7 @@ export function register(server: McpServer): void {
     async (given, extra) => {
       const { ffmpeg } = requireFfmpeg();
       // A running session is read from a copy of what it has written (#527).
-      const src = await lookSource(getStore(), given);
+      const src = await lookSource(getStore(), given, { whole: !!(given.poster || given.thumbnail) });
       try {
         // A poster or thumbnail picks from the whole video, so it takes no default window.
         const whole = given.poster || given.thumbnail;
@@ -205,12 +205,14 @@ export function register(server: McpServer): void {
           } else {
             times = evenTimes(win?.duration ?? durationSec, count).map(at);
           }
-          const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns }, extra.signal);
+          const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns, labelOffsetSec: src.offsetSec }, extra.signal);
+          // Times on the recording's clock: a running session's copy may start later (#572).
+          const rec = (t: number) => Math.round((t + src.offsetSec) * 1000) / 1000;
           result = {
             outputPath: output,
             mode: args.mode ?? "even",
-            frameTimes: times,
-            ...(win ? { window: { start: win.start, end: win.end } } : {}),
+            frameTimes: times.map(rec),
+            ...(win ? { window: { start: rec(win.start), end: rec(win.end) } } : {}),
             columns: grid.columns,
             rows: grid.rows,
           };

@@ -110,7 +110,7 @@ export async function renderContactSheet(
   input: string,
   times: number[],
   output: string,
-  opts: { tileWidth: number; columns?: number },
+  opts: { tileWidth: number; columns?: number; labelOffsetSec?: number },
   signal?: AbortSignal,
 ): Promise<{ columns: number; rows: number }> {
   const grid = sheetGrid(times.length, opts.columns);
@@ -121,7 +121,8 @@ export async function renderContactSheet(
     const font = bundledFontPath("bold");
     await mapPool(times, async (t, i) => {
       const labelFile = join(work, `label_${i}.txt`);
-      writeFileSync(labelFile, formatTimecode(t));
+      // Labels on the recording's clock when `input` is a part of it (#572).
+      writeFileSync(labelFile, formatTimecode(t + (opts.labelOffsetSec ?? 0)));
       const tile = join(work, `tile_${String(i).padStart(3, "0")}.png`);
       await runFfmpeg(buildTileArgs(input, t, tile, opts.tileWidth, font, labelFile), 60_000, { signal });
     });

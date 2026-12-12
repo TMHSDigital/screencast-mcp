@@ -113,7 +113,8 @@ export function register(server: McpServer): void {
     async (given, extra) => {
       requireFfmpeg();
       // A running session is read from a copy of what it has written (#527).
-      const src = await lookSource(getStore(), given);
+      // Explicit timestamps can point anywhere, so they need the whole recording.
+      const src = await lookSource(getStore(), given, { whole: given.timestamps !== undefined && given.timestamps.length > 0 });
       try {
         // Explicit timestamps say where to look, so they take no default window.
         const byTimes = given.timestamps !== undefined && given.timestamps.length > 0;
@@ -240,12 +241,14 @@ export function register(server: McpServer): void {
                 clampInlineCount(args.maxInlineImages),
               );
 
+        // Times on the recording's clock: a running session's copy may start later (#572).
+        const rec = (t: number) => Math.round((t + src.offsetSec) * 1000) / 1000;
         return okResponse(
           {
             frameDir: dir,
             frameCount: frames.length,
             frames,
-            ...(win ? { window: { start: win.start, end: win.end } } : {}),
+            ...(win ? { window: { start: rec(win.start), end: rec(win.end) } } : {}),
             ...(src.live ? { live: src.live } : {}),
             mode: plan
               ? `fps=${plan.fps}${args.dedupe ? " (deduped)" : ""}`
@@ -254,7 +257,7 @@ export function register(server: McpServer): void {
                 : `timestamps=[${args.timestamps!.join(", ")}]`,
             ...(scenes
               ? {
-                  frameTimes: sceneTimes,
+                  frameTimes: sceneTimes.map(rec),
                   sceneChangesFound: scenes.length,
                   ...(scenes.length + 1 > maxFrames
                     ? {

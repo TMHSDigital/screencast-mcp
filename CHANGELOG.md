@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+
+- Looking at a running recording (`contact_sheet` or `sample_frames` with a running `sessionId`) copies only what the look needs: the file's header and the fragments from the start of the window on, read range by range, instead of the whole recording. A look at the last 30 s of an hour-long recording copies about 30 s of video. Reported times stay on the recording's clock; a poster, a thumbnail and explicit timestamps still copy the whole file (#572).
+
 ## [0.71.1] - 2026-12-12
 
 ### Upgrade notes
