@@ -59,15 +59,20 @@ function parseFormat4(t: Buffer): Coverage {
   const deltas = starts + segX2;
   const rangeOffsets = deltas + segX2;
   need(t, rangeOffsets + segX2, "cmap format 4 segments");
-  // Segments are sorted by end code, so code points arrive ascending.
+  // Segments are sorted by end code, so code points arrive ascending. A
+  // segment overlapping an earlier one starts after it: each code point is
+  // looked at once, whatever the table claims.
   const out = new RangeBuilder();
+  let floor = 0;
   for (let s = 0; s < segX2 / 2; s++) {
     const end = t.readUInt16BE(ends + s * 2);
     const start = t.readUInt16BE(starts + s * 2);
     const delta = t.readUInt16BE(deltas + s * 2);
     const ro = t.readUInt16BE(rangeOffsets + s * 2);
-    if (start > end) continue;
-    for (let c = start; c <= end && c !== 0xffff; c++) {
+    const from = Math.max(start, floor);
+    if (from > end) continue;
+    floor = end + 1;
+    for (let c = from; c <= end && c !== 0xffff; c++) {
       let glyph: number;
       if (ro === 0) glyph = (c + delta) & 0xffff;
       else {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   fallbackOrder,
   fontCoverage,
   fontFamilyName,
+  fileReader,
   resolveFontFileArg,
   resolveTextFont,
   systemFontsDir,
@@ -136,6 +137,58 @@ describe("parseCoverage (#231)", () => {
   it("rejects files that are not fonts", () => {
     expect(() => parseCoverage(bufferReader(Buffer.from("not a font at all")))).toThrow();
     expect(() => parseCoverage(bufferReader(Buffer.alloc(4)))).toThrow(/Truncated/);
+  });
+
+  it("reads no more than a file holds, whatever length a font field asks for", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sc-font-read-"));
+    try {
+      const path = join(dir, "small.bin");
+      writeFileSync(path, Buffer.alloc(64, 7));
+      const fd = openSync(path, "r");
+      try {
+        const read = fileReader(fd);
+        const all = read(0, 0x40000000);
+        expect(all.length).toBe(64);
+        expect(all.buffer.byteLength).toBeLessThanOrEqual(64 * 2);
+        expect(read(60, 0x7fffffff).length).toBe(4);
+        expect(read(100, 10).length).toBe(0);
+      } finally {
+        closeSync(fd);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("walks overlapping format 4 segments once, not once per segment", () => {
+    const segs = 8000;
+    const segX2 = segs * 2;
+    const t = Buffer.alloc(14 + segX2 + 2 + segX2 * 3);
+    t.writeUInt16BE(4, 0);
+    t.writeUInt16BE(t.length & 0xffff, 2);
+    t.writeUInt16BE(segX2, 6);
+    for (let s = 0; s < segs; s++) {
+      t.writeUInt16BE(0xfffe, 14 + s * 2);
+      t.writeUInt16BE(0, 14 + segX2 + 2 + s * 2);
+      t.writeUInt16BE(1, 14 + segX2 * 2 + 2 + s * 2);
+    }
+    const head = Buffer.alloc(28);
+    head.write("\u0000\u0001\u0000\u0000", 0, "latin1");
+    head.writeUInt16BE(1, 4);
+    head.write("cmap", 12, "latin1");
+    head.writeUInt32BE(28, 20);
+    const cmap = Buffer.alloc(12);
+    cmap.writeUInt16BE(1, 2);
+    cmap.writeUInt16BE(3, 4);
+    cmap.writeUInt16BE(1, 6);
+    cmap.writeUInt32BE(12, 8);
+    const sub = Buffer.concat([head, cmap, t]);
+    // The table's own length field is 16 bits; the reader takes what is there.
+    const reader = (offset: number, length: number) => sub.subarray(offset, offset === 40 ? sub.length : offset + length);
+    const started = Date.now();
+    expect(parseCoverage(reader)).toEqual([[0, 0xfffe]]);
+    // Once per segment was about 500 million steps (seconds); once is 65535.
+    expect(Date.now() - started).toBeLessThan(500);
   });
 
   it("finds Inter's Latin and Cyrillic but not CJK or emoji", () => {

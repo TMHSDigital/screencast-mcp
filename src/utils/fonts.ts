@@ -13,7 +13,7 @@
  * moves on to the Windows system font that covers the script, reporting any
  * character no font can draw instead of rendering it silently as a box.
  */
-import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { assetPath } from "./packageRoot.js";
@@ -128,6 +128,18 @@ export function systemFontsDir(): string {
 
 const coverageCache = new Map<string, Coverage | null>();
 
+/** Positioned reads from an open file. A read never asks for more than the
+ * file holds past `offset`: the lengths come from fields inside the font,
+ * and a buffer is allocated for each. */
+export function fileReader(fd: number): ByteReader {
+  const size = fstatSync(fd).size;
+  return (offset, length) => {
+    const n = Math.max(0, Math.min(length, size - offset));
+    const b = Buffer.alloc(n);
+    return n === 0 ? b : b.subarray(0, readSync(fd, b, 0, n, offset));
+  };
+}
+
 /** A font file's cmap coverage, read with a few small positioned reads (a CJK
  * collection runs to 20 MB) and cached per path. null when the file is not a
  * font this reader understands. */
@@ -138,12 +150,7 @@ export function fontCoverage(path: string): Coverage | null {
   let fd: number | null = null;
   try {
     fd = openSync(path, "r");
-    const handle = fd;
-    const read: ByteReader = (offset, length) => {
-      const b = Buffer.alloc(length);
-      return b.subarray(0, readSync(handle, b, 0, length, offset));
-    };
-    cov = parseCoverage(read);
+    cov = parseCoverage(fileReader(fd));
   } catch {
     cov = null;
   } finally {
@@ -158,11 +165,7 @@ export function fontFamilyName(path: string): string | null {
   let fd: number | null = null;
   try {
     fd = openSync(path, "r");
-    const handle = fd;
-    return parseFamilyName((offset, length) => {
-      const b = Buffer.alloc(length);
-      return b.subarray(0, readSync(handle, b, 0, length, offset));
-    });
+    return parseFamilyName(fileReader(fd));
   } catch {
     return null;
   } finally {
