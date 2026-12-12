@@ -122,6 +122,32 @@ describe("edits retention (#413)", () => {
     for (const kept of [newEdit, reworked, reworkedSpec, marked, markedMarkers, indexFallback, rec]) expect(existsSync(kept)).toBe(true);
   });
 
+  it("keeps a worked-on edit's old spec and sidecars along with it (#579)", async () => {
+    const base = mkdtempSync(join(root, "edits-group-"));
+    const at = (rel: string, age: number) => {
+      const p = join(base, rel);
+      mkdirSync(join(p, ".."), { recursive: true });
+      writeFileSync(p, "x");
+      const t = (Date.now() - age * DAY) / 1000;
+      utimesSync(p, t, t);
+      return p;
+    };
+    // Markers touched yesterday keep the edit, and with it its older files.
+    const clip = at("edits/clip.mp4", 40);
+    const spec = at("edits/clip.mp4.edit.json", 40);
+    const events = at("edits/clip.mp4.events.jsonl", 40);
+    const srt = at("edits/clip.srt", 40);
+    at("edits/clip.mp4.markers.json", 1);
+    // A new edit keeps its old event log too; an abandoned one goes whole.
+    at("edits/fresh.mp4", 1);
+    const freshLog = at("edits/fresh.mp4.logs.jsonl", 40);
+    const gone = [at("edits/old.mp4", 40), at("edits/old.mp4.edit.json", 40), at("edits/old.mp4.events.jsonl", 40), at("edits/old.srt", 40)];
+
+    await pruneEdits(30, Date.now(), base);
+    for (const kept of [clip, spec, events, srt, freshLog]) expect(existsSync(kept), kept).toBe(true);
+    for (const g of gone) expect(existsSync(g), g).toBe(false);
+  });
+
   it("schedules nothing when both settings are off, and prunes again on its timer", async () => {
     const base = mkdtempSync(join(root, "sched-"));
     const lines: string[] = [];

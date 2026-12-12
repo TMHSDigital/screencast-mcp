@@ -24,6 +24,7 @@ import { homeRoot } from "./paths.js";
 import { markersPath } from "./chapters.js";
 import { editSpecPath } from "./editSpec.js";
 import { errorMessage } from "./errors.js";
+import { FULL_NAME_KINDS, MEDIA_EXT } from "./sidecars.js";
 
 export const RETENTION_ENV = "SCREENCAST_RETENTION_DAYS";
 export const EDITS_RETENTION_ENV = "SCREENCAST_EDITS_RETENTION_DAYS";
@@ -123,6 +124,35 @@ async function touchedSince(path: string, cutoff: number): Promise<boolean> {
   }
 }
 
+/** The media files an edits/ file belongs to: itself for media, the video a
+ * full-name sidecar (`clip.mp4.edit.json`) hangs off, or the videos sharing a
+ * stem-keyed sidecar's base name (`clip.srt`, `clip.timeline.json`). */
+async function owners(path: string): Promise<string[]> {
+  for (const kind of FULL_NAME_KINDS) {
+    if (path.endsWith(`.${kind}`)) return [path.slice(0, -kind.length - 1)];
+  }
+  const stem = /\.(srt|timeline\.json)$/i.exec(path);
+  if (!stem) return [path];
+  const base = path.slice(0, stem.index);
+  const dir = base.replace(/[\\/][^\\/]*$/, "");
+  const name = base.slice(dir.length + 1);
+  try {
+    return (await readdir(dir)).filter((n) => n.startsWith(`${name}.`) && MEDIA_EXT.test(n) && n.slice(name.length + 1).indexOf(".") === -1).map((n) => join(dir, n));
+  } catch {
+    return [];
+  }
+}
+
+/** An edit is still worked on when the video, its spec or its markers changed
+ * since `cutoff`; then all of its files stay, not only the video (#579). */
+async function editKept(path: string, cutoff: number): Promise<boolean> {
+  for (const media of await owners(path)) {
+    if (media !== path && (await touchedSince(media, cutoff))) return true;
+    if ((await touchedSince(editSpecPath(media), cutoff)) || (await touchedSince(markersPath(media), cutoff))) return true;
+  }
+  return false;
+}
+
 /** Delete files in edits/ (and its subfolders, such as bug report folders)
  * older than `days` (#413). An output whose `.edit.json` or markers sidecar
  * is newer than that is kept. edits/indexes/ is left to pruneCaptures. */
@@ -130,7 +160,7 @@ export async function pruneEdits(days: number, now: number = Date.now(), root: s
   const cutoff = now - days * 86_400_000;
   const result: PruneResult = { removed: 0, bytes: 0 };
   await pruneDir(join(root, "edits"), cutoff, result, {
-    keep: async (path) => (await touchedSince(editSpecPath(path), cutoff)) || (await touchedSince(markersPath(path), cutoff)),
+    keep: (path) => editKept(path, cutoff),
     recurse: true,
     skip: ["indexes"],
   });
@@ -153,7 +183,7 @@ export async function cleanOutputFolder(folder: OutputFolder, days: number, opts
   const result: PruneResult = { removed: 0, bytes: 0, ...(opts.dryRun ? { paths: [] } : {}) };
   if (folder === "edits") {
     await pruneDir(join(root, "edits"), cutoff, result, {
-      keep: async (path) => (await touchedSince(editSpecPath(path), cutoff)) || (await touchedSince(markersPath(path), cutoff)),
+      keep: (path) => editKept(path, cutoff),
       recurse: true,
       skip: ["indexes"],
       dryRun: opts.dryRun,

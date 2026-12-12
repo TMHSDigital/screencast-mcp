@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With `SCREENCAST_EDITS_RETENTION_DAYS`, an edit that is kept because it is still worked on keeps all its files: its `.edit.json`, event, log and perf files and its `.srt` were deleted by their own age, so `fromEdit` and click-driven steps stopped working on it. `delete_recording` bulk clean-up of edits follows the same rule (#579).
 - `bug_report` leaves the recording's sound out of its clip by default, since sound is not scanned or redacted; `keepAudio: true` keeps it, and report.md says which (#575).
 - Saved recipes, `.edit.json` and `.timeline.json` specs, and `screencast-mcp call ... @file` arguments saved with a UTF-8 byte order mark (as Windows PowerShell 5.1 writes them) are read instead of refused as invalid JSON (#595).
 - `record` on/off options given a value now honour it: `--discard-on-success=false` used to turn the option on and delete the recording. `true`/`false` (and `1`/`0`, `yes`/`no`, `on`/`off`) are accepted; other values are refused (#584).
