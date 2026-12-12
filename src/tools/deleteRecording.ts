@@ -204,10 +204,22 @@ async function bulkCleanup(
   }
 
   // Folders: files older than the cutoff, by retention's rules.
-  const folderPlans: Record<string, { files: number; bytes: number; paths: string[] }> = {};
+  const folderPlans: Record<string, { files: number; bytes: number; paths: string[]; seen: Map<string, string> }> = {};
+  const identity = (p: string) => {
+    const st = lstatSync(p);
+    return `${st.ino}:${st.size}:${st.mtimeMs}`;
+  };
   for (const f of folders) {
     const res = await cleanOutputFolder(f as OutputFolder, args.olderThanDays!, { dryRun: true });
-    folderPlans[f] = { files: res.removed, bytes: res.bytes, paths: res.paths ?? [] };
+    const seen = new Map<string, string>();
+    for (const p of res.paths ?? []) {
+      try {
+        seen.set(p, identity(p));
+      } catch {
+        /* gone already */
+      }
+    }
+    folderPlans[f] = { files: res.removed, bytes: res.bytes, paths: res.paths ?? [], seen };
   }
 
   const recordingBytes = plans.reduce((n, p) => n + p.bytes, 0);
@@ -244,12 +256,29 @@ async function bulkCleanup(
     sessionsRemoved.push(...res.removedIds);
     failed.push(...res.failed);
   }
+  // Exactly the files the question counted, each only if it is still the
+  // same file: what was written or aged while the user was asked stays.
   const folderResults: Record<string, { files: number; bytes: number }> = {};
   for (const f of folders) {
-    const res = await cleanOutputFolder(f as OutputFolder, args.olderThanDays!, { dryRun: false });
-    folderResults[f] = { files: res.removed, bytes: res.bytes };
-    bytesFreed += res.bytes;
-    deletedCount += res.removed;
+    let files = 0;
+    let bytes = 0;
+    for (const [p, was] of folderPlans[f]!.seen) {
+      try {
+        if (identity(p) !== was) {
+          skipped.push(`${p}: changed since the question`);
+          continue;
+        }
+        const size = sizeOf(p);
+        rmSync(p, { force: true });
+        files++;
+        bytes += size;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") failed.push(`${p}: ${errorMessage(err)}`);
+      }
+    }
+    folderResults[f] = { files, bytes };
+    bytesFreed += bytes;
+    deletedCount += files;
   }
   return okResponse({
     dryRun: false,

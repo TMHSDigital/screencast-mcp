@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A bulk `delete_recording` removes exactly the folder files its question counted, each only if unchanged; a file written or aged while the user was being asked stays and is listed under `skipped`.
 - When a client changes its roots twice quickly, the server keeps the newest list: a slower reply to the earlier `roots/list` request no longer replaces it.
 - Stopping or pausing a recorder that does not quit in time ends the process this server started, by its own handle, rather than the process id stored in the session registry.
 - `start_recording { stopWhen }` no longer captures and reads the screen while the recording is paused, so text that shows only during a pause does not stop it.

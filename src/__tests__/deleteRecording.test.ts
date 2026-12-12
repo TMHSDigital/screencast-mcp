@@ -333,6 +333,25 @@ describe("delete_recording confirmation (#351)", () => {
     expect(existsSync(v)).toBe(true);
   });
 
+  it("deletes only the folder files the question counted", async () => {
+    const frames = join(process.env.SCREENCAST_HOME!, "frames");
+    mkdirSync(frames, { recursive: true });
+    const old = Date.now() / 1000 - 3 * 86_400;
+    const counted = join(frames, "counted.png");
+    writeFileSync(counted, "x");
+    utimesSync(counted, old, old);
+    const later = join(frames, "written-while-asked.png");
+    answer = async () => {
+      writeFileSync(later, "y");
+      utimesSync(later, old, old);
+      return { action: "accept", content: {} };
+    };
+    const r = await call({ include: ["frames"], olderThanDays: 1, dryRun: false });
+    expect(r.isError, r.text).toBe(false);
+    expect(existsSync(counted)).toBe(false);
+    expect(existsSync(later)).toBe(true);
+  });
+
   it("says there is nothing to delete for a missing file with no session", async () => {
     answer = async () => ({ action: "accept", content: {} });
     const r = await call({ input: join(dir, "never.mp4") });
