@@ -85,9 +85,11 @@ async function quitChild(child: ChildProcess, pid: number | null, gracefulMs: nu
   child.stdin.write("q\n");
   child.stdin.end();
   const exited = await waitForExit(child, gracefulMs);
-  if (!exited && pid !== null) {
-    killPid(pid);
-    await waitForPidExit(pid, KILL_WAIT_MS);
+  // The process this server spawned, not a pid read back from the registry.
+  const own = child.pid ?? pid;
+  if (!exited && own != null) {
+    killPid(own);
+    await waitForPidExit(own, KILL_WAIT_MS);
     await waitForExit(child, KILL_WAIT_MS);
   }
   return exited && delivered;
