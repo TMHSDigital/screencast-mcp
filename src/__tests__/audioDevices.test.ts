@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parseDshowAudioDevices,
   pickLoopbackDevice,
+  isLoopbackName,
   LOOPBACK_HINTS,
 } from "../utils/audioDevices.js";
 
@@ -53,6 +54,22 @@ describe("pickLoopbackDevice", () => {
   });
   it("returns null when no device matches a loopback hint", () => {
     expect(pickLoopbackDevice(["Microphone (Realtek)"])).toBeNull();
+  });
+  it("refuses an explicit device that is listed but is not a loopback", () => {
+    expect(pickLoopbackDevice(devices, "Microphone (Realtek)")).toBeNull();
+  });
+  it("takes a loopback named in SCREENCAST_LOOPBACK_DEVICES, by its exact name", () => {
+    const saved = process.env.SCREENCAST_LOOPBACK_DEVICES;
+    try {
+      process.env.SCREENCAST_LOOPBACK_DEVICES = "Line 1 (Virtual Audio Cable); Other";
+      const list = ["Microphone (Realtek)", "Line 1 (Virtual Audio Cable)"];
+      expect(pickLoopbackDevice(list, "Line 1 (Virtual Audio Cable)")).toBe("Line 1 (Virtual Audio Cable)");
+      expect(pickLoopbackDevice(list)).toBe("Line 1 (Virtual Audio Cable)");
+      expect(isLoopbackName("line 1 (virtual audio cable)")).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.SCREENCAST_LOOPBACK_DEVICES;
+      else process.env.SCREENCAST_LOOPBACK_DEVICES = saved;
+    }
   });
   it("does not treat a plain microphone as loopback", () => {
     expect(LOOPBACK_HINTS.some((h) => "microphone (realtek)".includes(h))).toBe(false);

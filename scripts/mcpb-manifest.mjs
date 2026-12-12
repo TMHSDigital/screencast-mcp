@@ -28,6 +28,7 @@ export function buildManifest(p, toolList) {
         env: {
           SCREENCAST_HOME: "${user_config.screencast_home}",
           SCREENCAST_ALLOWED_DIRS: "${user_config.allowed_dirs}",
+          SCREENCAST_LOOPBACK_DEVICES: "${user_config.loopback_devices}",
           FFMPEG_PATH: "${user_config.ffmpeg_path}",
           FFPROBE_PATH: "${user_config.ffprobe_path}",
           SCREENCAST_WHISPER_MODEL: "${user_config.whisper_model}",
@@ -58,6 +59,14 @@ export function buildManifest(p, toolList) {
         description:
           "Semicolon-separated folders a call may read from and write to outside the output folder. When set (or " +
           "when the client sends workspace roots), files anywhere else are refused. Also allows overwriting files there.",
+        required: false,
+      },
+      loopback_devices: {
+        type: "string",
+        title: "Extra loopback audio devices",
+        description:
+          "Semicolon-separated exact names of system-audio loopback devices whose names are not recognized " +
+          "(Stereo Mix, virtual-audio-capturer, VB-CABLE and Voicemeeter outputs are). A microphone is never accepted.",
         required: false,
       },
       ffmpeg_path: {

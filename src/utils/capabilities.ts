@@ -117,6 +117,7 @@ export async function ocrStatus(): Promise<OcrStatus> {
 const ENV_SETTINGS = [
   "SCREENCAST_HOME",
   "SCREENCAST_ALLOWED_DIRS",
+  "SCREENCAST_LOOPBACK_DEVICES",
   "FFMPEG_PATH",
   "FFPROBE_PATH",
   "SCREENCAST_WHISPER_MODEL",

@@ -26,6 +26,22 @@ export const LOOPBACK_HINTS = [
   "voicemeeter output",
 ];
 
+/** Extra exact device names the person accepts as system audio, for a
+ * loopback driver whose name no hint matches. Set in the server's env, so a
+ * tool call cannot add to it. */
+export const LOOPBACK_DEVICES_ENV = "SCREENCAST_LOOPBACK_DEVICES";
+
+function extraLoopbackNames(): string[] {
+  return (process.env[LOOPBACK_DEVICES_ENV] ?? "").split(";").map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+/** Whether a device name is a system-audio loopback: a known hint, or a name
+ * listed in SCREENCAST_LOOPBACK_DEVICES. A microphone is neither. */
+export function isLoopbackName(name: string, extra: readonly string[] = extraLoopbackNames()): boolean {
+  const lower = name.toLowerCase();
+  return LOOPBACK_HINTS.some((h) => lower.includes(h)) || extra.includes(name);
+}
+
 export const NO_LOOPBACK_HINT =
   "System audio capture needs a virtual-audio loopback device, which Windows " +
   "does not provide natively. Enable 'Stereo Mix' in Sound settings, or install " +
@@ -74,20 +90,18 @@ function parseDshowDevices(stderr: string, kind: "audio" | "video"): string[] {
 
 /**
  * Choose a loopback device. With an explicit name, return it only if ffmpeg
- * actually lists it (so a typo fails loudly). Otherwise return the first device
- * whose name matches a known loopback hint, or null when none qualifies.
+ * actually lists it (so a typo fails loudly) and it is a loopback device (so
+ * a microphone is never captured). Otherwise return the first loopback
+ * device, or null when none qualifies.
  */
 export function pickLoopbackDevice(
   devices: string[],
   explicit?: string,
 ): string | null {
   if (explicit && explicit.trim().length > 0) {
-    return devices.includes(explicit) ? explicit : null;
+    return devices.includes(explicit) && isLoopbackName(explicit) ? explicit : null;
   }
-  const lower = (s: string) => s.toLowerCase();
-  return (
-    devices.find((d) => LOOPBACK_HINTS.some((h) => lower(d).includes(h))) ?? null
-  );
+  return devices.find((d) => isLoopbackName(d)) ?? null;
 }
 
 /**
@@ -169,6 +183,12 @@ export async function resolveLoopbackDevice(explicit?: string): Promise<string> 
   const picked = pickLoopbackDevice(devices, explicit);
   if (picked) return picked;
   if (explicit && explicit.trim().length > 0) {
+    if (devices.includes(explicit)) {
+      throw new ScreencastError(
+        `Audio device "${explicit}" is not a system-audio loopback device; microphone capture is not supported.`,
+        `A loopback driver with another name can be allowed by its exact name in ${LOOPBACK_DEVICES_ENV} (;-separated) in the server's env.`,
+      );
+    }
     const available = devices.length > 0 ? devices.join(", ") : "none";
     throw new ScreencastError(
       `Audio device "${explicit}" not found. Available dshow audio devices: ${available}.`,
