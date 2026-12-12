@@ -67,6 +67,7 @@ const inputSchema = {
   scanEverySec: z.number().positive().optional().describe(`OCR every N s (default ${DEFAULT_SCAN_EVERY_SEC}).`),
   maxFrames: z.number().int().min(1).max(MAX_SCAN_FRAMES).optional().describe(`Scan frame cap (default ${DEFAULT_SCAN_FRAMES}).`),
   gif: z.boolean().optional().describe("Also export a GIF (default true)."),
+  keepAudio: z.boolean().optional().describe("Keep the recording's sound in the clip (default false: sound is not scanned or redacted)."),
   maxBytes: z.number().int().min(10_000).optional().describe(`GIF size budget (default ${DEFAULT_MAX_BYTES}).`),
   outputDir: z.string().optional().describe("Package folder (default: a new one in SCREENCAST_HOME/edits)."),
   overwrite: z.boolean().optional().describe("Replace a report already in outputDir."),
@@ -192,7 +193,8 @@ export function register(server: McpServer): void {
             height,
             fps: info.fps ?? 30,
             durationSec: info.durationSec,
-            hasAudio: info.audioCodec !== null,
+            // Sound is not scanned for secrets, so the clip leaves it out unless asked (#575).
+            hasAudio: args.keepAudio === true && info.audioCodec !== null,
           });
           await runEditJob(plan.args, { output: paths.clip, durationSec: plan.durationSec, inputDurationSec: clipLen, extra });
           written.push(paths.clip);
@@ -275,6 +277,7 @@ export function register(server: McpServer): void {
               ...(scan && redact ? { everySec: r3(scan.step), framesScanned: scan.frames.length } : {}),
               found: found.length,
               manual: args.regions?.length ?? 0,
+              audio: info.audioCodec === null ? "none" : args.keepAudio === true ? "kept" : "dropped",
             },
             environment,
           };

@@ -1667,6 +1667,7 @@ Parameters:
 - `scanEverySec` (number; > 0): OCR every N s (default 1).
 - `maxFrames` (integer; ≥ 1, ≤ 120): Scan frame cap (default 30).
 - `gif` (boolean): Also export a GIF (default true).
+- `keepAudio` (boolean): Keep the recording's sound in the clip (default false: sound is not scanned or redacted).
 - `maxBytes` (integer; ≥ 10000): GIF size budget (default 10000000).
 - `outputDir` (string): Package folder (default: a new one in SCREENCAST_HOME/edits).
 - `overwrite` (boolean): Replace a report already in outputDir.

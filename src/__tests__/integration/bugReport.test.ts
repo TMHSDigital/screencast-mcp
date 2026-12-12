@@ -84,6 +84,25 @@ describe.skipIf(!AVAILABLE)("bug_report against real ffmpeg (#198)", { timeout: 
     };
   }
 
+  it("leaves the recording's sound out of the clip unless keepAudio (#575)", async () => {
+    const withSound = join(dir, "sound.mp4");
+    const res0 = spawnSync(
+      FFMPEG,
+      ["-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=15:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", withSound],
+      { encoding: "utf8" },
+    );
+    expect(res0.status, res0.stderr).toBe(0);
+    const dropped = await call("bug_report", { input: withSound, clipSec: 2, redact: false, gif: false, outputDir: join(home, "snd1") });
+    expect(dropped.isError, dropped.text).toBe(false);
+    expect((await probeMedia(join(home, "snd1", "clip.mp4"))).audioCodec).toBeNull();
+    expect(readFileSync(join(home, "snd1", "report.md"), "utf8")).toContain("sound is left out of the clip");
+    const kept = await call("bug_report", { input: withSound, clipSec: 2, redact: false, gif: false, keepAudio: true, outputDir: join(home, "snd2") });
+    expect(kept.isError, kept.text).toBe(false);
+    expect((await probeMedia(join(home, "snd2", "clip.mp4"))).audioCodec).not.toBeNull();
+    expect(readFileSync(join(home, "snd2", "report.md"), "utf8")).toContain("not scanned or redacted");
+  });
+
   it("writes the clip, GIF, contact sheet, steps, and report into one folder", async () => {
     const out = join(home, "pkg");
     const res = await call("bug_report", {

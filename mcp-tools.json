@@ -6493,6 +6493,10 @@
           "description": "Also export a GIF (default true).",
           "type": "boolean"
         },
+        "keepAudio": {
+          "description": "Keep the recording's sound in the clip (default false: sound is not scanned or redacted).",
+          "type": "boolean"
+        },
         "maxBytes": {
           "description": "GIF size budget (default 10000000).",
           "type": "integer",
