@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The event log keeps a typing burst that starts in the first half-second of a recording or just before a resume: the helper stamps bursts on a 0.5 s grid, so such a burst was stamped before the video and dropped. It now starts at 0 (or at the resume) with the part that was typed in the video (#611).
+- A missed-input gap whose input came back while the recording was paused now ends where that stretch of video ended, instead of running to the end of the recording (#612).
 - `xfade_transition` renders at the first video's size and frame rate (rounded to even sizes) instead of always 1920x1080 at 30 fps, and takes `width`, `height` and `fps` like `assemble_highlights` (#616).
 - A paused or resumed recording that the server reaps at its next start (the earlier server exited before joining its parts) now answers `stop_recording` with its length and a preview, instead of "segments are still being joined" on every call; its error still says the parts were not joined (#620).
 - A bulk `delete_recording` with `keepLast` keeps that many recordings that still have their file: a failed or hand-deleted session no longer takes one of the places (#621).

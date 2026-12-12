@@ -143,10 +143,29 @@ export function convertEvents(
     const dy = Number(ys);
     if (!Number.isFinite(epoch) || !Number.isFinite(dx) || !Number.isFinite(dy)) continue;
     // Across pauses (#200), input during a paused stretch is not in the video.
-    const vt = spans ? videoTimeSec(epoch, spans) : (epoch - opts.startMs) / 1000;
+    let vt = spans ? videoTimeSec(epoch, spans) : (epoch - opts.startMs) / 1000;
+    // A typing burst is stamped at its start rounded down to a 0.5 s grid, so
+    // one typed just after the first frame or a resume can be stamped before
+    // it: keep the part inside the video, from its start (#611).
+    let typedMs: number | null = null;
+    if (type === "typing" && (vt === null || vt < 0)) {
+      const endEpoch = epoch + (Number(data) || 0);
+      const endVt = spans ? videoTimeSec(endEpoch, spans) : (endEpoch - opts.startMs) / 1000;
+      const from = vt === null ? (spans?.find((s) => s.startMs > epoch)?.offsetSec ?? null) : 0;
+      if (endVt !== null && from !== null && endVt > from) {
+        vt = from;
+        typedMs = Math.round((endVt - from) * 1000);
+      }
+    }
     if (vt === null) {
-      const resume = type === "focus" && spans ? spans.find((s) => s.startMs > epoch) : undefined;
-      if (resume) resumeFocus.set(r3(resume.offsetSec), { t: r3(resume.offsetSec), type: "focus", x: 0, y: 0, inFrame: false, ...focusData(data) });
+      const resume = spans ? spans.find((s) => s.startMs > epoch) : undefined;
+      if (resume && type === "focus") resumeFocus.set(r3(resume.offsetSec), { t: r3(resume.offsetSec), type: "focus", x: 0, y: 0, inFrame: false, ...focusData(data) });
+      // Input seen again while paused: the gap ends where that stretch of video
+      // did, not at the end of the recording (#612).
+      if (resume && type === "resume" && missFrom) {
+        gap(missFrom.t, missFrom.x, missFrom.y, resume.offsetSec, "input_not_seen");
+        missFrom = null;
+      }
       continue;
     }
     const t = Math.round(vt * 1000) / 1000;
@@ -189,7 +208,7 @@ export function convertEvents(
       ev.delta = Number(notches) || 0;
     }
     if (type === "key" && data) ev.keys = data;
-    if (type === "typing") ev.durationSec = r3((Number(data) || 0) / 1000);
+    if (type === "typing") ev.durationSec = r3((typedMs ?? (Number(data) || 0)) / 1000);
     if (type === "focus") Object.assign(ev, focusData(data), { inFrame: false });
     out.push(ev);
   }

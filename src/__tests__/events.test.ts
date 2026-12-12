@@ -36,6 +36,30 @@ describe("parseCaptureStart", () => {
   });
 });
 
+describe("typing stamped before the video or a resume (#611)", () => {
+  const frame = { x: 0, y: 0, w: 100, h: 100 };
+  it("keeps the part of a burst inside the video, from its start", () => {
+    // Video starts at 1200 ms; the burst is stamped 1000 ms (grid) and lasts 1.5 s.
+    const ev = convertEvents("1000,typing,0,0,1500\n1300,down,5,5,left", { startMs: 1200, frame, endSec: 10 });
+    expect(ev.find((e) => e.type === "typing")).toMatchObject({ t: 0, durationSec: 1.3 });
+  });
+  it("starts a burst stamped inside a pause at the resume", () => {
+    const spans = [{ startMs: 1000, offsetSec: 0, durationSec: 2 }, { startMs: 10000, offsetSec: 2 }];
+    const ev = convertEvents("9700,typing,0,0,800", { startMs: 1000, frame, spans, endSec: 10 });
+    expect(ev.find((e) => e.type === "typing")).toMatchObject({ t: 2, durationSec: 0.5 });
+  });
+});
+
+describe("a missed-input gap that ends during a pause (#612)", () => {
+  it("ends where that stretch of video did", () => {
+    const frame = { x: 0, y: 0, w: 100, h: 100 };
+    const spans = [{ startMs: 0, offsetSec: 0, durationSec: 10 }, { startMs: 20000, offsetSec: 10 }];
+    const raw = "5000,miss,0,0\n15000,resume,0,0\n21000,down,5,5,left\n40000,down,5,5,left";
+    const gaps = convertEvents(raw, { startMs: 0, frame, spans, endSec: 30 }).filter((e) => e.type === "gap");
+    expect(gaps).toEqual([expect.objectContaining({ t: 5, durationSec: 5, reason: "input_not_seen" })]);
+  });
+});
+
 describe("focus across a pause (#551)", () => {
   it("shows the window brought to the front while paused at the resume", () => {
     const frame = { x: 0, y: 0, w: 100, h: 100 };
