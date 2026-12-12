@@ -37,6 +37,14 @@ describe("timeline helpers", () => {
     const ass = "[Events]\nDialogue: 0,0:00:06.00,0:00:08.00,Default,,0,0,0,,hi\nDialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,gone";
     expect(retimeAss(ass, [cut])).toBe("[Events]\nDialogue: 0,0:00:03.00,0:00:05.00,Default,,0,0,0,,hi");
   });
+  it("reads a long Dialogue line without commas in linear time", () => {
+    const line = "Dialogue:" + " ".repeat(200_000);
+    const started = Date.now();
+    expect(retimeAss(line, [cut])).toBe(line);
+    // Quadratic matching took about 25 s on this; linear takes milliseconds.
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(retimeAss("Dialogue:   0,0:00:06.00,0:00:08.00,Default,,0,0,0,,hi", [cut])).toBe("Dialogue:   0,0:00:03.00,0:00:05.00,Default,,0,0,0,,hi");
+  });
   it("moves everything later by an intro card's shift (#367)", () => {
     const ops: TimeOp[] = [{ op: "trim", start: 2, end: 12 }, { op: "shift", sec: 3 }];
     expect(mapTime(5, ops)).toBe(6);

@@ -125,7 +125,9 @@ export function retimeAss(text: string, ops: readonly TimeOp[]): string {
   return text
     .split(/\r?\n/)
     .flatMap((line) => {
-      const m = line.match(/^(Dialogue:\s*[^,]*,)([^,]*),([^,]*),(.*)$/);
+      // [^,]* takes the spaces after "Dialogue:" too; a separate \s* before it
+      // made a long line without commas take quadratic time.
+      const m = line.match(/^(Dialogue:[^,]*,)([^,]*),([^,]*),(.*)$/);
       if (!m) return [line];
       const [, head, s, e, rest] = m as unknown as [string, string, string, string, string];
       const a = assSec(s);
