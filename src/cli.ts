@@ -887,6 +887,8 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
     ...(opts.replaySec !== undefined ? { replaySec: opts.replaySec } : {}),
     warnings: [],
   };
+  // Set once the command starts: from then on evidence.json is always written.
+  let ran = false;
   const warn = (msg: string) => {
     evidence.warnings.push(msg);
     io.err(`screencast-mcp: ${msg}\n`);
@@ -952,6 +954,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       : undefined;
 
     const began = deps.now();
+    ran = true;
     evidence.exitCode = await deps.run(opts.command, onLine);
     evidence.commandSec = Math.round(deps.now() - began) / 1000;
     await marking;
@@ -1073,14 +1076,21 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       }
     }
     if (evidence.recording && (scanFailed || (!failed && opts.discardOnSuccess))) {
-      rmSync(evidence.recording, { force: true });
-      evidence.recording = null;
+      try {
+        // A scanner can hold the fresh mp4 for a moment (EBUSY/EPERM).
+        rmSync(evidence.recording, { force: true, maxRetries: 5, retryDelay: 200 });
+        evidence.recording = null;
+      } catch (err) {
+        warn(`could not delete ${evidence.recording}${scanFailed ? " (not redacted)" : ""}: ${errorMessage(err)}`);
+      }
     }
   } finally {
     await client.close();
+    // Written whatever went wrong above, so the exit code and what was made
+    // are never lost to a late error (#578).
+    if (ran) writeFileSync(join(outDir, "evidence.json"), JSON.stringify(evidence, null, 2) + "\n");
   }
 
-  writeFileSync(join(outDir, "evidence.json"), JSON.stringify(evidence, null, 2) + "\n");
   io.err(
     `screencast-mcp: command exited ${evidence.exitCode}; evidence in ${outDir}` +
       (evidence.gif ? ` (gif: ${evidence.gif})` : "") +

@@ -154,6 +154,20 @@ describe("runRecord evidence", () => {
 
   const started = { sessionId: "s1", outputPath: "rec.mp4" };
 
+  it("still returns the command's code and writes evidence.json when the recording cannot be deleted (#578)", async () => {
+    // A folder in the recording's place: deleting it fails as a held file would.
+    const held = mkdtempSync(join(tmpdir(), "sc-held-"));
+    dirs.push(held);
+    const r = await run(
+      { start_recording: { sessionId: "s1", outputPath: held }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: held, durationSec: 5 } },
+      0,
+      { discardOnSuccess: true, gif: false, contactSheet: false },
+    );
+    expect(r.code).toBe(0);
+    expect(r.evidence.exitCode).toBe(0);
+    expect(r.err).toMatch(/could not delete/);
+  });
+
   it("passes --events, --perf and --log to start_recording (#355)", async () => {
     const r = await run(
       { start_recording: started, stop_recording: { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 5 } },
