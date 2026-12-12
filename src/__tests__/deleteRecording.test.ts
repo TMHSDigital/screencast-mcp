@@ -352,6 +352,44 @@ describe("delete_recording confirmation (#351)", () => {
     expect(existsSync(later)).toBe(true);
   });
 
+  it("leaves a counted folder file that changed while the user was asked", async () => {
+    const frames = join(home, "frames");
+    mkdirSync(frames, { recursive: true });
+    const old = Date.now() / 1000 - 3 * 86_400;
+    const touched = join(frames, "rewritten.png");
+    writeFileSync(touched, "x");
+    utimesSync(touched, old, old);
+    answer = async () => {
+      writeFileSync(touched, "a new frame");
+      utimesSync(touched, old + 60, old + 60);
+      return { action: "accept", content: {} };
+    };
+    const r = await call({ include: ["frames"], olderThanDays: 1, dryRun: false });
+    expect(r.isError, r.text).toBe(false);
+    expect(existsSync(touched)).toBe(true);
+    expect(JSON.stringify(r.data?.skipped)).toMatch(/rewritten\.png: changed since the question/);
+  });
+
+  it("removes a report made from the recording, and its folder once empty", async () => {
+    answer = async () => ({ action: "accept", content: {} });
+    const { noteDerived } = await import("../utils/derived.js");
+    const v = make("reported.mp4");
+    const own = join(home, "edits", "report-own");
+    const shared = join(home, "edits", "report-shared");
+    for (const d of [own, shared]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, "report.md"), "x");
+      writeFileSync(join(d, "clip.mp4"), "x");
+    }
+    writeFileSync(join(shared, "notes.txt"), "the user's");
+    noteDerived("bug_report", v, [own, shared]);
+    const r = await call({ input: v });
+    expect(r.isError, r.text).toBe(false);
+    expect(existsSync(own)).toBe(false);
+    expect(existsSync(join(shared, "report.md"))).toBe(false);
+    expect(existsSync(join(shared, "notes.txt"))).toBe(true);
+  });
+
   it("says there is nothing to delete for a missing file with no session", async () => {
     answer = async () => ({ action: "accept", content: {} });
     const r = await call({ input: join(dir, "never.mp4") });
