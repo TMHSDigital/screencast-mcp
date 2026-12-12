@@ -370,13 +370,32 @@ async function armRecording(server: McpServer, args: StartArgs, extra: Extra): P
       );
     }
     const backend = armBackend(args);
-    await confirmCapture(
-      server,
-      `When ${describeConditions(conditions)} (within ${timeoutSec} s), start recording ${describeTarget(args.target)}` +
-        (args.events ? ", logging mouse clicks and typing" : "") + "?",
-      extra.signal,
-    );
-    const startArgs = { ...args, startWhen: undefined };
+    // The start this arm fires is not asked again, so this question names
+    // everything it will capture, as a direct start's does (#222): what the
+    // other options imply, and the devices, resolved now and kept for the
+    // start so the ones approved are the ones used.
+    const full = withImpliedEvents(args);
+    const audioDevice = full.audio?.source === "system" ? await resolveLoopbackDevice(full.audio.device) : undefined;
+    const webcamDevice = full.webcam ? await resolveVideoDevice(full.webcam.device) : undefined;
+    const what = consentPrompt({
+      target: describeTarget(full.target),
+      replayBufferSec: full.replayBufferSec,
+      maxDurationSec: resolveMaxDuration(full.maxDurationSec),
+      audioDevice,
+      webcamDevice,
+      events: !!full.events,
+      focus: full.focus,
+      elements: full.elements,
+      hotkeys: full.hotkeys,
+      output: full.output ?? `a new file in ${subdir("recordings")}`,
+    });
+    await confirmCapture(server, `When ${describeConditions(conditions)} (within ${timeoutSec} s): ${what}`, extra.signal);
+    const startArgs: StartArgs = {
+      ...full,
+      startWhen: undefined,
+      ...(full.audio && audioDevice ? { audio: { ...full.audio, device: audioDevice } } : {}),
+      ...(full.webcam && webcamDevice ? { webcam: { ...full.webcam, device: webcamDevice } } : {}),
+    };
     const arm = armStart({
       conditions,
       target: args.target,

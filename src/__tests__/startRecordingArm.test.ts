@@ -66,6 +66,12 @@ vi.mock("../utils/resolveTarget.js", async (orig) => ({
   ...(await orig<typeof import("../utils/resolveTarget.js")>()),
   holdPin: async () => null,
 }));
+// Device names, so the arm question can name them without ffmpeg.
+vi.mock("../utils/audioDevices.js", async (orig) => ({
+  ...(await orig<typeof import("../utils/audioDevices.js")>()),
+  resolveLoopbackDevice: async (d?: string) => d ?? "Stereo Mix (Fake Audio)",
+  resolveVideoDevice: async (d?: string) => d ?? "Fake Camera",
+}));
 vi.mock("../utils/monitors.js", async (orig) => ({
   ...(await orig<typeof import("../utils/monitors.js")>()),
   getMonitors: async () => MONITORS,
@@ -175,7 +181,7 @@ describe("start_recording startWhen (#349)", () => {
     expect(armId.startsWith("arm-")).toBe(true);
     expect(r.data).toMatchObject({ status: "armed", outputPath: "" });
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatch(/^When .*start recording/);
+    expect(asked[0]).toMatch(/^When .*: Record the full screen/);
 
     await until(() => getArm(armId)?.status === "started" || getArm(armId)?.status === "failed");
     const arm = getArm(armId)!;
@@ -188,6 +194,29 @@ describe("start_recording startWhen (#349)", () => {
     const stopped = await call("stop_recording", { sessionId: armId });
     expect(stopped.isError, stopped.text).toBe(false);
     expect(stopped.data).toMatchObject({ sessionId: arm.sessionId, status: "stopped" });
+  });
+
+  it("names everything the start will capture, as a direct start's question does", async () => {
+    answer = { action: "decline" };
+    const r = await call("start_recording", {
+      target: "full",
+      startWhen: { window: "window:Build" },
+      audio: { source: "system" },
+      webcam: {},
+      focus: "title",
+      elements: true,
+      maxDurationSec: 90,
+    });
+    expect(r.isError).toBe(true);
+    expect(asked).toHaveLength(1);
+    const q = asked[0]!;
+    expect(q).toContain("for up to 90 s");
+    expect(q).toContain("with system audio (Stereo Mix (Fake Audio))");
+    expect(q).toContain("with the webcam (Fake Camera)");
+    // focus and elements need the event log, so typing is logged too.
+    expect(q).toContain("logging mouse clicks and typing");
+    expect(q).toContain("with its title");
+    expect(q).toContain("naming the on-screen controls you click");
   });
 
   it("does not carry the approval to a later plain start", async () => {
