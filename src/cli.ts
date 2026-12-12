@@ -209,7 +209,7 @@ export const RECORD_FLAGS: readonly RecordFlag[] = [
   {
     flag: "--secret-pattern",
     arg: "<re>",
-    help: ["with --redact-secrets, the regex to cover instead of the default"],
+    help: ["a regex to cover along with the default secrets (with --redact-secrets, and in masked text)"],
     actionInput: "secret-pattern",
     set: (s, v) => (s.options.secretPattern = v),
   },
@@ -585,6 +585,12 @@ export function commandLine(command: readonly string[], platform: NodeJS.Platfor
     .join(" ");
 }
 
+/** One pattern for a scan or mask that takes a single regex: the default
+ * secrets plus the caller's own, never the caller's alone. */
+export function secretQuery(pattern?: string): string {
+  return pattern ? `(?:${DEFAULT_SECRET_PATTERN})|(?:${pattern})` : DEFAULT_SECRET_PATTERN;
+}
+
 /** Text with secrets masked: the default pattern, and a --secret-pattern too
  * when one is given. */
 export function maskText(text: string, pattern?: string): string {
@@ -646,7 +652,7 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 /** OCR'd error lines from find_text matches: the latest first, each line
  * once, secrets masked, at most MAX_ERROR_LINES (#268). */
-export function errorLines(matches: ReadonlyArray<{ line?: unknown; text?: unknown; t?: unknown }>): string[] {
+export function errorLines(matches: ReadonlyArray<{ line?: unknown; text?: unknown; t?: unknown }>, pattern?: string): string[] {
   const sorted = [...matches].sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
   const seen = new Set<string>();
   const lines: string[] = [];
@@ -658,7 +664,7 @@ export function errorLines(matches: ReadonlyArray<{ line?: unknown; text?: unkno
     lines.push(line);
     if (lines.length >= MAX_ERROR_LINES) break;
   }
-  return maskSecrets(lines, DEFAULT_SECRET_PATTERN);
+  return lines.map((l) => maskText(l, pattern));
 }
 
 /** Parses `call` arguments: inline JSON, `@path` to a JSON file, or none. */
@@ -938,7 +944,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           matched++;
           // Masked like the OCR'd error lines: the label lands in the recording's
           // markers and in evidence.json, which are shared.
-          const label = maskSecrets([line.trim()], opts.secretPattern ?? DEFAULT_SECRET_PATTERN)[0]!.slice(0, 200);
+          const label = maskText(line.trim(), opts.secretPattern).slice(0, 200);
           marking = marking.then(async () => {
             try {
               const added = await mustCall(client, "add_marker", { sessionId, label });
@@ -1050,10 +1056,11 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
         }
       }
     }
-    if (evidence.recording && failed && opts.ocrErrors) {
-      evidence.errors = await ocrErrors(client, evidence.recording, window, outDir, warn);
+    // After a failed scan the recording is unredacted: nothing more is made from it.
+    if (evidence.recording && failed && opts.ocrErrors && !scanFailed) {
+      evidence.errors = await ocrErrors(client, evidence.recording, window, outDir, warn, opts.secretPattern);
     }
-    if (evidence.recording && failed && opts.bugReport) {
+    if (evidence.recording && failed && opts.bugReport && !scanFailed) {
       // The redacted repro package (#355). bug_report refuses to package
       // media it could not scan for secrets, so a missing OCR is a warning.
       evidence.bugReport = null;
@@ -1069,6 +1076,7 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
             : { clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined }),
           outputDir: join(outDir, "bug-report"),
           overwrite: true,
+          secretPattern: secretQuery(opts.secretPattern),
         });
         evidence.bugReport = join(String(pkg.outputDir), "report.md");
       } catch (err) {
@@ -1122,7 +1130,7 @@ async function redactCopy(
     input: recording,
     scanEverySec: every,
     maxFrames: REDACT_SCAN_FRAMES,
-    query: pattern ?? DEFAULT_SECRET_PATTERN,
+    query: secretQuery(pattern),
     regex: true,
     redact: true,
     returnImage: false,
@@ -1150,6 +1158,7 @@ async function ocrErrors(
   window: { start?: number; duration?: number },
   outDir: string,
   warn: (msg: string) => void,
+  secretPattern?: string,
 ): Promise<string[] | null> {
   let input = recording;
   let tail: string | null = null;
@@ -1174,7 +1183,7 @@ async function ocrErrors(
       returnImage: false,
     });
     const matches = Array.isArray(found.matches) ? (found.matches as Array<Record<string, unknown>>) : [];
-    return errorLines(matches);
+    return errorLines(matches, secretPattern);
   } catch (err) {
     warn(`OCR of error lines failed: ${errorMessage(err)}`);
     return null;

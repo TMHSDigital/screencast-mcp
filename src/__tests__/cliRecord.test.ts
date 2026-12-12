@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  secretQuery,
   commandLine,
   displayCommand,
   earlyEndWarning,
@@ -368,6 +369,33 @@ describe("runRecord evidence", () => {
   }
   const FAKE_TOKEN = "ghp_" + "Q7".repeat(15);
 
+  it("a custom secret pattern adds to the default one everywhere record masks or scans", async () => {
+    const custom = "ACME-[0-9]+";
+    // OCR'd error lines and the shared scan query cover both kinds.
+    expect(errorLines([{ t: 1, line: `Error: ${FAKE_TOKEN} and ACME-1234` }], custom)).toEqual(["Error: [REDACTED] and [REDACTED]"]);
+    expect(new RegExp(secretQuery(custom), "i").test(FAKE_TOKEN)).toBe(true);
+    expect(new RegExp(secretQuery(custom), "i").test("ACME-77")).toBe(true);
+    const stopped = { sessionId: "s1", status: "stopped", outputPath: "rec.mp4", durationSec: 40 };
+    const r = await run({ start_recording: started, stop_recording: stopped, bug_report: { outputDir: join("out", "bug-report") } }, 2, { bugReport: true, artifacts: "never", secretPattern: custom });
+    expect(r.calls.find((c) => c.name === "bug_report")?.args).toMatchObject({ secretPattern: secretQuery(custom) });
+  });
+
+  it("makes nothing more from a recording whose secret scan failed", async () => {
+    const { rec } = media();
+    const r = await run(
+      {
+        start_recording: { sessionId: "s1", outputPath: rec },
+        stop_recording: { sessionId: "s1", status: "stopped", outputPath: rec, durationSec: 20 },
+        find_text: new Error("OCR is not available"),
+      },
+      1,
+      { redactSecrets: true, ocrErrors: true, bugReport: true },
+    );
+    expect(r.calls.filter((c) => c.name === "find_text")).toHaveLength(1);
+    expect(r.calls.some((c) => c.name === "bug_report")).toBe(false);
+    expect(r.evidence.errors ?? null).toBeNull();
+  });
+
   it("--redact-secrets replaces the recording with its redacted render and makes the shared files from it (#322)", async () => {
     const { rec, red } = media();
     writeFileSync(`${rec}.logs.jsonl`, JSON.stringify({ t: 1, source: "app.log", line: `auth ${FAKE_TOKEN}` }) + "\n");
@@ -386,7 +414,7 @@ describe("runRecord evidence", () => {
       { redactSecrets: true, secretPattern: "sk-[a-z]+" },
     );
     // A 600 s recording is sampled every 5 s to stay within 120 frames.
-    expect(r.calls.find((c) => c.name === "find_text")?.args).toMatchObject({ input: rec, query: "sk-[a-z]+", regex: true, redact: true, scanEverySec: 5 });
+    expect(r.calls.find((c) => c.name === "find_text")?.args).toMatchObject({ input: rec, query: secretQuery("sk-[a-z]+"), regex: true, redact: true, scanEverySec: 5 });
     expect(r.calls.find((c) => c.name === "redact_region")?.args).toMatchObject({ input: rec, regions, style: "box" });
     expect(readFileSync(rec, "utf8")).toBe("covered frames");
     expect(existsSync(red)).toBe(false);
