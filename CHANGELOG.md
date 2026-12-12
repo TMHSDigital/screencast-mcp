@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Edits retention no longer deletes an output that an edit rewrote while the clean-up was checking it: the file is checked again just before it is removed (#630).
 - A delete no longer drops lines another server instance adds to the derived-file log at the same moment: appends and rewrites of `derived.jsonl` share a lock (#627).
 - Two server instances (or the CLI `mark` command and a client) adding markers to the same recording at once keep both: a marker is now added to the registry's current list under its lock, instead of a list read before (#628).
 - A recording deleted by one server instance is no longer written back to the registry by another instance's late update to it (#629).

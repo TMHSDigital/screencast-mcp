@@ -86,7 +86,13 @@ async function pruneDir(
         if (!opts.dryRun && (await readdir(path)).length === 0 && st.mtimeMs < cutoff) await rmdir(path);
       } else if (st.mtimeMs < cutoff && !(await opts.keep(path, name))) {
         if (opts.dryRun) (result.paths ??= []).push(path);
-        else await unlink(path);
+        else {
+          // keep() awaited: a job may have renamed a fresh file onto this
+          // path meanwhile. Delete only the file the age check judged (#630).
+          const now = await lstat(path);
+          if (now.ino !== st.ino || now.mtimeMs !== st.mtimeMs || now.size !== st.size) continue;
+          await unlink(path);
+        }
         result.removed++;
         result.bytes += st.size;
       }
