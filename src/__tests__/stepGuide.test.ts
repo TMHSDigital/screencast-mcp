@@ -105,6 +105,12 @@ describe("labelAt", () => {
   it("gives just the word under the click on a long line", () => {
     expect(labelAt(lines, 10, 5)).toBe("File");
   });
+  it("masks that word when the whole line marks it as a value to hide", () => {
+    const long = [line("Database password: Tr0ub4dor&3xyz (click to copy)", 0, 0, 600)];
+    // Words: Database | password: | Tr0ub4dor&3xyz | (click | to | copy)
+    expect(labelAt(long, 250, 10)).toBe("[REDACTED]");
+    expect(labelAt(long, 30, 10)).toBe("Database");
+  });
 });
 
 describe("guideSteps", () => {

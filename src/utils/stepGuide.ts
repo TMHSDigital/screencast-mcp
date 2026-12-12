@@ -14,7 +14,7 @@ import type { Rect } from "./diff.js";
 import type { Marker } from "./chapters.js";
 import type { OcrLine } from "./ocr.js";
 import { elementPhrase, type InputStep, type StepAction } from "./steps.js";
-import { maskSecrets, DEFAULT_SECRET_PATTERN } from "./secrets.js";
+import { maskSecrets, DEFAULT_SECRET_PATTERN, MASK } from "./secrets.js";
 import { formatTimecode } from "./sheet.js";
 import { ringSize, DEFAULT_RING_COLOR } from "./zoom.js";
 import { r3 } from "./num.js";
@@ -84,10 +84,11 @@ function distance(r: Rect, x: number, y: number): number {
 /**
  * The text that names what a click hit: the OCR line under (or within
  * LABEL_REACH_PX of) the point, the nearest and then smallest one; a long line
- * (a menu bar, a sentence) gives just the word under the click. Null when
- * nothing readable is there. Pure.
+ * (a menu bar, a sentence) gives just the word under the click, masked when
+ * the whole line, read with `secretPattern`, puts it in a masked value. Null
+ * when nothing readable is there. Pure.
  */
-export function labelAt(lines: OcrLine[], x: number, y: number): string | null {
+export function labelAt(lines: OcrLine[], x: number, y: number, secretPattern: string = DEFAULT_SECRET_PATTERN): string | null {
   const near = lines
     .map((line) => ({ line, d: distance(line, x, y) }))
     .filter((c) => c.d <= LABEL_REACH_PX && c.line.text.trim().length > 0)
@@ -97,7 +98,11 @@ export function labelAt(lines: OcrLine[], x: number, y: number): string | null {
   let text = best.text.replace(/\s+/g, " ").trim();
   if (text.length > LABEL_MAX) {
     const word = [...best.words].sort((a, b) => distance(a, x, y) - distance(b, x, y))[0];
-    text = word ? word.text.trim() : `${text.slice(0, LABEL_MAX - 1).trimEnd()}…`;
+    // A value is masked by what labels it ("password: ..."), which the lone
+    // word lacks: judge it on the whole line.
+    const masked = maskSecrets([text], secretPattern)[0] ?? text;
+    if (word && masked !== text && !masked.includes(word.text.trim())) return MASK;
+    text = word ? word.text.trim() : `${masked.slice(0, LABEL_MAX - 1).trimEnd()}…`;
   }
   return text.length > 0 ? text : null;
 }
