@@ -23,6 +23,7 @@ import { createInterface } from "node:readline/promises";
 import { errorMessage } from "./utils/errors.js";
 import { whisperModelDir } from "./utils/captions.js";
 import { mustCall, type ToolClient } from "./utils/toolClient.js";
+import { findOnPath, systemProgram } from "./utils/programs.js";
 
 const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
@@ -588,14 +589,39 @@ export function shellLine(cmd: string, args: readonly string[]): string {
   return words.join(" ");
 }
 
+/**
+ * How to start `cmd` on Windows: found on PATH's absolute entries (never the
+ * current directory), run directly when it is an .exe and through cmd.exe
+ * when it is a .cmd/.bat shim. Null when it is not found.
+ */
+export function windowsLaunch(cmd: string, args: readonly string[]): { line: string; shell: boolean; file: string } | null {
+  const file = findOnPath(cmd, [".bat", ".cmd"]);
+  if (file === null) return null;
+  const line = shellLine(cmd, args);
+  if (/\.(?:exe|com)$/i.test(file)) return { file, line, shell: false };
+  if (/["%!^&|<>]/.test(file)) throw new Error(`Not a plain path for the shell: ${JSON.stringify(file)}`);
+  return { file, line: `"${file}"${line.slice(cmd.length)}`, shell: true };
+}
+
 function execReal(platform: NodeJS.Platform) {
   return (cmd: string, args: readonly string[]): Promise<ExecResult> =>
     new Promise((resolveExec) => {
-      // .cmd shims (claude, winget aliases) need a shell on Windows.
-      const child =
-        platform === "win32"
-          ? spawn(shellLine(cmd, args), { shell: true, windowsHide: true })
-          : spawn(cmd, args as string[], { windowsHide: true });
+      let child: ReturnType<typeof spawn>;
+      if (platform === "win32") {
+        const how = windowsLaunch(cmd, args);
+        if (how === null) {
+          resolveExec({ code: 127, stdout: "", stderr: `${cmd} was not found on PATH.` });
+          return;
+        }
+        // cmd.exe would otherwise look in the current directory first for
+        // the programs a .cmd shim starts.
+        const env = { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" };
+        child = how.shell
+          ? spawn(how.line, { shell: true, windowsHide: true, env })
+          : spawn(how.file, args as string[], { windowsHide: true, env });
+      } else {
+        child = spawn(cmd, args as string[], { windowsHide: true });
+      }
       let stdout = "";
       let stderr = "";
       child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()));
@@ -657,7 +683,7 @@ export function defaultSetupDeps(base: {
     open: async (path) => {
       if (platform !== "win32" || !process.stdout.isTTY) return;
       // No shell: the path may contain spaces, and explorer.exe is an .exe.
-      spawn("explorer.exe", [path], { detached: true, stdio: "ignore" }).unref();
+      spawn(systemProgram("explorer"), [path], { detached: true, stdio: "ignore" }).unref();
     },
     now: () => new Date(),
     modelsDir: whisperModelDir(),

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { argAfter, defined } from "./testUtils.js";
+import { systemProgram } from "../utils/programs.js";
 
 const execFile = vi.fn();
 vi.mock("node:child_process", () => ({ execFile: (...a: unknown[]) => execFile(...a) }));
@@ -52,7 +53,7 @@ describe("getMonitors cache (#88)", () => {
 
   it("never blocks: the query runs through the async execFile", async () => {
     await getMonitors(20);
-    expect(execFile.mock.calls[0]?.[0]).toBe("powershell");
+    expect(execFile.mock.calls[0]?.[0]).toBe(systemProgram("powershell"));
   });
 
   it("makes PowerShell write UTF-8, so non-ASCII text survives the pipe", async () => {

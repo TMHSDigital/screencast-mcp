@@ -33,6 +33,7 @@ import { CAPTURE_BACKENDS } from "./utils/startPlan.js";
 import { MCP_APP_MIME, MCP_APPS_EXTENSION, PLAYER_URI } from "./utils/player.js";
 import { startReviewServer, type ToolResult as McpToolResult } from "./review.js";
 import { mustCall, type ToolClient, type ToolInfo } from "./utils/toolClient.js";
+import { systemProgram } from "./utils/programs.js";
 
 export { mustCall, type ToolClient, type ToolInfo, type ToolResult } from "./utils/toolClient.js";
 
@@ -1142,7 +1143,7 @@ async function call(tool: string, rawArgs: string | undefined, io: CliIo): Promi
 function openInBrowser(url: string): void {
   const [cmd, args] =
     process.platform === "win32"
-      ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+      ? [systemProgram("rundll32"), ["url.dll,FileProtocolHandler", url]]
       : process.platform === "darwin"
         ? ["open", [url]]
         : ["xdg-open", [url]];

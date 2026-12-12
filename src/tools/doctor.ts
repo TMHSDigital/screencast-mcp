@@ -6,7 +6,7 @@ import { activeGrants, confirmCaptureMode } from "../utils/consent.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { packageVersion } from "../utils/packageRoot.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
-import { detectFfmpeg, hasFilter, wgcAvailable, type FfmpegTools } from "../utils/ffmpeg.js";
+import { detectFfmpeg, ffmpegBinaries, hasFilter, wgcAvailable, type FfmpegTools } from "../utils/ffmpeg.js";
 import { allowedOutputDirs, envAllowedDirs, homeRoot } from "../utils/paths.js";
 import {
   FFMPEG_FEATURE_MAJOR,
@@ -57,7 +57,10 @@ function errorText(err: unknown): string {
   return first?.type === "text" ? first.text.replace(/\s*\n+\s*/g, " ") : String(err);
 }
 
-async function describeBinary(bin: string) {
+async function describeBinary(bin: string | null) {
+  // Not found on PATH: nothing to run (a bare name would be looked up in the
+  // current directory first).
+  if (bin === null) return { found: false, path: null, version: null, major: null };
   const [text, path] = await Promise.all([versionTextAsync(bin), locateAsync(bin)]);
   const parsed = parseFfmpegVersion(text ?? "");
   return {
@@ -94,8 +97,8 @@ export function register(server: McpServer): void {
       // The version, where and devices probes run at once and off the event
       // loop (#497), so a doctor call does not stall other tools' progress.
       const [ffmpeg, ffprobe, devicesOut] = await Promise.all([
-        describeBinary(tools?.ffmpeg ?? (process.env.FFMPEG_PATH?.trim() || "ffmpeg")),
-        describeBinary(tools?.ffprobe ?? (process.env.FFPROBE_PATH?.trim() || "ffprobe")),
+        describeBinary(tools?.ffmpeg ?? ffmpegBinaries().ffmpeg),
+        describeBinary(tools?.ffprobe ?? ffmpegBinaries().ffprobe),
         tools ? devicesTextAsync(tools.ffmpeg) : Promise.resolve(null),
       ]);
       const meetsFfmpeg8 = ffmpeg.major === null ? null : ffmpeg.major >= FFMPEG_FEATURE_MAJOR;

@@ -5,6 +5,7 @@
  */
 import { execFile, spawnSync } from "node:child_process";
 import { powerShellArgs, runPowerShell } from "./powershell.js";
+import { systemProgram } from "./programs.js";
 
 /** Parse `<image>|<start ms>` from processInfo's PowerShell. Pure. */
 export function parseProcessInfo(stdout: string): { image: string; startMs: number } | null {
@@ -29,7 +30,7 @@ export function processInfo(
   timeoutMs: number = PROCESS_INFO_TIMEOUT_MS,
 ): { image: string; startMs: number } | null {
   if (process.platform !== "win32" || !Number.isInteger(pid) || pid <= 0) return null;
-  const res = spawnSync("powershell", powerShellArgs(processInfoScript(pid)), {
+  const res = spawnSync(systemProgram("powershell"), powerShellArgs(processInfoScript(pid)), {
     encoding: "utf8",
     windowsHide: true,
     timeout: timeoutMs,
@@ -76,7 +77,7 @@ export function tasklistHasImage(stdout: string, image: string): boolean {
 export function isRecorderProcess(pid: number | null, image: string): boolean {
   if (pid === null || process.platform !== "win32") return false;
   const res = spawnSync(
-    "tasklist",
+    systemProgram("tasklist"),
     ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
     { encoding: "utf8", windowsHide: true },
   );
@@ -88,7 +89,7 @@ export function isRecorderProcess(pid: number | null, image: string): boolean {
 export function isRecorderProcessAsync(pid: number | null, image: string): Promise<boolean> {
   if (pid === null || process.platform !== "win32") return Promise.resolve(false);
   return new Promise((resolve) => {
-    execFile("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: PROCESS_INFO_TIMEOUT_MS }, (err, stdout) => {
+    execFile(systemProgram("tasklist"), ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: PROCESS_INFO_TIMEOUT_MS }, (err, stdout) => {
       resolve(!err && !!stdout && tasklistHasImage(stdout, image));
     });
   });
@@ -98,7 +99,7 @@ export function isRecorderProcessAsync(pid: number | null, image: string): Promi
  * not end gracefully, a failed start or resume, and orphan reaping. */
 export function killPid(pid: number): void {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    spawnSync(systemProgram("taskkill"), ["/PID", String(pid), "/T", "/F"], {
       stdio: "ignore",
       windowsHide: true,
     });

@@ -40,6 +40,7 @@ import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { existingSidecarGroup } from "./sidecars.js";
 import { r3 } from "./num.js";
 import { assetPath } from "./packageRoot.js";
+import { systemProgram } from "./programs.js";
 
 export type KeyMode = "masked" | "shortcuts";
 export const DEFAULT_KEY_MODE: KeyMode = "masked";
@@ -517,7 +518,7 @@ export async function startEventLogger(
 }
 
 async function runEventHelper(rawPath: string, opts: { onHotkey?: (action: HotkeyAction) => void }, payload: string): Promise<ChildProcess> {
-  const child = spawn("powershell", powerShellArgs(HOOK_LOADER, payload), {
+  const child = spawn(systemProgram("powershell"), powerShellArgs(HOOK_LOADER, payload), {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

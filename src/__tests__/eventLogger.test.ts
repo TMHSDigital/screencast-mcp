@@ -22,6 +22,7 @@ import {
 } from "../utils/events.js";
 import { SessionStore } from "../utils/sessions.js";
 import { commandLineLength } from "../utils/powershell.js";
+import { systemProgram } from "../utils/programs.js";
 
 type FakeHelper = EventEmitter & {
   stdout: EventEmitter;
@@ -79,7 +80,7 @@ describe("startEventLogger (#298)", () => {
       return helper;
     });
     await expect(startEventLogger(raw, "masked")).resolves.toBe(helper);
-    expect(spawnMock.mock.calls[0]![0]).toBe("powershell");
+    expect(spawnMock.mock.calls[0]![0]).toBe(systemProgram("powershell"));
     expect(existsSync(`${raw}.stop`)).toBe(false);
     expect(helper.kill).not.toHaveBeenCalled();
   });

@@ -26,7 +26,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { appendFileSync } from "node:fs";
 const real = cp.spawn;
 cp.spawn = (cmd, args = [], opts = {}) => {
-  const role = cmd === "powershell" ? "nudge" : args.includes("pipe:0") ? "encoder" : "grab";
+  const role = /(^|[\\\\/])powershell(\\.exe)?$/i.test(cmd) ? "nudge" : args.includes("pipe:0") ? "encoder" : "grab";
   const extra = role === "encoder" ? [args[args.length - 1], args[args.indexOf("-s") + 1]] : [];
   // "<role>Missing": that child's binary does not exist, so spawn emits "error".
   const missing = process.env.WGC_FAKE_SCENARIO === role + "Missing";

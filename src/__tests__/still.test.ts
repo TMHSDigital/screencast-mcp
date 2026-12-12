@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { defined } from "./testUtils.js";
 import { ScreencastError } from "../utils/errors.js";
+import { systemProgram } from "../utils/programs.js";
 
 const kill = vi.fn();
 const spawn = vi.fn(() => ({ on: vi.fn(), kill }));
@@ -29,7 +30,7 @@ describe("WGC still nudge (#228)", () => {
     await captureStill(resolved, "out.png", "wgc");
     expect(spawn).toHaveBeenCalledTimes(1);
     const [file, args] = spawn.mock.calls[0] as unknown as [string, string[]];
-    expect(file).toBe("powershell");
+    expect(file).toBe(systemProgram("powershell"));
     // Helpers go through the shared launcher: an encoded script, not -Command text (#501).
     expect(args.at(-2)).toBe("-EncodedCommand");
     const script = Buffer.from(args.at(-1)!, "base64").toString("utf16le");

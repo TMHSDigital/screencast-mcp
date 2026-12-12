@@ -10,6 +10,7 @@ import { isAbsolute } from "node:path";
 import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { hasFilter } from "./ffmpeg.js";
+import { systemProgram } from "./programs.js";
 
 /** FFmpeg major version that transcribe (whisper) and backend "wgc" (gfxcapture) need. */
 export const FFMPEG_FEATURE_MAJOR = 8;
@@ -74,7 +75,7 @@ export function devicesTextAsync(ffmpeg: string): Promise<string | null> {
 /** Where a binary name resolves on PATH (an absolute path is returned as is). */
 export async function locateAsync(bin: string): Promise<string | null> {
   if (isAbsolute(bin)) return bin;
-  const out = await runAsync(process.platform === "win32" ? "where" : "which", [bin]);
+  const out = await runAsync(process.platform === "win32" ? systemProgram("where") : "which", [bin]);
   return out?.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? null;
 }
 

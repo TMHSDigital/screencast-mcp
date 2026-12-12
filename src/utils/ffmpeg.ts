@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { buildProbeArgs, parseMediaInfo, type MediaInfo } from "./probe.js";
 import { logFfmpegWarnings } from "./logging.js";
+import { resolveProgram } from "./programs.js";
 
 const INSTALL_HINT =
   "ffmpeg and ffprobe must be installed and on PATH (or set FFMPEG_PATH / " +
@@ -24,11 +25,20 @@ export interface FfmpegTools {
   ffprobe: string;
 }
 
-function resolveBinary(envVar: string, fallback: string): string {
+/** FFMPEG_PATH / FFPROBE_PATH, or the bare name, resolved to a path: a bare
+ * name is found on PATH's absolute entries, never in the current directory.
+ * Null when it is not found. */
+function resolveBinary(envVar: string, fallback: string): string | null {
   // Trimmed like doctor reads it, so a stray space cannot make the two
   // disagree about which binary is in use (#361).
   const override = process.env[envVar]?.trim();
-  return override ? override : fallback;
+  return resolveProgram(override ? override : fallback);
+}
+
+/** Where ffmpeg and ffprobe resolve, without running them; null for one that
+ * is not found. */
+export function ffmpegBinaries(): { ffmpeg: string | null; ffprobe: string | null } {
+  return { ffmpeg: resolveBinary("FFMPEG_PATH", "ffmpeg"), ffprobe: resolveBinary("FFPROBE_PATH", "ffprobe") };
 }
 
 /** Return true if `bin -version` runs and exits 0. */
@@ -49,12 +59,11 @@ export function binaryWorks(bin: string): boolean {
  * ScreencastError with an install hint naming whichever binary is missing.
  */
 export function detectFfmpeg(): FfmpegTools {
-  const ffmpeg = resolveBinary("FFMPEG_PATH", "ffmpeg");
-  const ffprobe = resolveBinary("FFPROBE_PATH", "ffprobe");
+  const { ffmpeg, ffprobe } = ffmpegBinaries();
   const missing: string[] = [];
-  if (!binaryWorks(ffmpeg)) missing.push("ffmpeg");
-  if (!binaryWorks(ffprobe)) missing.push("ffprobe");
-  if (missing.length > 0) {
+  if (ffmpeg === null || !binaryWorks(ffmpeg)) missing.push("ffmpeg");
+  if (ffprobe === null || !binaryWorks(ffprobe)) missing.push("ffprobe");
+  if (ffmpeg === null || ffprobe === null || missing.length > 0) {
     throw new ScreencastError(
       `Required ${missing.join(" and ")} not found on PATH.`,
       INSTALL_HINT,

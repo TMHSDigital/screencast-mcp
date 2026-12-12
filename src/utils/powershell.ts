@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { homeRoot } from "./paths.js";
+import { systemProgram } from "./programs.js";
 
 /** Make PowerShell write UTF-8. By default it writes the console's OEM code
  * page (e.g. 437), which turns "é" into a replacement character and maps
@@ -103,7 +104,7 @@ export function powerShellArgs(script: string, payloadPath?: string): string[] {
  * through powerShellArgs (encoded, with the UTF-8 preamble), never as
  * -Command text whose quoting depends on argv. Hidden, no profile. */
 export function spawnPowerShellHelper(script: string, stdio: StdioOptions = ["ignore", "pipe", "ignore"]): ChildProcess {
-  return spawn("powershell", powerShellArgs(script), { stdio, windowsHide: true });
+  return spawn(systemProgram("powershell"), powerShellArgs(script), { stdio, windowsHide: true });
 }
 
 /** The length of the command line Windows sees for these args (each quoted,
@@ -136,7 +137,7 @@ export function runPowerShell(script: string, what: string, opts: RunPowerShellO
 
 function execPowerShell(script: string, what: string, opts: RunPowerShellOptions, payloadPath?: string): Promise<string> {
   const timeout = opts.timeoutMs ?? psTimeoutMs(PS_TIMEOUT_MS);
-  const file = opts.command?.file ?? "powershell";
+  const file = opts.command?.file ?? systemProgram("powershell");
   const args = opts.command?.args ?? powerShellArgs(script, payloadPath);
   return new Promise((resolve, reject) => {
     execFile(
