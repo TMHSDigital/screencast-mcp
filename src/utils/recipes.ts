@@ -12,6 +12,7 @@ import { z } from "zod";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { homeRoot } from "./paths.js";
+import { parseJsonText } from "./jsonText.js";
 
 export const RECIPES = ["pr_demo", "tutorial", "social_reel"] as const;
 type Recipe = (typeof RECIPES)[number];
@@ -71,7 +72,7 @@ export function loadSavedRecipes(dir: string = recipesDir()): { recipes: Map<str
       continue;
     }
     try {
-      const parsed = savedRecipeSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+      const parsed = savedRecipeSchema.safeParse(parseJsonText(readFileSync(path, "utf8")));
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         problems.push(`${file}: ${issue ? `${issue.path.join(".") || "(file)"}: ${issue.message}` : "not a recipe"}`);

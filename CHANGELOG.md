@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Saved recipes, `.edit.json` and `.timeline.json` specs, and `screencast-mcp call ... @file` arguments saved with a UTF-8 byte order mark (as Windows PowerShell 5.1 writes them) are read instead of refused as invalid JSON (#595).
 - `record` on/off options given a value now honour it: `--discard-on-success=false` used to turn the option on and delete the recording. `true`/`false` (and `1`/`0`, `yes`/`no`, `on`/`off`) are accepted; other values are refused (#584).
 - A very large `SCREENCAST_JOB_TIMEOUT_MS` or `SCREENCAST_PS_TIMEOUT_MS` (meant as "no limit"), or editing a source longer than about six days, no longer kills every job at once: Node fires a timer past 2^31 ms after 1 ms, so the timeouts are capped there (#602).
 - A finished edit or a pause/resume join whose output is held open (a player, the indexer) no longer freezes the server while it waits up to 10 s to move onto it: other calls, progress and cancellation keep working (#580).

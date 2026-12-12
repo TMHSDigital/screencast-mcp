@@ -18,6 +18,7 @@ import { assertArgPaths } from "../utils/argPaths.js";
 import { sidecarPath } from "../utils/sidecars.js";
 import { STILL_OPS } from "../utils/stepEffects.js";
 import { assertReplaceAllowed } from "../utils/paths.js";
+import { parseJsonText } from "../utils/jsonText.js";
 
 const clipSchema = z.object({
   file: z.string().min(1),
@@ -294,7 +295,7 @@ function mergeSpec(raw: Args): Args {
   if (!raw.fromSpec) return raw;
   let saved: { tool?: string; version?: number; args?: Args };
   try {
-    saved = JSON.parse(readFileSync(raw.fromSpec, "utf8")) as typeof saved;
+    saved = parseJsonText(readFileSync(raw.fromSpec, "utf8")) as typeof saved;
   } catch {
     throw new ScreencastError(`Could not read the timeline spec ${raw.fromSpec}.`);
   }

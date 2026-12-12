@@ -35,6 +35,7 @@ import { MCP_APP_MIME, MCP_APPS_EXTENSION, PLAYER_URI } from "./utils/player.js"
 import { startReviewServer, type ToolResult as McpToolResult } from "./review.js";
 import { mustCall, type ToolClient, type ToolInfo } from "./utils/toolClient.js";
 import { systemProgram } from "./utils/programs.js";
+import { parseJsonText } from "./utils/jsonText.js";
 
 export { mustCall, type ToolClient, type ToolInfo, type ToolResult } from "./utils/toolClient.js";
 
@@ -666,7 +667,7 @@ export function parseToolArgs(raw: string | undefined, readFile: (p: string) => 
   const text = raw.startsWith("@") ? readFile(raw.slice(1)) : raw;
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = parseJsonText(text);
   } catch (err) {
     throw new CliUsageError(`Tool arguments are not valid JSON: ${errorMessage(err)}`);
   }

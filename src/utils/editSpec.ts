@@ -13,6 +13,7 @@ import { ScreencastError } from "./errors.js";
 import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { stepEffect } from "./stepEffects.js";
 import { sidecarPath } from "./sidecars.js";
+import { parseJsonText } from "./jsonText.js";
 
 export const EDIT_SPEC_VERSION = 1;
 
@@ -52,7 +53,7 @@ const specFieldsSchema = z.object({
 export function parseEditSpec(text: string, path = "the edit spec"): EditSpec {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = parseJsonText(text);
   } catch {
     throw new ScreencastError(`${path} is not valid JSON.`);
   }
