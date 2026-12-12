@@ -7,7 +7,8 @@
  * LIVE_LAST_SEC seconds. After a pause, only the part since the last resume
  * is in the file being written.
  */
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
@@ -73,7 +74,9 @@ export async function lookSource(
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
   try {
     const copy = join(dir, "live.mp4");
-    copyFileSync(file.path, copy);
+    // On the thread pool: a long recording is gigabytes, and a sync copy
+    // froze the server for every other call while it ran (#572).
+    await copyFile(file.path, copy);
     // ffmpeg writes through a buffer, so the first second or so may not be on disk yet.
     const recordedSec = await probeMedia(copy).then((i) => i.durationSec, () => null);
     if (!recordedSec) throw new ScreencastError("The running recording has no readable video yet.", "Wait a few seconds and try again.");

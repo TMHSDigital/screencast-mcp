@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Looking at a running recording (`contact_sheet` or `sample_frames` with a running `sessionId`) copies its file without blocking the server, so other calls keep answering while a long recording is copied (#572).
 - An unexpected error in a tool (a bug, not a refusal) is written to the server log (stderr) with its stack and the tool's name, and sent as an MCP log message, instead of reaching the client as a bare message with nothing kept (#569).
 - When screencast-mcp itself fails in the Action (a usage error, a crash) and writes no evidence.json, the Action says so instead of reporting "the recorded command failed", and the new `recorder-failed` output is `true`. `exit-code` is documented as the CLI's code, which is the command's when it ran (#582).
 - `record` (and the Action) keeps the command's exit code and writes `evidence.json` when deleting the recording fails (a scanner holding the fresh mp4 under `--discard-on-success`, or after a failed secret scan): it retries, then warns instead of exiting 1 with no evidence (#578).
