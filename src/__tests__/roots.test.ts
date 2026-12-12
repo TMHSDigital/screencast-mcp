@@ -192,6 +192,35 @@ describe("client roots over MCP", () => {
     }
   });
 
+  it("keeps the newest roots list when an older reply arrives after it", async () => {
+    const client = new Client({ name: "roots-test", version: "0.0.0" }, { capabilities: { roots: { listChanged: true } } });
+    const asRoots = (dirs: string[]) => dirs.map((d) => ({ uri: pathToFileURL(d).href, name: d }));
+    let current = [project];
+    const delays = [0, 300, 0];
+    let n = 0;
+    client.setRequestHandler(ListRootsRequestSchema, async () => {
+      const snapshot = asRoots(current);
+      await new Promise((r) => setTimeout(r, delays[Math.min(n++, delays.length - 1)]));
+      return { roots: snapshot };
+    });
+    const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+    const server = createServer();
+    await Promise.all([server.connect(serverT), client.connect(clientT)]);
+    try {
+      await vi.waitFor(() => expect(getClientRoots()).toEqual([project]));
+      current = [project, elsewhere];
+      await client.sendRootsListChanged(); // this reply is slow
+      await new Promise((r) => setTimeout(r, 20));
+      current = [project];
+      await client.sendRootsListChanged(); // this one is fast
+      await new Promise((r) => setTimeout(r, 600));
+      expect(getClientRoots()).toEqual([project]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   /** Connect a client; `listRoots` answers roots/list (throw to fail it). */
   async function connect(listRoots: (() => Array<{ uri: string; name: string }>) | null) {
     const client = new Client(

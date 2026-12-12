@@ -28,7 +28,10 @@ export function rootDirs(roots: Array<{ uri: string }>): string[] {
 /** Track the connected client's roots for output confinement. */
 export function trackClientRoots(server: McpServer): void {
   const low = server.server;
+  // Replies can arrive out of order: only the newest request's reply counts.
+  let latest = 0;
   const refresh = async (initial: boolean): Promise<void> => {
+    const mine = ++latest;
     if (!low.getClientCapabilities()?.roots) {
       setClientRoots(null);
       return;
@@ -38,11 +41,11 @@ export function trackClientRoots(server: McpServer): void {
     if (initial) setClientRoots("pending");
     try {
       const { roots } = await low.listRoots();
-      setClientRoots(rootDirs(roots));
+      if (mine === latest) setClientRoots(rootDirs(roots));
     } catch (err) {
       // A client that advertises roots but cannot list them fails closed:
       // SCREENCAST_HOME and SCREENCAST_ALLOWED_DIRS stay usable, nothing else.
-      if (initial) setClientRoots([]);
+      if (initial && mine === latest) setClientRoots([]);
       process.stderr.write(`roots/list failed: ${errorMessage(err)}\n`);
     }
   };
