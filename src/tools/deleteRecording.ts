@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorMessage, okResponse, ScreencastError } from "../utils/errors.js";
 import { DELETES_FILE, looseOutput } from "../utils/toolSpec.js";
@@ -11,6 +11,7 @@ import { assertDeleteAllowed, recordingSidecars } from "../utils/recordingFiles.
 import { homeRoot, isWithin, subdir } from "../utils/paths.js";
 import { CONFIRM_TIMEOUT_MS, confirmCaptureRequired, CONFIRM_CAPTURE_ENV } from "../utils/consent.js";
 import { cleanOutputFolder, type OutputFolder } from "../utils/retention.js";
+import { derivedFrom, forgetDerived } from "../utils/derived.js";
 
 const INCLUDE = ["recordings", "edits", "frames", "screenshots"] as const;
 type Include = (typeof INCLUDE)[number];
@@ -22,6 +23,7 @@ const inputSchema = {
   keepLast: z.number().int().min(0).optional().describe("Bulk: keep the newest N recordings."),
   include: z.array(z.enum(INCLUDE)).min(1).optional().describe("Bulk: what to clear (default recordings)."),
   dryRun: z.boolean().optional().describe("Bulk: list what would go (default true)."),
+  includeDerived: z.boolean().optional().describe("Also delete what was made from it under SCREENCAST_HOME: edits, transcripts, translations, bug reports (default true)."),
 };
 
 /** Size of a file or a folder tree, 0 when it is gone. */
@@ -68,9 +70,11 @@ interface RecordingPlan {
   files: string[];
   dirs: string[];
   keptShared: string[];
+  /** What was made from it (#574), with their sidecars: part of files/dirs. */
+  derived: string[];
 }
 
-function planRecording(store: SessionStore, video: string): RecordingPlan {
+function planRecording(store: SessionStore, video: string, includeDerived = true): RecordingPlan {
   assertDeleteAllowed(video);
   const sessions = store.list().filter((r) => samePath(r.outputPath, video));
   const live = sessions.find((r) => isLive(r.status));
@@ -85,13 +89,26 @@ function planRecording(store: SessionStore, video: string): RecordingPlan {
     throw new ScreencastError(`${video} is not a file, so it is not deleted.`, "delete_recording only removes a recording and its sidecars.");
   }
   const side = recordingSidecars(video, siblings, subdir("edits"));
+  // Files made from it (#574), each with its own sidecars (an edit's spec and logs).
+  const made = includeDerived ? derivedFrom(video) : { files: [], dirs: [] };
+  const madeFiles = made.files.flatMap((f) => {
+    let near: string[] = [];
+    try {
+      near = readdirSync(dirname(f));
+    } catch {
+      /* gone */
+    }
+    return [f, ...recordingSidecars(f, near, subdir("edits")).files];
+  });
+  const files = [...new Set([video, ...side.files, ...madeFiles])].filter((p) => existsSync(p) && lstatSync(p).isFile());
   return {
     video,
     sessions,
-    files: [video, ...side.files].filter((p) => existsSync(p) && lstatSync(p).isFile()),
-    dirs: side.dirs.filter((p) => existsSync(p)),
+    files,
+    dirs: [...side.dirs, ...made.dirs].filter((p) => existsSync(p)),
     // Sidecars another file with the same base name may own (#394).
     keptShared: side.shared.filter((p) => existsSync(p)),
+    derived: [...made.files, ...made.dirs],
   };
 }
 
@@ -113,6 +130,7 @@ function deleteRecordingPlan(store: SessionStore, plan: RecordingPlan) {
   }
   const removedIds = existsSync(plan.video) ? [] : plan.sessions.map((r) => r.id);
   if (removedIds.length > 0) store.remove(removedIds);
+  forgetDerived(deleted);
   return { deleted, bytesFreed, failed, removedIds };
 }
 
@@ -157,7 +175,8 @@ async function bulkCleanup(
     const candidates = finished.slice(args.keepLast ?? 0).filter((r) => Date.parse(r.stoppedAt ?? r.startedAt) < cutoff);
     for (const r of candidates) {
       try {
-        const plan = planRecording(store, r.outputPath);
+        // By age only: what was made from it may be newer, and stays.
+        const plan = planRecording(store, r.outputPath, false);
         plans.push({ ...plan, bytes: [...plan.files, ...plan.dirs].reduce((n, p) => n + sizeOf(p), 0) });
       } catch (err) {
         skipped.push(`${r.id}: ${errorMessage(err)}`);
@@ -255,12 +274,14 @@ export function register(server: McpServer): void {
       } else {
         video = resolve(args.input!);
       }
-      const plan = planRecording(store, video);
+      const plan = planRecording(store, video, args.includeDerived !== false);
       const targets = [...plan.files, ...plan.dirs];
       if (targets.length === 0 && plan.sessions.length === 0) throw new ScreencastError(`Nothing to delete: ${video} does not exist.`);
       const asked = await confirmDelete(
         server,
-        `Delete ${video} and ${targets.length - (existsSync(video) ? 1 : 0)} sidecar file(s)? This cannot be undone.`,
+        `Delete ${video} and ${targets.length - (existsSync(video) ? 1 : 0) - plan.derived.length} sidecar file(s)` +
+          (plan.derived.length > 0 ? `, and ${plan.derived.length} file(s) or report(s) made from it (${plan.derived.map((p) => basename(p)).join(", ")})` : "") +
+          "? This cannot be undone.",
         extra.signal,
       );
       // Without the user's yes, only a file the server made itself goes:
@@ -277,6 +298,7 @@ export function register(server: McpServer): void {
         deleted: res.deleted,
         bytesFreed: res.bytesFreed,
         sessionsRemoved: res.removedIds,
+        ...(plan.derived.length > 0 ? { derived: plan.derived } : {}),
         confirmedByUser: asked,
         ...(plan.keptShared.length > 0 ? { keptShared: plan.keptShared } : {}),
         ...(res.failed.length > 0 ? { failed: res.failed, note: "Some files could not be deleted (in use?); the registry entry was kept if the recording remains." } : {}),

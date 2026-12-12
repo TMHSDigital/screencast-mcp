@@ -364,6 +364,10 @@
         "dryRun": {
           "description": "Bulk: list what would go (default true).",
           "type": "boolean"
+        },
+        "includeDerived": {
+          "description": "Also delete what was made from it under SCREENCAST_HOME: edits, transcripts, translations, bug reports (default true).",
+          "type": "boolean"
         }
       }
     }

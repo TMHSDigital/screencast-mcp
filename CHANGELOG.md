@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `delete_recording` also deletes what tools made from the recording under `SCREENCAST_HOME`: edits, transcripts written to `edits/`, their translations, and bug report and step guide folders, and what was made from those in turn. Each tool call that reads a file and writes one is noted in `SCREENCAST_HOME/derived.jsonl`; the confirmation names what will go, and `includeDerived: false` keeps them. Bulk clean-up by age leaves them alone (#574).
 - Looking at a running recording (`contact_sheet` or `sample_frames` with a running `sessionId`) copies only what the look needs: the file's header and the fragments from the start of the window on, read range by range, instead of the whole recording. A look at the last 30 s of an hour-long recording copies about 30 s of video. Reported times stay on the recording's clock; a poster, a thumbnail and explicit timestamps still copy the whole file (#572).
 
 ## [0.71.1] - 2026-12-12

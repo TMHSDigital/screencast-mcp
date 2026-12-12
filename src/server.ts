@@ -21,6 +21,8 @@ import { CONFIRM_CAPTURE_ENV } from "./utils/consent.js";
 import { trackClientRoots } from "./utils/roots.js";
 import { assertArgPaths } from "./utils/argPaths.js";
 import { errorResponse, ScreencastError } from "./utils/errors.js";
+import { derivedOf, noteDerived } from "./utils/derived.js";
+import { getStore } from "./context.js";
 import { packageVersion } from "./utils/packageRoot.js";
 
 // Read from package.json so the advertised version never drifts from it (the
@@ -62,6 +64,14 @@ export function createServer(options: { toolsets?: string } = {}): McpServer {
   return server;
 }
 
+/** Note what a successful call made from a recording (#574), for delete_recording. */
+function noteMadeFrom(tool: string, input: unknown, result: unknown): void {
+  const r = result as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
+  if (!r || r.isError || !input || typeof input !== "object") return;
+  const made = derivedOf(tool, input as Record<string, unknown>, r.structuredContent, (id) => getStore().get(id)?.outputPath);
+  if (made) noteDerived(tool, made.source, made.outputs);
+}
+
 /** Records every tool registered from here on, by name, so toolsets can
  * remove the ones not selected (#214), and checks every call's path
  * arguments before its handler runs (network paths, input confinement).
@@ -76,7 +86,9 @@ export function captureRegisteredTools(server: McpServer): Map<string, Registere
     args[last] = async (input: unknown, extra: unknown) => {
       try {
         assertArgPaths(input);
-        return await handler(input, extra);
+        const result = await handler(input, extra);
+        noteMadeFrom(String(args[0]), input, result);
+        return result;
       } catch (err) {
         // A ScreencastError is an expected refusal; anything else is a bug
         // or an unexpected failure: keep its stack where it can be found

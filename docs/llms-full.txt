@@ -128,6 +128,7 @@ Parameters:
 - `keepLast` (integer; ≥ 0): Bulk: keep the newest N recordings.
 - `include` (("recordings" | "edits" | "frames" | "screenshots")[]; at least 1 items): Bulk: what to clear (default recordings).
 - `dryRun` (boolean): Bulk: list what would go (default true).
+- `includeDerived` (boolean): Also delete what was made from it under SCREENCAST_HOME: edits, transcripts, translations, bug reports (default true).
 
 Minimal call:
 
