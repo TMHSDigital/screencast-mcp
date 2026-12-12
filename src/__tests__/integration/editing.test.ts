@@ -793,6 +793,11 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
       return sum / (buf.length / 3);
     };
     expect(blueMean(bottom)).toBeGreaterThan(blueMean(top) + 4);
+    // The line runs the full height, so halfway down (left of the text) is about
+    // halfway between the two blues (0x20 and 0xa0), on every render (#553).
+    const mid = Buffer.concat(Array.from({ length: 20 }, (_, i) => card138!.subarray(((170 + i) * 640) * 3, ((170 + i) * 640 + 40) * 3)));
+    expect(blueMean(mid)).toBeGreaterThan(70);
+    expect(blueMean(mid)).toBeLessThan(125);
     // The title_card tool with an image background and a typewriter subtitle.
     const bg = p("bg.png");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=200x100", "-frames:v", "1", bg]);

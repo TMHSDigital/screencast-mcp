@@ -333,11 +333,13 @@ export function titleCardParts(
     `shadowcolor=black@0.5:shadowx=2:shadowy=2`;
   const size = `${opts.width}x${opts.height}`;
   // The background: an image filling the card, a top-to-bottom gradient, or a color (#423).
+  // gradients takes a point at or past the edge as unset and picks a random one
+  // (y1 = 0 drew the card flat), so the line ends on the last row (#553).
   const color = opts.bgImage
     ? `movie=filename=${escapeFilterPath(opts.bgImage)},scale=${opts.width}:${opts.height}:force_original_aspect_ratio=increase,` +
       `crop=${opts.width}:${opts.height},setsar=1,loop=loop=-1:size=1,trim=duration=${dur},fps=${opts.fps},format=yuv420p`
     : bgTo
-      ? `gradients=s=${size}:c0=${bg}:c1=${bgTo}:x0=0:y0=0:x1=0:y1=${opts.height}:nb_colors=2:speed=0:d=${dur}:r=${opts.fps}`
+      ? `gradients=s=${size}:c0=${bg}:c1=${bgTo}:x0=0:y0=0:x1=0:y1=${opts.height - 1}:nb_colors=2:speed=0:d=${dur}:r=${opts.fps}`
       : `color=c=${bg}:s=${size}:d=${dur}:r=${opts.fps}`;
   let text = draw;
   let ass: string | undefined;

@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- A title card or `backdrop` with a gradient now draws the same gradient every time, top to bottom (or corner to corner). Its end point sat one pixel past the edge, so ffmpeg picked a random one on each render, and now and then drew the card in the first colour only (#553).
+
 ## [0.71.0] - 2026-12-12
 
 ### Upgrade notes

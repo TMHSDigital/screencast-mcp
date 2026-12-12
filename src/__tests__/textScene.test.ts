@@ -69,7 +69,7 @@ describe("title card backgrounds", () => {
   const base = { width: 640, height: 360, fps: 30, fontSize: 48 };
   it("uses a gradient source for bgTo, and an image source for bgImage", () => {
     expect(titleCardParts("t.txt", "f.ttf", { ...base, bg: "#112233", bgTo: "#445566" }).color).toBe(
-      "gradients=s=640x360:c0=#112233:c1=#445566:x0=0:y0=0:x1=0:y1=360:nb_colors=2:speed=0:d=3:r=30",
+      "gradients=s=640x360:c0=#112233:c1=#445566:x0=0:y0=0:x1=0:y1=359:nb_colors=2:speed=0:d=3:r=30",
     );
     expect(titleCardParts("t.txt", "f.ttf", { ...base, bgImage: "C:/bg.png" }).color).toMatch(/^movie=filename=C\\\\:\/bg.png,scale=640:360:force_original_aspect_ratio=increase,crop=640:360/);
   });

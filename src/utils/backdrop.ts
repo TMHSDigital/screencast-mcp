@@ -192,10 +192,11 @@ export function backdropSteps(
       steps.push(`color=c=${colors[0]}:s=${CW}x${CH}${one},format=rgba${bg}`);
     } else {
       const cs = colors.map((c, i) => `c${i}=${c}`).join(":");
-      // x0..y1 fix the line (unset, gradients picks a random one); the first
+      // x0..y1 fix the line (unset or at the edge, gradients picks a random
+      // one, so it ends on the last pixel, #553); the first
       // frame is not yet rotated, and trim keeps only it.
       steps.push(
-        `gradients=s=${CW}x${CH}:${cs}:n=${colors.length}:x0=0:y0=0:x1=${CW}:y1=${CH}:r=1,trim=end_frame=1,format=rgba${bg}`,
+        `gradients=s=${CW}x${CH}:${cs}:n=${colors.length}:x0=0:y0=0:x1=${CW - 1}:y1=${CH - 1}:r=1,trim=end_frame=1,format=rgba${bg}`,
       );
     }
   }

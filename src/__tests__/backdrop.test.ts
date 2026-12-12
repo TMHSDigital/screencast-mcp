@@ -91,7 +91,7 @@ describe("backdropSteps / buildBackdropArgs", () => {
   it("draws the static frame once from single-frame sources and overlays it on the padded content", () => {
     const { steps, out } = backdropSteps({ preset: "amber" }, { width: 320, height: 240 }, "[0:v]", 1, "t");
     const g = steps.join(";");
-    expect(g).toContain("gradients=s=360x280:c0=#FFB454:c1=#FF4545:n=2:x0=0:y0=0:x1=360:y1=280");
+    expect(g).toContain("gradients=s=360x280:c0=#FFB454:c1=#FF4545:n=2:x0=0:y0=0:x1=359:y1=279");
     expect(g).toContain("trim=end_frame=1");
     expect(g).toContain("gblur=sigma=4.00");
     expect(g).toContain("[tbs][thole]alphamerge");
