@@ -330,7 +330,11 @@ runs:
         SC_ATTEMPT: ${{ github.run_attempt }}
       run: |
         $env:SC_MARKER = "<!-- screencast-mcp:evidence:$env:SC_KEY -->"
-        $existing = gh api "repos/$env:SC_REPO/issues/$env:SC_PR/comments" --paginate --jq '.[] | select(.body | contains(env.SC_MARKER)) | .id'
+        # Only this token's own comment: anyone can post the marker. The
+        # workflow token cannot read /user, and posts as github-actions[bot].
+        $me = gh api user --jq .login 2>$null
+        $env:SC_ME = if ($LASTEXITCODE -eq 0 -and $me) { "$me".Trim() } else { 'github-actions[bot]' }
+        $existing = gh api "repos/$env:SC_REPO/issues/$env:SC_PR/comments" --paginate --jq '.[] | select(.user.login == env.SC_ME and (.body | contains(env.SC_MARKER))) | .id'
         if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Could not read the PR comments (the job needs permissions: pull-requests: write; fork PRs get a read-only token)."; exit 0 }
         $id = @($existing | Where-Object { $_ })[0]
         $code = [int]$env:SC_CODE

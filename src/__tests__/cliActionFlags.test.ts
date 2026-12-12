@@ -42,6 +42,14 @@ describe("action.yml and the record flags (#481)", () => {
     }
   });
 
+  it("looks up only its own PR comment, not any comment carrying the marker", () => {
+    const lookups = action.split(/\r?\n/).filter((l) => /issues\/\$env:SC_PR\/comments/.test(l) && /--jq/.test(l));
+    expect(lookups).toHaveLength(1);
+    expect(lookups[0]).toContain(".user.login == env.SC_ME");
+    expect(lookups[0]).toContain("contains(env.SC_MARKER)");
+    expect(action).toContain("'github-actions[bot]'");
+  });
+
   it("lists every flag in the usage text", async () => {
     const { USAGE } = await import("../cli.js");
     for (const f of known) expect(USAGE).toContain(`  ${f}`);
