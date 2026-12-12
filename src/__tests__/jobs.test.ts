@@ -16,6 +16,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 describe("jobTimeoutMs (#81)", () => {
+  it("never exceeds what setTimeout keeps (#602)", () => {
+    expect(jobTimeoutMs(5, { SCREENCAST_JOB_TIMEOUT_MS: "9999999999" })).toBe(2 ** 31 - 1);
+    // A source of a week: 4x its length is past the limit.
+    expect(jobTimeoutMs(7 * 86_400, {})).toBe(2 ** 31 - 1);
+  });
+
   it("never drops below the base for short media", () => {
     expect(jobTimeoutMs(5, {})).toBe(BASE_TIMEOUT_MS);
   });

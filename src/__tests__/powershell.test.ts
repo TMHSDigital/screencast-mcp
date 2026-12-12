@@ -25,6 +25,8 @@ describe("runPowerShell timeout (#183)", () => {
   it("takes a positive integer override from the environment", () => {
     expect(psTimeoutMs(PS_TIMEOUT_MS, {})).toBe(20_000);
     expect(psTimeoutMs(60_000, { [PS_TIMEOUT_ENV]: "90000" })).toBe(90_000);
+    // Past setTimeout's limit it would fire after 1 ms (#602).
+    expect(psTimeoutMs(60_000, { [PS_TIMEOUT_ENV]: "3000000000" })).toBe(2 ** 31 - 1);
     expect(psTimeoutMs(60_000, { [PS_TIMEOUT_ENV]: "-1" })).toBe(60_000);
     expect(psTimeoutMs(60_000, { [PS_TIMEOUT_ENV]: "soon" })).toBe(60_000);
   });

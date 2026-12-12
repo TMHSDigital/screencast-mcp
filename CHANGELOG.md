@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A very large `SCREENCAST_JOB_TIMEOUT_MS` or `SCREENCAST_PS_TIMEOUT_MS` (meant as "no limit"), or editing a source longer than about six days, no longer kills every job at once: Node fires a timer past 2^31 ms after 1 ms, so the timeouts are capped there (#602).
 - A finished edit or a pause/resume join whose output is held open (a player, the indexer) no longer freezes the server while it waits up to 10 s to move onto it: other calls, progress and cancellation keep working (#580).
 - `setup --install` finds winget again. 0.71.0 looks programs up by full path, and winget (an App Execution Alias in WindowsApps) could not be opened by that check, so setup said winget was missing (#573).
 - `screencast-mcp call`, `record` (and so the Action) and `review` no longer give up on a tool call after 60 s: an edit of a long recording, `--redact-secrets`, `--bug-report` and `--ocr-errors` used to fail with "Request timed out" and throw the work away. Calls now wait up to 6 hours, and the wait restarts while a job reports progress (#555).

@@ -41,6 +41,9 @@ export const UNKNOWN_DURATION_TIMEOUT_MS = 30 * 60_000;
  * preset on a laptop runs around real time; 4x leaves ample headroom. */
 const SECONDS_PER_MEDIA_SECOND = 4;
 
+/** The longest delay setTimeout keeps: Node fires a longer one after 1 ms (#602). */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Timeout for a job over `durationSec` of media: max(base, duration * 4x),
  * or the env override when it is a positive integer. */
 export function jobTimeoutMs(
@@ -48,9 +51,9 @@ export function jobTimeoutMs(
   env: NodeJS.ProcessEnv = process.env,
 ): number {
   const override = Number(env[JOB_TIMEOUT_ENV]);
-  if (Number.isInteger(override) && override > 0) return override;
+  if (Number.isInteger(override) && override > 0) return Math.min(override, MAX_TIMER_MS);
   if (durationSec == null || !(durationSec > 0)) return UNKNOWN_DURATION_TIMEOUT_MS;
-  return Math.max(BASE_TIMEOUT_MS, Math.ceil(durationSec * SECONDS_PER_MEDIA_SECOND * 1000));
+  return Math.min(MAX_TIMER_MS, Math.max(BASE_TIMEOUT_MS, Math.ceil(durationSec * SECONDS_PER_MEDIA_SECOND * 1000)));
 }
 
 /** `dir/name.partial.<tag>.ext`: keeps the extension so ffmpeg picks the same

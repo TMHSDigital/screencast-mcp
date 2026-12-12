@@ -27,7 +27,8 @@ export const PS_TIMEOUT_ENV = "SCREENCAST_PS_TIMEOUT_MS";
 /** The env override when it is a positive integer, else `fallback`. */
 export function psTimeoutMs(fallback: number, env: NodeJS.ProcessEnv = process.env): number {
   const override = Number(env[PS_TIMEOUT_ENV]);
-  return Number.isInteger(override) && override > 0 ? override : fallback;
+  // setTimeout fires a delay past 2^31-1 ms after 1 ms, killing every helper (#602).
+  return Number.isInteger(override) && override > 0 ? Math.min(override, 2 ** 31 - 1) : fallback;
 }
 
 interface RunPowerShellOptions {
