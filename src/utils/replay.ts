@@ -24,7 +24,8 @@ import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { probeMedia, runCapture, stderrTail } from "./ffmpeg.js";
-import { jobTimeoutMs } from "./jobs.js";
+import { renameWithRetryAsync } from "./fileLock.js";
+import { jobTimeoutMs, partialPath } from "./jobs.js";
 import { buildConcatArgs, concatListContent } from "./media.js";
 import { rand, sequencePattern, stamp } from "./paths.js";
 import { isReplayDir, REPLAY_DIR_NAME, replayRoot } from "./replayDir.js";
@@ -323,19 +324,27 @@ export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Pr
     const total = info?.durationSec ?? null;
     if (!total || !(total > 0)) throw new ScreencastError("The joined replay has no duration; the segments may be damaged.");
     const startSec = Math.max(0, total - opts.lastSec);
-    const cut = await runCapture(
-      opts.ffmpeg,
-      buildReplayCutArgs(joined, opts.output, {
-        startSec,
-        reencode: opts.reencode,
-        quality: opts.quality,
-        audio: !!info?.audioCodec,
-      }),
-      timeout,
-      { signal: opts.signal },
-    );
-    if (cut.code !== 0) {
-      throw new ScreencastError(`Writing the replay failed:\n${stderrTail(cut.stderr, 4)}`);
+    // Cut to a partial file and move it into place only when it is complete,
+    // so a cancel or a failure leaves no unplayable file at the output (#633).
+    const partial = partialPath(opts.output);
+    try {
+      const cut = await runCapture(
+        opts.ffmpeg,
+        buildReplayCutArgs(joined, partial, {
+          startSec,
+          reencode: opts.reencode,
+          quality: opts.quality,
+          audio: !!info?.audioCodec,
+        }),
+        timeout,
+        { signal: opts.signal },
+      );
+      if (cut.code !== 0) {
+        throw new ScreencastError(`Writing the replay failed:\n${stderrTail(cut.stderr, 4)}`);
+      }
+      await renameWithRetryAsync(partial, opts.output);
+    } finally {
+      rmSync(partial, { force: true });
     }
     // The first file's place on the recording clock: its list entry, or (for
     // a live-only save) the end of the newest completed segment.

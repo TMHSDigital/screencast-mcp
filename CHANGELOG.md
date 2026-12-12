@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A cancelled `save_replay` (or an auto-save stopped by the end of its recording) no longer leaves a truncated, unplayable mp4 at its output that blocks a retry: the clip is cut to a partial file and moved into place only when complete (#633).
 - A server shutdown no longer deletes an edit that had finished and was only waiting to be moved onto an output another program held open: it is kept as its `.partial` file, as the error says (#635).
 - A server shutdown while `pause_recording` was measuring the paused part now waits for the pause and stops the recording; before, that recording was skipped and left paused, never joined (#631).
 - Edits retention no longer deletes an output that an edit rewrote while the clean-up was checking it: the file is checked again just before it is removed (#630).
