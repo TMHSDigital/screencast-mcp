@@ -435,6 +435,13 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     };
     const def = RECORD_FLAG_BY_NAME.get(flag);
     if (!def) throw new CliUsageError(`Unknown record option "${raw}". Run screencast-mcp --help.`);
+    if (!def.arg && inline !== undefined) {
+      // An on/off switch given a value (--discard-on-success=false, #584):
+      // honour it instead of always turning the switch on.
+      const v = inline.trim().toLowerCase();
+      if (["false", "0", "no", "off"].includes(v)) continue;
+      if (!["true", "1", "yes", "on", ""].includes(v)) throw new CliUsageError(`${flag} is a switch: give it no value, or true or false (got "${inline}").`);
+    }
     def.set(state, def.arg ? value() : "", flag);
   }
   if (state.markEnv !== undefined) {

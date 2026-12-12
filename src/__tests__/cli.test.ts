@@ -55,6 +55,14 @@ describe("parseCliArgs record", () => {
   it("reads --redact-secrets and --secret-pattern (#322)", () => {
     expect(recordOpts(["record", "--redact-secrets", "--secret-pattern=sk-[a-z]+", "--", "x"])).toMatchObject({ redactSecrets: true, secretPattern: "sk-[a-z]+" });
   });
+  it("honours a value on an on/off switch (#584)", () => {
+    expect(recordOpts(["record", "--discard-on-success=false", "--", "x"]).discardOnSuccess).toBe(false);
+    expect(recordOpts(["record", "--discard-on-success=0", "--", "x"]).discardOnSuccess).toBe(false);
+    expect(recordOpts(["record", "--discard-on-success=true", "--", "x"]).discardOnSuccess).toBe(true);
+    expect(recordOpts(["record", "--redact-secrets=yes", "--", "x"]).redactSecrets).toBe(true);
+    expect(() => recordOpts(["record", "--discard-on-success=maybe", "--", "x"])).toThrow(/is a switch/);
+  });
+
   it("reads every option, in both --flag value and --flag=value forms", () => {
     const o = recordOpts([
       "record", "--target", "window:My App", "--fps=30", "--out", "ev", "--artifacts=always",
