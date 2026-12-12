@@ -5602,12 +5602,20 @@
                         },
                         "loop": {
                           "type": "boolean"
+                        },
+                        "avoid": {
+                          "description": "Move to a free corner before a logged click lands under it (webcam bubble); needs the event log.",
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "file"
                       ]
                     }
+                  },
+                  "events": {
+                    "description": "Event log for avoid. Default: the input's .events.jsonl.",
+                    "type": "string"
                   }
                 },
                 "required": [

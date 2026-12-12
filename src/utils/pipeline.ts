@@ -49,7 +49,8 @@ import { stepEffect } from "./stepEffects.js";
 import { colorParts } from "./color.js";
 import { mixFilters, mixInParts } from "./mix.js";
 import { buildWordAss, isWordStyle } from "./wordCaptions.js";
-import { layerSteps, type LayerMedia } from "./layers.js";
+import { layerSize, layerSteps, type Layer, type LayerMedia } from "./layers.js";
+import { avoidKeyframes } from "./avoid.js";
 import { buildTextAss } from "./textScene.js";
 import { exportArgs, type ExportSpec, type ResolvedExport } from "./export.js";
 import { enhanceParts, transformParts, trfOption, type StabilizeMethod } from "./transform.js";
@@ -921,13 +922,40 @@ function planOverlay(s: Extract<PipelineStep, { op: "overlay" }>, state: PlanSta
   const { at, i, mark, opts, tag } = ctx;
   const media = opts.layers?.[i];
   if (!media) throw new ScreencastError(`Internal: missing layer sizes for step ${at}.`);
-  const lp = layerSteps(s.layers, media, { width: state.W, height: state.H, fps: state.fps }, state.dur, state.cur, state.nextInput, tag);
+  const layers = s.layers.map((l, k) => (l.avoid ? avoidingLayer(l, k, media[k]!, state, opts.clicks?.[i], at) : l));
+  const lp = layerSteps(layers, media, { width: state.W, height: state.H, fps: state.fps }, state.dur, state.cur, state.nextInput, tag);
   for (const l of s.layers) {
     mark((l.start ?? 0) + Math.min(0.5, l.transition ?? 0.4), `step ${at} overlay`);
     for (const k of l.keyframes ?? []) mark(k.t, `step ${at} overlay keyframe`);
   }
   addBranch(state, lp);
   state.summary.push(lp.summary);
+  const moving = layers.filter((l, k) => s.layers[k]!.avoid && l.keyframes).length;
+  if (s.layers.some((l) => l.avoid)) state.summary.push(`overlay: ${moving} layer(s) move for clicks`);
+}
+
+/** A layer that avoids clicks (#435), as one with x/y keyframes: the logged
+ * clicks moved onto this step's clock and pixels, and the layer's box at its
+ * place. Unchanged when no click lands under it. */
+function avoidingLayer(l: Layer & { avoid?: boolean }, k: number, m: LayerMedia, state: PlanState, logged: ClickPoint[] | undefined, at: number): Layer {
+  const which = `step ${at} layer ${k + 1}`;
+  if (!logged) throw new ScreencastError(`Internal: missing clicks for ${which}.`);
+  if (l.keyframes?.some((f) => f.x !== undefined || f.y !== undefined || f.width !== undefined) || l.enter === "pop" || l.exit === "pop") {
+    throw new ScreencastError(`${which}: avoid moves the layer itself, so it takes no x, y or width keyframes and no pop.`);
+  }
+  const g = state.geo;
+  if (!g) throw new ScreencastError(`${which}: avoid must come before zoom, reframe, backdrop, transform or stabilize; the logged clicks no longer match the frame after them.`);
+  const clicks = logged.flatMap((c) => {
+    const t = mapTime(c.t, state.timeOps);
+    return t === null ? [] : [{ t, x: c.x * g.sx + g.ox, y: c.y * g.sy + g.oy }];
+  });
+  const { w, h } = layerSize(l, m);
+  const outset = l.border?.width ?? 0;
+  const box = { x: (l.x ?? 0) - outset, y: (l.y ?? 0) - outset, w: w + 2 * outset, h: h + 2 * outset };
+  const keys = avoidKeyframes(box, { width: state.W, height: state.H }, clicks, l.start ?? 0, l.end ?? state.dur ?? Infinity);
+  if (!keys) return l;
+  const { avoid: _avoid, ...rest } = l;
+  return { ...rest, keyframes: [...(l.keyframes ?? []), ...keys.map((f) => ({ ...f, x: f.x + outset, y: f.y + outset }))].sort((a, b) => a.t - b.t) };
 }
 
 function planText(s: Extract<PipelineStep, { op: "text" }>, state: PlanState, ctx: StepCtx): void {

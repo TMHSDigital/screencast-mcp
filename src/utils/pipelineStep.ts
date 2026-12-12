@@ -89,7 +89,18 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("text"), items: z.array(textItemSchema).min(1).max(MAX_TEXT_ITEMS), fontFile: fontFileSchema }),
   z.object({ op: z.literal("music"), ...musicFields }),
   z.object({ op: z.literal("color"), ...colorOptionsSchema }),
-  z.object({ op: z.literal("overlay"), layers: z.array(layerSchema).min(1).max(MAX_LAYERS) }),
+  z.object({
+    op: z.literal("overlay"),
+    layers: z
+      .array(
+        layerSchema.extend({
+          avoid: z.boolean().optional().describe("Move to a free corner before a logged click lands under it (webcam bubble); needs the event log."),
+        }),
+      )
+      .min(1)
+      .max(MAX_LAYERS),
+    events: z.string().optional().describe("Event log for avoid. Default: the input's .events.jsonl."),
+  }),
   z.object({ op: z.literal("transform"), ...transformOptionsSchema }),
   z.object({ op: z.literal("enhance"), ...enhanceOptionsSchema }),
   z.object({

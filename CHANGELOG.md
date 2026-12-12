@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- A pipeline `overlay` layer with `avoid: true` gets out of the way of clicks: with the recording's event log (or the step's `events`), a webcam bubble moves to a free corner 0.2 s before a logged click lands under it and goes back after 2 s with no click there, so it never covers the button being clicked and does not bounce during a burst of clicks (#435). Clicks are followed through earlier trims, cuts and speed changes; the layer takes no x, y or width keyframes of its own, and must come before a zoom, reframe, backdrop, transform or stabilize.
+
 ### Fixed
 
 - A title card or `backdrop` with a gradient now draws the same gradient every time, top to bottom (or corner to corner). Its end point sat one pixel past the edge, so ffmpeg picked a random one on each render, and now and then drew the card in the first colour only (#553).

@@ -266,8 +266,14 @@ const STEP_CHECKS: { [K in PipelineStepInput["op"]]?: StepCheck<Extract<Pipeline
   text: () => {
     requireFilter("subtitles", "libass", " for text");
   },
-  overlay: (s, { at }) => {
+  overlay: (s, { at, i, input, clicks }) => {
     for (const l of s.layers) mustExist(l.file, "overlay file", at);
+    if (!s.layers.some((l) => l.avoid)) return;
+    // Layers that avoid clicks (#435) move by the logged clicks.
+    const path = s.events ?? eventPaths(input).jsonl;
+    const logged = readClicks(path);
+    if (!logged) throw new ScreencastError(`step ${at}: avoid needs an event log; none at ${path}. Record with start_recording events: true, or pass events.`);
+    clicks[i] = logged;
   },
   audio: (s, { at }) => {
     for (const f of [...(s.add ?? []).map((a) => a.file), ...(s.replace ? [s.replace.file] : [])]) mustExist(f, "audio file", at);

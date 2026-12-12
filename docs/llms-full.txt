@@ -1088,6 +1088,8 @@ Parameters:
 - `steps[overlay].layers[].kenBurns.from` (object; required)
 - `steps[overlay].layers[].kenBurns.to` (object; required)
 - `steps[overlay].layers[].loop` (boolean)
+- `steps[overlay].layers[].avoid` (boolean): Move to a free corner before a logged click lands under it (webcam bubble); needs the event log.
+- `steps[overlay].events` (string): Event log for avoid. Default: the input's .events.jsonl.
 - `steps[transform].rotate` (90 | 180 | 270): Clockwise.
 - `steps[transform].flipH` (boolean)
 - `steps[transform].flipV` (boolean)
