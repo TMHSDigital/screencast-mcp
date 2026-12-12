@@ -166,6 +166,9 @@ interface ActiveJob {
   partial?: string;
   controller: AbortController;
   done: Promise<void>;
+  /** ffmpeg succeeded: the partial is the finished edit, waiting to be
+   * renamed, and a shutdown keeps it (#635). */
+  finished?: boolean;
 }
 
 /** Edit jobs in flight, so a shutdown can cancel them and remove their
@@ -198,6 +201,7 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   let kept = false;
   try {
     await runWatched(ffArgs, jobTimeoutMs(decoded), signal, spanned(report, job.span), duration, trace, () => rmSync(partial, { force: true }));
+    active.finished = true;
     try {
       await renameWithRetryAsync(partial, job.output, MEDIA_RENAME_WAIT_MS);
     } catch (err) {
@@ -355,7 +359,9 @@ export async function abortEditJobs(graceMs = 3_000): Promise<number> {
   ]);
   clearTimeout(timer);
   for (const job of jobs) {
-    if (!job.partial) continue;
+    // A finished edit still waiting for its rename is kept, as runEditJob
+    // promises (#635).
+    if (!job.partial || job.finished) continue;
     try {
       rmSync(job.partial, { force: true });
     } catch {

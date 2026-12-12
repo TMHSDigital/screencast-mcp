@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A server shutdown no longer deletes an edit that had finished and was only waiting to be moved onto an output another program held open: it is kept as its `.partial` file, as the error says (#635).
 - A server shutdown while `pause_recording` was measuring the paused part now waits for the pause and stops the recording; before, that recording was skipped and left paused, never joined (#631).
 - Edits retention no longer deletes an output that an edit rewrote while the clean-up was checking it: the file is checked again just before it is removed (#630).
 - A delete no longer drops lines another server instance adds to the derived-file log at the same moment: appends and rewrites of `derived.jsonl` share a lock (#627).
