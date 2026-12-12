@@ -17,11 +17,12 @@
  * their partials before exiting (#237).
  */
 import { basename, dirname, extname, join } from "node:path";
-import { closeSync, openSync, readdirSync, rmSync } from "node:fs";
+import { closeSync, existsSync, linkSync, openSync, readdirSync, rmSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage, ScreencastError } from "./errors.js";
+import { assertOverwriteAllowed, takeOutputGrant } from "./paths.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetryAsync } from "./fileLock.js";
 import { runFfmpeg, StallError } from "./ffmpeg.js";
 
@@ -182,6 +183,9 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   if (jobsClosed) throw new ScreencastError("The server is shutting down; the edit was not started.");
   // Check the args point at the output before creating anything on disk.
   retargetOutput(args, job.output, job.output);
+  // Whether this call may replace a file at its output, as resolveOutput
+  // decided when the call started; publishOutput applies it at the end.
+  const grant = takeOutputGrant(job.output);
   const partial = createPartial(job.output);
   const report = progressReporter(job.extra);
   const duration = job.durationSec != null && job.durationSec > 0 ? job.durationSec : null;
@@ -203,7 +207,7 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
     await runWatched(ffArgs, jobTimeoutMs(decoded), signal, spanned(report, job.span), duration, trace, () => rmSync(partial, { force: true }));
     active.finished = true;
     try {
-      await renameWithRetryAsync(partial, job.output, MEDIA_RENAME_WAIT_MS);
+      await publishOutput(partial, job.output, grant);
     } catch (err) {
       // The edit is done: keep it and say where, rather than delete minutes
       // of work over a file someone has open (#458).
@@ -224,6 +228,33 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
     activeJobs.delete(active);
     finish();
   }
+}
+
+/** Move a finished partial onto its output. A file that appeared at the
+ * output while the edit ran is replaced only if the call was allowed to
+ * overwrite it, judged again now, not when the call started. */
+async function publishOutput(partial: string, output: string, grant: boolean | undefined): Promise<void> {
+  if (grant === false) {
+    try {
+      // A hard link fails if the output exists: no window to replace it.
+      linkSync(partial, output);
+      try {
+        rmSync(partial, { force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        /* published already; a stray second name is all that is left */
+      }
+      return;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new ScreencastError(`${output} appeared while the edit ran and was not replaced (overwrite was not given).`);
+      }
+      // No hard links on this volume: check, then rename.
+      if (existsSync(output)) throw new ScreencastError(`${output} appeared while the edit ran and was not replaced (overwrite was not given).`);
+    }
+  } else if (grant === true && existsSync(output)) {
+    assertOverwriteAllowed(output);
+  }
+  await renameWithRetryAsync(partial, output, MEDIA_RENAME_WAIT_MS);
 }
 
 /** A progress callback limited to `span` of the whole, or the callback as is. */

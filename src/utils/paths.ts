@@ -292,7 +292,7 @@ export function assertOutputAllowed(path: string): void {
  * model-supplied argument, so a prompt-injected call could otherwise clobber
  * any file the user can write. Listing the folder in SCREENCAST_ALLOWED_DIRS
  * (or as a client root) allows it. */
-function assertOverwriteAllowed(path: string): void {
+export function assertOverwriteAllowed(path: string): void {
   if (allowedOutputDirs() !== null || isWithin(path, homeRoot())) return;
   throw new ScreencastError(
     `Refusing to replace ${path}: it is outside SCREENCAST_HOME and no allowed directories are set. ` +
@@ -348,9 +348,34 @@ export function resolveOutput(
     } catch (err) {
       throw new ScreencastError(`Could not create the output folder ${dirname(path)}: ${(err as Error).message}`);
     }
+    addOutputGrant(path, overwrite);
     return path;
   }
-  return join(defaultDir, defaultName);
+  const path = join(defaultDir, defaultName);
+  addOutputGrant(path, false);
+  return path;
+}
+
+/** Whether a resolved output may replace a file that is there when the edit
+ * publishes it: the check above ran when the call started, minutes before. */
+const outputGrants = new Map<string, boolean[]>();
+const grantKey = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+
+function addOutputGrant(path: string, overwrite: boolean): void {
+  const k = grantKey(path);
+  // A few at most: a call that failed before its edit ran never takes its own.
+  outputGrants.set(k, [...(outputGrants.get(k) ?? []), overwrite].slice(-8));
+}
+
+/** The overwrite grant of the newest call that resolved `path`, taken by
+ * its edit job when it starts; undefined for a path resolveOutput did not
+ * give out. */
+export function takeOutputGrant(path: string): boolean | undefined {
+  const k = grantKey(path);
+  const grants = outputGrants.get(k);
+  const grant = grants?.pop();
+  if (grants && grants.length === 0) outputGrants.delete(k);
+  return grant;
 }
 
 /** Resolve a caller-supplied output directory (relative under `defaultParent`)

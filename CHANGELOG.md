@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An edit no longer replaces a file that appeared at its output while it ran unless the call passed `overwrite: true` (checked again when the edit finishes); the finished edit is kept as its partial file and the error says where.
 - A `start_recording` call still waiting (on consent or checks) when the server begins to shut down no longer starts its capture afterwards.
 - A bulk `delete_recording` removes exactly the folder files its question counted, each only if unchanged; a file written or aged while the user was being asked stays and is listed under `skipped`.
 - When a client changes its roots twice quickly, the server keeps the newest list: a slower reply to the earlier `roots/list` request no longer replaces it.
