@@ -6,6 +6,7 @@
 import { basename, dirname, extname, join } from "node:path";
 import { mkdtempSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
 import { runAuxJob, runEditJob, probeDuration, type ToolExtra } from "./jobs.js";
 import {
   animLadder,
@@ -39,7 +40,9 @@ export async function exportAnimation(input: string, output: string, opts: AnimE
   // Each attempt is its own sibling file so a later, smaller attempt never
   // has to overwrite an earlier one; the winner is renamed onto output.
   const ext = extname(output);
-  const attemptPath = (i: number) => join(dirname(output), `${basename(output, ext)}.try${i}${ext}`);
+  // A random tag per call, as partial files have: never a name of the user's.
+  const tag = randomBytes(4).toString("hex");
+  const attemptPath = (i: number) => join(dirname(output), `${basename(output, ext)}.try.${tag}.${i}${ext}`);
   const attempts: Array<{ path: string; size: number; settings: AnimSettings }> = [];
   // A GIF's palette pass writes here (#473).
   const work = format === "gif" ? mkdtempSync(join(tmpdir(), "screencast-palette-")) : null;

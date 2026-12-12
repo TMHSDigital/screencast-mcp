@@ -626,6 +626,16 @@ describe.skipIf(!AVAILABLE)("edit and produce builders against real ffmpeg", { t
     expect((await probeMedia(p("pipe.gif"))).width).toBe(160);
   });
 
+  it("export_gif leaves files next to its output alone", async () => {
+    const dir = p("gif-neighbours");
+    mkdirSync(dir, { recursive: true });
+    const keep = [join(dir, "demo.try0.gif"), join(dir, "demo.try1.gif")];
+    for (const f of keep) writeFileSync(f, "mine");
+    await exportAnimation(short, join(dir, "demo.gif"), { width: 160, fps: 8, maxBytes: 1 });
+    for (const f of keep) expect(readFileSync(f, "utf8")).toBe("mine");
+    expect(readdirSync(dir).filter((f) => f.includes(".try.")).length).toBe(0);
+  });
+
   it("cut_idle removes a frozen, silent stretch and keeps audio in sync (#122)", async () => {
     const idle = p("idle.mp4");
     await runFfmpeg([
