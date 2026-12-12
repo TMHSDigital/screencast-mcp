@@ -671,6 +671,12 @@ export function parseToolArgs(raw: string | undefined, readFile: (p: string) => 
 
 /** The server and an in-memory client connected to it: the tool handlers run
  * in this process, exactly as an MCP client would call them. */
+/** The CLI runs edits on whole recordings in-process: the SDK's 60 s request
+ * default would cancel them (#555). A long cap, reset by the job's progress
+ * (an onprogress handler makes the client send a progress token); the
+ * server's own job timeout still stops a stuck ffmpeg. */
+export const CLI_CALL_OPTIONS = { timeout: 6 * 3600_000, resetTimeoutOnProgress: true, onprogress: () => {} };
+
 export async function connect(): Promise<ToolClient> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   // Every toolset: SCREENCAST_TOOLSETS trims what an agent sees, not the CLI.
@@ -679,7 +685,7 @@ export async function connect(): Promise<ToolClient> {
   await client.connect(clientSide);
   return {
     async call(name, args) {
-      const res = await client.callTool({ name, arguments: args });
+      const res = await client.callTool({ name, arguments: args }, undefined, CLI_CALL_OPTIONS);
       const text = (res.content as Array<{ type: string; text?: string }>)
         .map((c) => (c.type === "text" ? (c.text ?? "") : `[${c.type} omitted]`))
         .join("\n");
@@ -1262,7 +1268,7 @@ async function runReview(target: string, open: boolean, io: CliIo): Promise<numb
   const { client, asSession } = await connectReviewClient(target);
   try {
     const toolInput = asSession ? { sessionId: target } : { input: resolve(target) };
-    const result = (await client.callTool({ name: "review_recording", arguments: toolInput })) as McpToolResult;
+    const result = (await client.callTool({ name: "review_recording", arguments: toolInput }, undefined, CLI_CALL_OPTIONS)) as McpToolResult;
     if (result.isError) {
       io.err(`screencast-mcp: ${(result.content as Array<{ text?: string }>).map((c) => c.text ?? "").join(" ")}\n`);
       return 1;
