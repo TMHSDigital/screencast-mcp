@@ -195,8 +195,9 @@ export interface BugReportData {
 
 /** Inline code that survives any text: backticks become quotes. */
 const code = (s: string) => `\`${s.replace(/`/g, "'").replace(/\s+/g, " ").trim()}\``;
-/** A table cell: no pipes or line breaks. */
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+/** A table cell: plain text, one line, no pipes (window titles are text
+ * the recorded app chose). */
+const cell = (s: string) => mdText(s);
 
 /** report.md: ready for `gh issue create --body-file`. Pure. */
 export function buildReportMarkdown(r: BugReportData): string {

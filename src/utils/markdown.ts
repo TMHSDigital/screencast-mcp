@@ -4,7 +4,16 @@
  * one line. For text that came from the screen (control names, window
  * titles), which must not turn into links, images or headings. */
 export function mdText(s: string): string {
-  return s.replace(/\s*\n\s*/g, " ").replace(/([\\`*_[\]<>#|])/g, "\\$1");
+  return (
+    s
+      .replace(/\s*\n\s*/g, " ")
+      .replace(/([\\`*_[\]<>#|])/g, "\\$1")
+      // Bare URLs, www. names and e-mail addresses become links on GitHub
+      // (extended autolinks); an escape keeps them plain text.
+      .replace(/:(?=\/\/)/g, "\\:")
+      .replace(/\b(www)\./gi, "$1\\.")
+      .replace(/@/g, "\\@")
+  );
 }
 
 /** Text for a line inside a fenced code block: one line, and no run of

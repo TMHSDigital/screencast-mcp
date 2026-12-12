@@ -216,7 +216,7 @@ describe("buildReportMarkdown (#198)", () => {
     errors: [{ text: "Error: `x` failed", firstSeen: 28, lastSeen: 30 }],
     ocr: "read",
     redaction: { scanned: true, everySec: 1, framesScanned: 30, found: 2, manual: 0 },
-    environment: [["OS", "Windows 11 | Pro"], ["ffmpeg", "8.0"]],
+    environment: [["OS", "Windows 11 | Pro"], ["ffmpeg", "8.0"], ["Window", "Docs <img src=x> [Sign in](https://example.invalid) www.example.invalid a@example.invalid"]],
   };
 
   it("writes every section, with relative attachment links and escaped cells", () => {
@@ -230,6 +230,8 @@ describe("buildReportMarkdown (#198)", () => {
     expect(md).toContain("[clip.mp4](clip.mp4) (30 s)");
     expect(md).toContain("(2.5 MB)");
     expect(md).toContain("| OS | Windows 11 \\| Pro |");
+    // A window title is the app's text: shown as text, never a link, image or HTML.
+    expect(md).toContain("| Window | Docs \\<img src=x\\> \\[Sign in\\](https\\://example.invalid) www\\.example.invalid a\\@example.invalid |");
     expect(md).toContain("2 regions boxed out");
   });
 
@@ -239,7 +241,7 @@ describe("buildReportMarkdown (#198)", () => {
       steps: [{ t: 72.5, action: "click", text: 'Click the "x [here](https://example.invalid) ![p](https://example.invalid/p.png)" button' }],
       logs: [{ t: 1, source: "app```\n# heading", line: "ok ```` done" }],
     });
-    expect(md).toContain('Click the "x \\[here\\](https://example.invalid) !\\[p\\](https://example.invalid/p.png)" button');
+    expect(md).toContain('Click the "x \\[here\\](https\\://example.invalid) !\\[p\\](https\\://example.invalid/p.png)" button');
     expect(md).not.toMatch(/^# heading/m);
     expect(md).toContain("[app''' # heading] ok '''' done");
   });

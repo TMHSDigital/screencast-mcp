@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `bug_report` writes the Environment table (the recorded target and window title) as plain text, and report and guide text no longer turns bare web addresses or e-mail addresses into links.
 - `step_guide` captions a click on a word of a long line as `[REDACTED]` when the whole line masks that word, as its screenshot does; it judged the lone word, which lost the label that marks it.
 - `screencast-mcp record --discard-on-success` removes the recording's log, event and perf sidecars along with the recording when the command passes.
 - `export_gif` names its size-budget attempts with a random tag (`<name>.try.<tag>.<n>.gif`), so files next to the output named `<name>.try0.gif` and so on are no longer replaced or removed.
