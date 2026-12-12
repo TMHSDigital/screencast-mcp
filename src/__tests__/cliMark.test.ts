@@ -49,6 +49,27 @@ describe("--mark-env", () => {
   });
 });
 
+describe("--args-env", () => {
+  const parse = (argv: string[], env: NodeJS.ProcessEnv) => parseCliArgs(["record", ...argv, "--", "x"], env) as { options: RecordOptions };
+
+  it("reads options from a JSON array in the named variable, values as written", () => {
+    const env = { SC_ARGS: JSON.stringify(["--target", "window:Build & Test", "--secret-pattern", "sk-[a-z]+|ghp_\\w+", "--fps", "20", "--events"]) };
+    const o = parse(["--args-env", "SC_ARGS"], env).options;
+    expect(o.target).toBe("window:Build & Test");
+    expect(o.secretPattern).toBe("sk-[a-z]+|ghp_\\w+");
+    expect(o.fps).toBe(20);
+    expect(parse(["--fps", "5", "--args-env=SC_ARGS"], env).options.fps).toBe(20);
+  });
+
+  it("refuses an unset variable, a value that is not an array of strings, and nesting", () => {
+    expect(() => parse(["--args-env", "NOPE"], {})).toThrow("unset or empty");
+    expect(() => parse(["--args-env", "A"], { A: "--target full" })).toThrow("not a JSON array of strings");
+    expect(() => parse(["--args-env", "A"], { A: "[1]" })).toThrow("not a JSON array of strings");
+    expect(() => parse(["--args-env", "A"], { A: JSON.stringify(["--args-env", "A"]) })).toThrow("cannot hold");
+    expect(() => parse(["--args-env", "A"], { A: JSON.stringify(["--", "evil"]) })).toThrow("cannot hold");
+  });
+});
+
 describe("failureWindow", () => {
   it("puts two thirds of the window before the failure, inside the recording", () => {
     expect(failureWindow(300, 40, 30)).toEqual({ start: 20, duration: 30 });

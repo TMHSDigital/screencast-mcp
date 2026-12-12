@@ -32,6 +32,16 @@ describe("action.yml and the record flags (#481)", () => {
     }
   });
 
+  it("hands npx no input values, only the name of the variable that holds them", () => {
+    const npx = action.split(/\r?\n/).filter((l) => /&\s*npx\b/.test(l));
+    expect(npx.length).toBeGreaterThan(0);
+    for (const line of npx) {
+      expect(line).toContain("--args-env");
+      expect(line).not.toContain("@cliArgs");
+      expect(line).not.toMatch(/\$env:SC_(?!PACKAGE\b)/);
+    }
+  });
+
   it("lists every flag in the usage text", async () => {
     const { USAGE } = await import("../cli.js");
     for (const f of known) expect(USAGE).toContain(`  ${f}`);

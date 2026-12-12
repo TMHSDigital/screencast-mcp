@@ -253,7 +253,7 @@ runs:
         SC_ELEMENTS: ${{ inputs.elements }}
       run: |
         $PSNativeCommandArgumentPassing = 'Windows'
-        $cliArgs = @('record', '--target', $env:SC_TARGET, '--fps', $env:SC_FPS, '--out', $env:SC_OUT,
+        $cliArgs = @('--target', $env:SC_TARGET, '--fps', $env:SC_FPS, '--out', $env:SC_OUT,
           '--artifacts', $env:SC_ARTIFACTS, '--last', $env:SC_LAST, '--command-env', 'SC_COMMAND')
         if ($env:SC_MAX_DURATION) { $cliArgs += @('--max-duration', $env:SC_MAX_DURATION) }
         if ($env:SC_DISCARD -eq 'true') { $cliArgs += '--discard-on-success' }
@@ -271,7 +271,12 @@ runs:
         if ($env:SC_QUALITY) { $cliArgs += @('--quality', $env:SC_QUALITY) }
         if ($env:SC_AUDIO -eq 'true') { $cliArgs += '--audio' }
         if ($env:SC_ELEMENTS -eq 'true') { $cliArgs += '--elements' }
-        if ($env:SC_CLI_PATH) { & node $env:SC_CLI_PATH @cliArgs } else { & npx -y $env:SC_PACKAGE @cliArgs }
+        if ($env:SC_CLI_PATH) { & node $env:SC_CLI_PATH record @cliArgs } else {
+          # npx is npx.cmd, and cmd.exe would read | & ^ < > in the values
+          # (a secret pattern, a window title): all of them go by name.
+          $env:SC_ARGS = ConvertTo-Json -Compress -InputObject ([string[]]$cliArgs)
+          & npx -y $env:SC_PACKAGE record --args-env SC_ARGS
+        }
         $code = $LASTEXITCODE
         "exit-code=$code" >> $env:GITHUB_OUTPUT
         $dir = (Resolve-Path -LiteralPath $env:SC_OUT -ErrorAction SilentlyContinue)

@@ -298,6 +298,13 @@ export const RECORD_FLAGS: readonly RecordFlag[] = [
     set: (s, v) => (s.markEnv = v),
   },
   {
+    flag: "--args-env",
+    arg: "<NAME>",
+    help: ["more record options as a JSON array of strings in environment", "variable NAME, so no shell reads their values"],
+    // Expanded before the other options are read (expandArgsEnv).
+    set: () => {},
+  },
+  {
     flag: "--command-env",
     arg: "<NAME>",
     help: ["run the command line in environment variable NAME instead of", "the arguments after --, so quotes and & survive any shell"],
@@ -364,6 +371,38 @@ function oneOf<T extends string>(value: string, flag: string, allowed: readonly 
   return value as T;
 }
 
+/** Options with each `--args-env NAME` replaced by the JSON array of strings in
+ * that environment variable, in place. The Action passes its inputs this way,
+ * since npx on Windows is a batch file and cmd.exe reads | & ^ < > in
+ * arguments. */
+export function expandArgsEnv(flags: readonly string[], env: NodeJS.ProcessEnv): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < flags.length; i++) {
+    const raw = flags[i] ?? "";
+    if (raw !== "--args-env" && !raw.startsWith("--args-env=")) {
+      out.push(raw);
+      continue;
+    }
+    const name = raw === "--args-env" ? takeValue(flags, i++, "--args-env") : raw.slice("--args-env=".length);
+    const text = env[name];
+    if (text === undefined || text.trim() === "") throw new CliUsageError(`--args-env ${name}: the environment variable is unset or empty.`);
+    let list: unknown;
+    try {
+      list = JSON.parse(text);
+    } catch {
+      throw new CliUsageError(`--args-env ${name}: not a JSON array of strings.`);
+    }
+    if (!Array.isArray(list) || !list.every((v) => typeof v === "string")) {
+      throw new CliUsageError(`--args-env ${name}: not a JSON array of strings.`);
+    }
+    if (list.some((v) => v === "--" || v === "--args-env" || v.startsWith("--args-env="))) {
+      throw new CliUsageError(`--args-env ${name}: the list cannot hold -- or another --args-env.`);
+    }
+    out.push(...list);
+  }
+  return out;
+}
+
 function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOptions {
   const dash = argv.indexOf("--");
   const options: RecordOptions = {
@@ -380,7 +419,7 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     command: dash === -1 ? [] : argv.slice(dash + 1),
   };
   const state: RecordState = { options };
-  const flags = dash === -1 ? argv : argv.slice(0, dash);
+  const flags = expandArgsEnv(dash === -1 ? argv : argv.slice(0, dash), env);
   for (let i = 0; i < flags.length; i++) {
     const raw = flags[i] ?? "";
     // --flag=value is the same as --flag value.
