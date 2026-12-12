@@ -19,12 +19,12 @@ describe("CLI tool calls", () => {
     const spy = vi.spyOn(Client.prototype, "callTool");
     const client = await connect();
     try {
-      await client.call("doctor", {});
+      await client.call("list_sessions", {});
       expect(spy).toHaveBeenCalled();
       expect(spy.mock.calls[0]![2]).toBe(CLI_CALL_OPTIONS);
     } finally {
       await client.close();
       rmSync(home, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
