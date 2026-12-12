@@ -5,8 +5,8 @@
  * so delete_recording can remove the transcripts, translations, edits and
  * bug reports made from a recording, and what was made from those in turn.
  */
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { renameWithRetry, withRegistryLock } from "./fileLock.js";
 import { homeRoot, isWithin } from "./paths.js";
 
@@ -17,8 +17,14 @@ export interface DerivedEntry {
   at: string;
 }
 
-/** Tools whose `outputDir` is a folder they made for their own files. */
-const FOLDER_TOOLS = new Set(["bug_report", "step_guide"]);
+/** Tools whose `outputDir` holds their files, and the names of those files
+ * (REPORT_FILES in bugReport.ts, GUIDE_FILES in stepGuide.ts). The folder may
+ * be one the caller named and shares with other files, so only these go. */
+export const FOLDER_FILES: Record<string, { files: RegExp; images?: { dir: string; files: RegExp } }> = {
+  bug_report: { files: /^(report\.(md|json)|clip\.mp4|contact-sheet\.png|repro\.(gif|webp))$/ },
+  step_guide: { files: /^guide\.(md|html)$/, images: { dir: "images", files: /^step-\d+\.png$/ } },
+};
+const FOLDER_TOOLS = new Set(Object.keys(FOLDER_FILES));
 /** Tools whose output is not a file made from the input. */
 const SKIP_TOOLS = new Set(["delete_recording", "start_recording", "stop_recording", "save_replay"]);
 
@@ -88,17 +94,51 @@ export function readDerived(root: string = homeRoot()): DerivedEntry[] {
   return out;
 }
 
+/** A file changed after its note was written is no longer the one the call
+ * made: a later call, a recording or the user put a new file at that path. */
+function rewrittenSince(path: string, at: string): boolean {
+  const noted = Date.parse(at);
+  try {
+    return Number.isFinite(noted) && statSync(path).mtimeMs > noted + 1_000;
+  } catch {
+    return true;
+  }
+}
+
+/** The files a folder tool wrote in `dir`, by name. */
+function folderFiles(tool: string, dir: string): string[] {
+  const spec = FOLDER_FILES[tool];
+  if (!spec) return [];
+  const list = (d: string, re: RegExp) => {
+    try {
+      return readdirSync(d)
+        .filter((n) => re.test(n))
+        .map((n) => join(d, n))
+        .filter((p) => statSync(p).isFile());
+    } catch {
+      return [];
+    }
+  };
+  return [...list(dir, spec.files), ...(spec.images ? list(join(dir, spec.images.dir), spec.images.files) : [])];
+}
+
 /**
  * Everything made from `video`, directly or from something made from it,
  * that still exists under SCREENCAST_HOME (files a call wrote elsewhere are
- * the user's). Folders are only the report folders a tool made for itself.
+ * the user's). Only the newest note for an output counts: a name a later
+ * call reused belongs to that call's source. A report folder contributes the
+ * files its tool wrote there, never the folder's other contents; `dirs` are
+ * those folders, to be removed only once they are empty.
  */
 export function derivedFrom(video: string, root: string = homeRoot()): { files: string[]; dirs: string[] } {
-  const entries = readDerived(root);
+  const latest = new Map<string, DerivedEntry>();
+  for (const e of readDerived(root)) latest.set(key(e.output), e);
+  const entries = [...latest.values()];
   const seen = new Set([key(video)]);
   const queue = [key(video)];
   const files: string[] = [];
   const dirs: string[] = [];
+  const home = key(root);
   while (queue.length > 0) {
     const from = queue.shift()!;
     for (const e of entries) {
@@ -107,11 +147,16 @@ export function derivedFrom(video: string, root: string = homeRoot()): { files: 
       queue.push(key(e.output));
       if (!existsSync(e.output) || !isWithin(e.output, root)) continue;
       const st = statSync(e.output);
-      if (st.isFile()) files.push(e.output);
-      else if (st.isDirectory() && FOLDER_TOOLS.has(e.tool)) dirs.push(e.output);
+      if (st.isFile()) {
+        if (!rewrittenSince(e.output, e.at)) files.push(e.output);
+      } else if (st.isDirectory() && FOLDER_TOOLS.has(e.tool)) {
+        files.push(...folderFiles(e.tool, e.output).filter((f) => !rewrittenSince(f, e.at)));
+        // SCREENCAST_HOME and its own folders (edits, recordings) stay.
+        if (key(e.output) !== home && key(dirname(e.output)) !== home) dirs.push(e.output);
+      }
     }
   }
-  return { files, dirs };
+  return { files: [...new Set(files)], dirs };
 }
 
 /** Drop the notes about `paths` (as source or output) once they are deleted. */

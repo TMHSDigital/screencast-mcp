@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `delete_recording` removes only the files `bug_report` or `step_guide` wrote in their folder, and the folder only once it is empty; an output name reused by a later call, or a file changed since, stays with its newer owner.
 - A cancelled `save_replay` (or an auto-save stopped by the end of its recording) no longer leaves a truncated, unplayable mp4 at its output that blocks a retry: the clip is cut to a partial file and moved into place only when complete (#633).
 - A server shutdown no longer deletes an edit that had finished and was only waiting to be moved onto an output another program held open: it is kept as its `.partial` file, as the error says (#635).
 - A server shutdown while `pause_recording` was measuring the paused part now waits for the pause and stops the recording; before, that recording was skipped and left paused, never joined (#631).

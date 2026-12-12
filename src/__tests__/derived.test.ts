@@ -1,6 +1,6 @@
 /** delete_recording removes what was made from a recording (#574). */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -22,6 +22,42 @@ const at = (...p: string[]) => {
 };
 
 describe("the derived log", () => {
+  it("takes only a report tool's own files from a folder it shares", () => {
+    const root = mkdtempSync(join(home, "shared-"));
+    const rec = join(root, "rec.mp4");
+    writeFileSync(rec, "x");
+    const folder = join(root, "edits", "report-1");
+    mkdirSync(folder, { recursive: true });
+    for (const f of ["report.md", "report.json", "clip.mp4", "contact-sheet.png", "keep-me.mp4"]) writeFileSync(join(folder, f), "x");
+    noteDerived("bug_report", rec, [folder], root);
+    const made = derivedFrom(rec, root);
+    expect(made.files.map((f) => f.slice(folder.length + 1)).sort()).toEqual(["clip.mp4", "contact-sheet.png", "report.json", "report.md"]);
+    expect(made.dirs).toEqual([folder]);
+    // SCREENCAST_HOME itself or one of its own folders is never a report folder.
+    noteDerived("step_guide", rec, [root], root);
+    expect(derivedFrom(rec, root).dirs).toEqual([folder]);
+  });
+
+  it("gives a reused output name to the newest call that wrote it", () => {
+    const root = mkdtempSync(join(home, "reuse-"));
+    const [a, b, out] = [join(root, "a.mp4"), join(root, "b.mp4"), join(root, "demo.mp4")];
+    for (const f of [a, b, out]) writeFileSync(f, "x");
+    noteDerived("trim", a, [out], root);
+    noteDerived("trim", b, [out], root);
+    expect(derivedFrom(a, root).files).toEqual([]);
+    expect(derivedFrom(b, root).files).toEqual([out]);
+  });
+
+  it("leaves a file that changed after the call that made it", () => {
+    const root = mkdtempSync(join(home, "later-"));
+    const [a, out] = [join(root, "a.mp4"), join(root, "a-trim.mp4")];
+    for (const f of [a, out]) writeFileSync(f, "x");
+    noteDerived("trim", a, [out], root);
+    const later = Date.now() / 1000 + 60;
+    utimesSync(out, later, later);
+    expect(derivedFrom(a, root).files).toEqual([]);
+  });
+
   it("rewrites the log only under the lock appends take (#627)", () => {
     const root = mkdtempSync(join(home, "lock-"));
     const log = derivedLogPath(root);

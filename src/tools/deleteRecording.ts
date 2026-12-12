@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorMessage, okResponse, ScreencastError } from "../utils/errors.js";
 import { DELETES_FILE, looseOutput } from "../utils/toolSpec.js";
@@ -69,6 +69,8 @@ interface RecordingPlan {
   sessions: SessionRecord[];
   files: string[];
   dirs: string[];
+  /** Report folders made from it: removed only if empty once their files go. */
+  emptyDirs: string[];
   keptShared: string[];
   /** What was made from it (#574), with their sidecars: part of files/dirs. */
   derived: string[];
@@ -105,10 +107,11 @@ function planRecording(store: SessionStore, video: string, includeDerived = true
     video,
     sessions,
     files,
-    dirs: [...side.dirs, ...made.dirs].filter((p) => existsSync(p)),
+    dirs: side.dirs.filter((p) => existsSync(p)),
+    emptyDirs: made.dirs.filter((p) => existsSync(p)),
     // Sidecars another file with the same base name may own (#394).
     keptShared: side.shared.filter((p) => existsSync(p)),
-    derived: [...made.files, ...made.dirs],
+    derived: made.files,
   };
 }
 
@@ -126,6 +129,19 @@ function deleteRecordingPlan(store: SessionStore, plan: RecordingPlan) {
       bytesFreed += size;
     } catch (err) {
       failed.push(`${p}: ${errorMessage(err)}`);
+    }
+  }
+  // A report folder goes only when nothing else is left in it.
+  for (const dir of plan.emptyDirs) {
+    for (const d of [join(dir, "images"), dir]) {
+      try {
+        if (existsSync(d) && readdirSync(d).length === 0) {
+          rmdirSync(d);
+          deleted.push(d);
+        }
+      } catch {
+        /* in use or not empty: it stays */
+      }
     }
   }
   const removedIds = existsSync(plan.video) ? [] : plan.sessions.map((r) => r.id);
