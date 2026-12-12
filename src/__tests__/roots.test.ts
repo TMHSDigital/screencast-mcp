@@ -16,6 +16,7 @@ import {
   allowedOutputDirs,
   envAllowedDirs,
   getClientRoots,
+  assertLocalPath,
   isNetworkPath,
   isWithin,
   resolveOutput,
@@ -84,6 +85,24 @@ describe("isWithin", () => {
       expect(isWithin(file, project)).toBe(false);
       expect(isWithin(join(dir, "x.mp4"), project)).toBe(false);
       expect(isWithin(file, elsewhere)).toBe(true);
+    } finally {
+      rmSync(file, { force: true });
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+  it("refuses a local link whose target is a network path, without following it", (ctx) => {
+    const file = join(project, "share-link.mp4");
+    const dir = join(project, "share-dir");
+    try {
+      symlinkSync("\\\\127.0.0.1\\no-such-share-test\\x.mp4", file, "file");
+      symlinkSync("\\\\127.0.0.1\\no-such-share-test", dir, "dir");
+    } catch {
+      ctx.skip(); // creating links needs a privilege this machine may not grant
+    }
+    try {
+      expect(() => assertLocalPath(file, "Input")).toThrow(/leads to a network or device path/);
+      expect(() => assertLocalPath(join(dir, "sub", "x.mp4"), "Input")).toThrow(/through a link/);
+      expect(() => assertLocalPath(join(project, "plain.mp4"), "Input")).not.toThrow();
     } finally {
       rmSync(file, { force: true });
       rmSync(dir, { force: true, recursive: true });

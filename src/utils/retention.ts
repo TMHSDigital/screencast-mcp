@@ -18,7 +18,7 @@
  * The prune runs after the server connects and then once a day, so a server
  * left running for days (Claude Desktop) keeps pruning.
  */
-import { readdir, rmdir, stat, unlink } from "node:fs/promises";
+import { lstat, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { homeRoot } from "./paths.js";
 import { markersPath } from "./chapters.js";
@@ -66,6 +66,9 @@ async function pruneDir(
 ): Promise<void> {
   let names: string[];
   try {
+    // A folder that is a link or junction is not followed: its target is
+    // not SCREENCAST_HOME's to prune.
+    if ((await lstat(dir)).isSymbolicLink()) return;
     names = await readdir(dir);
   } catch {
     return; // not created yet
@@ -73,7 +76,9 @@ async function pruneDir(
   for (const name of names) {
     const path = join(dir, name);
     try {
-      const st = await stat(path);
+      const st = await lstat(path);
+      // Links and junctions are left alone, as is what they point at.
+      if (st.isSymbolicLink()) continue;
       if (st.isDirectory()) {
         if (!opts.recurse || opts.skip?.includes(name)) continue;
         await pruneDir(path, cutoff, result, opts);

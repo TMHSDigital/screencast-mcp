@@ -11,7 +11,7 @@
  * case where output is pointed back into the project.
  */
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, dirname, extname, join, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, extname, join, isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { mkdirSync, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 
@@ -168,12 +168,52 @@ export function isNetworkPath(path: string): boolean {
   return !/^[\\/]{2}\?[\\/][A-Za-z]:[\\/]/.test(p);
 }
 
-/** Refuse a network (UNC/WebDAV) or device path before anything touches it. */
+/**
+ * The network or device path a local path leads to through a symlink or
+ * junction, or null. Read with lstat and readlink only: following the link
+ * (realpath, open) would already contact the host.
+ */
+function networkLinkTarget(path: string, depth = 0): string | null {
+  const full = resolve(path);
+  const root = parse(full).root;
+  const parts = full.slice(root.length).split(/[\\/]+/).filter((p) => p.length > 0);
+  let cur = root;
+  for (let i = 0; i < parts.length; i++) {
+    cur = join(cur, parts[i]!);
+    let isLink: boolean;
+    try {
+      isLink = lstatSync(cur).isSymbolicLink();
+    } catch {
+      return null;
+    }
+    if (!isLink) continue;
+    let target: string;
+    try {
+      target = readlinkSync(cur);
+    } catch {
+      return null;
+    }
+    if (isNetworkPath(target)) return target;
+    if (depth >= MAX_LINK_HOPS) return null;
+    return networkLinkTarget(join(resolve(dirname(cur), target), ...parts.slice(i + 1)), depth + 1);
+  }
+  return null;
+}
+
+/** Refuse a network (UNC/WebDAV) or device path before anything touches it,
+ * written as one or reached through a link. */
 export function assertLocalPath(path: string, label = "Path"): void {
   if (isNetworkPath(path)) {
     throw new ScreencastError(
       `${label} ${path} is a network or device path; only local files are allowed. ` +
         "Copy the file to a local folder first.",
+    );
+  }
+  const via = networkLinkTarget(path);
+  if (via !== null) {
+    throw new ScreencastError(
+      `${label} ${path} leads to a network or device path (${via}) through a link; only local files are allowed.`,
+      "Copy the file to a local folder first.",
     );
   }
 }

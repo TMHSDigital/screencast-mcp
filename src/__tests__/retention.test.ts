@@ -1,6 +1,6 @@
 /** #209, #413: SCREENCAST_RETENTION_DAYS prunes old captures and SCREENCAST_EDITS_RETENTION_DAYS old edits, never recordings. */
 import { describe, it, expect, afterAll, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -47,6 +47,24 @@ describe("capture retention (#209)", () => {
     expect(r.removed).toBe(3);
     for (const gone of [oldShot, oldFrame, oldRaw]) expect(existsSync(gone)).toBe(false);
     for (const kept of [newShot, oldRec, oldEvents, oldEdit]) expect(existsSync(kept)).toBe(true);
+  });
+
+  it("does not follow a junction out of SCREENCAST_HOME", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "sc-retention-outside-"));
+    try {
+      const theirs = join(outside, "old.txt");
+      writeFileSync(theirs, "x");
+      const t = (Date.now() - 10 * DAY) / 1000;
+      utimesSync(theirs, t, t);
+      mkdirSync(join(root, "frames"), { recursive: true });
+      symlinkSync(outside, join(root, "frames", "linked"), "junction");
+      await pruneCaptures(7, Date.now(), root);
+      expect(existsSync(theirs)).toBe(true);
+      expect(existsSync(join(root, "frames", "linked"))).toBe(true);
+    } finally {
+      rmSync(join(root, "frames", "linked"), { force: true, recursive: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it("deletes old index_recording sidecars under SCREENCAST_HOME, never the recordings (#266)", async () => {
