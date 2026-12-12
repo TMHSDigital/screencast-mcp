@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { spawn } from "node:child_process";
+import { segmentsPending } from "../utils/pause.js";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -331,6 +332,9 @@ describe("SessionStore", () => {
     b.reapOrphans();
     expect(b.get("unjoined")).toMatchObject({ status: "stopped", endReason: "shutdown" });
     expect(b.get("unjoined")?.error).toMatch(/segments were joined[\s\S]*part-001\.mp4/);
+    // No join is coming for it: nothing reads it as still being joined (#620).
+    expect(b.get("unjoined")?.segments?.abandoned).toBe(true);
+    expect(segmentsPending(b.get("unjoined")?.segments)).toBe(false);
     expect(b.get("plain")?.error).toBeUndefined();
   });
 

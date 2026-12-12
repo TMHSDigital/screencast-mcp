@@ -636,6 +636,8 @@ export class SessionStore {
         ...(verdict.status === "orphaned"
           ? { error: "Reaped on server restart (recording was interrupted)." }
           : {}),
+        // Parts the exited server never joined: no join is pending now (#620).
+        ...(record.segments && record.segments.parts.length > 0 && !record.segments.joined ? { segments: { ...record.segments, abandoned: true } } : {}),
         ...(record.status === "paused"
           ? {
               endReason: "shutdown" as const,

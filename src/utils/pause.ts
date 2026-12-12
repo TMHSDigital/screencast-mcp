@@ -57,12 +57,15 @@ export interface SegmentState {
   /** Set once the parts were joined into the output (#505): the join keeps
    * `parts`, so their presence does not mean a join is still pending. */
   joined?: boolean;
+  /** Set when the server that held the parts exited before joining them
+   * (reaped at the next boot): no join is coming (#620). */
+  abandoned?: boolean;
 }
 
 /** Whether an ended recording's parts are still waiting to be joined into
  * its output. Pure. */
 export function segmentsPending(segments: SegmentState | undefined): boolean {
-  return (segments?.parts.length ?? 0) > 0 && !segments?.joined;
+  return (segments?.parts.length ?? 0) > 0 && !segments?.joined && !segments?.abandoned;
 }
 
 /** What resume_recording needs to start the next segment: the capture as
