@@ -11,6 +11,7 @@ import { runPowerShell, psTimeoutMs } from "./powershell.js";
 import { errorMessage, ScreencastError } from "./errors.js";
 import { hasFilter } from "./ffmpeg.js";
 import { systemProgram } from "./programs.js";
+import { OCR_LANGUAGE_PATTERN } from "./ocr.js";
 
 /** FFmpeg major version that transcribe (whisper) and backend "wgc" (gfxcapture) need. */
 export const FFMPEG_FEATURE_MAJOR = 8;
@@ -107,7 +108,9 @@ export async function ocrStatus(): Promise<OcrStatus> {
       languages?: string[] | string;
     };
     const languages = Array.isArray(raw.languages) ? raw.languages : raw.languages ? [raw.languages] : [];
-    return { available: raw.available === true, language: raw.language ?? null, languages };
+    // SCREENCAST_OCR_LANGUAGE is what every OCR call uses when set (#587).
+    const configured = process.env.SCREENCAST_OCR_LANGUAGE?.trim();
+    return { available: raw.available === true, language: configured || (raw.language ?? null), languages };
   } catch (err) {
     return { available: false, language: null, languages: [], error: errorMessage(err) };
   }
@@ -157,6 +160,19 @@ export function settingProblems(env: NodeJS.ProcessEnv = process.env): string[] 
     out.push(`SCREENCAST_CONFIRM_CAPTURE="${confirm}" is not auto, always (1/true/yes/on) or off (0/false/no/never), so every capture asks first, as with always.`);
   }
   return out;
+}
+
+/** What is wrong with SCREENCAST_OCR_LANGUAGE given the installed OCR
+ * languages, or null (#587): every OCR call fails on a value that is not a
+ * tag or not installed, while the profile language would have worked. Pure. */
+export function ocrLanguageProblem(env: NodeJS.ProcessEnv, installed: readonly string[]): string | null {
+  const raw = env.SCREENCAST_OCR_LANGUAGE?.trim();
+  if (!raw) return null;
+  if (!OCR_LANGUAGE_PATTERN.test(raw)) return `SCREENCAST_OCR_LANGUAGE="${raw}" is not a language tag (such as en-US), so every OCR call fails.`;
+  if (installed.length > 0 && !installed.some((l) => l.toLowerCase() === raw.toLowerCase())) {
+    return `SCREENCAST_OCR_LANGUAGE="${raw}" is not an installed OCR language (installed: ${installed.join(", ")}), so every OCR call fails. Install it (Settings > Time & language > Language) or pick one of those.`;
+  }
+  return null;
 }
 
 /** The set ones, with their values; unset ones as null. Pure. */

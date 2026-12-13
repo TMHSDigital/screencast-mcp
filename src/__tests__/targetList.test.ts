@@ -4,7 +4,7 @@ import { buildTargetList } from "../utils/targetList.js";
 import { parseTarget } from "../utils/targets.js";
 import { selectWindow, type WindowQuery } from "../utils/windows.js";
 import { parseMonitors, type Monitor } from "../utils/monitors.js";
-import { envSettings, parseDevices, parseFfmpegVersion, settingProblems } from "../utils/capabilities.js";
+import { envSettings, ocrLanguageProblem, parseDevices, parseFfmpegVersion, settingProblems } from "../utils/capabilities.js";
 
 const MONITORS: Monitor[] = [
   { index: 0, x: 0, y: 0, width: 2560, height: 1440, primary: true, dpi: 144 },
@@ -136,5 +136,17 @@ describe("capabilities parsing (#195)", () => {
     expect(bad).toHaveLength(5);
     expect(bad.join("\n")).toMatch(/RETENTION_DAYS="7d"[\s\S]*nothing is pruned/);
     expect(bad.join("\n")).toMatch(/CONFIRM_CAPTURE="alwyas"[\s\S]*every capture asks first/);
+  });
+});
+
+describe("ocrLanguageProblem (#587)", () => {
+  const installed = ["en-US", "de-DE"];
+  it("accepts an unset, installed or differently cased value", () => {
+    expect(ocrLanguageProblem({}, installed)).toBeNull();
+    expect(ocrLanguageProblem({ SCREENCAST_OCR_LANGUAGE: "de-de" }, installed)).toBeNull();
+  });
+  it("names a malformed or uninstalled value", () => {
+    expect(ocrLanguageProblem({ SCREENCAST_OCR_LANGUAGE: "french!" }, installed)).toMatch(/not a language tag/);
+    expect(ocrLanguageProblem({ SCREENCAST_OCR_LANGUAGE: "fr-FR" }, installed)).toMatch(/not an installed OCR language \(installed: en-US, de-DE\)/);
   });
 });

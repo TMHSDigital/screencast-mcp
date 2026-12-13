@@ -16,6 +16,7 @@ import {
   settingProblems,
   locateAsync,
   ocrStatus,
+  ocrLanguageProblem,
   parseDevices,
   parseFfmpegVersion,
   stabilizerFor,
@@ -142,6 +143,8 @@ export function register(server: McpServer): void {
       if (process.platform === "win32" && !ocr.available) {
         problems.push(`Windows OCR unavailable: find_text cannot read the screen. ${ocr.error ?? "Install an OCR language (Settings > Time & language > Language)."}`);
       }
+      const ocrLang = process.platform === "win32" ? ocrLanguageProblem(process.env, ocr.languages) : null;
+      if (ocrLang) problems.push(ocrLang);
       if (process.platform === "win32" && !tts.available) {
         problems.push(`Windows speech unavailable: narrate cannot speak. ${tts.error ?? ""} Install a voice (Settings > Time & language > Speech).`.replace(/\s+/g, " "));
       }

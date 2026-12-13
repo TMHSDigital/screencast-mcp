@@ -31,7 +31,7 @@ export interface OcrLine extends Rect {
 }
 
 /** A BCP-47 tag the OCR engine can be asked for (ja, de-DE, zh-Hans-CN). */
-const OCR_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+export const OCR_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /** The per-call `language` field of the OCR tools (#379); ocrLanguage checks
  * the tag, so the pattern stays out of tools/list. */
