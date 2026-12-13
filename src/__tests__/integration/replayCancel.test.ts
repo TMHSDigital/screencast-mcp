@@ -50,4 +50,26 @@ describe.skipIf(!AVAILABLE)("save_replay cancelled during its cut", () => {
     expect(existsSync(out)).toBe(false);
     expect(readdirSync(outDir).filter((f) => f.includes(".partial."))).toEqual([]);
   }, 120_000);
+
+  it("a stop waits for a save already running: the clip is kept and the buffer still goes (#632)", async () => {
+    const { saveReplay, finishReplay, replayRoot, replayWrap } = await import("../../utils/replay.js");
+    const dir = join(replayRoot(), "buf-race");
+    cpSync(template, dir, { recursive: true });
+    const outDir = join(home, "recordings");
+    mkdirSync(outDir, { recursive: true });
+    const out = join(outDir, "raced.mp4");
+    const buf = { dir, bufferSec: BUFFER_SEC, segmentSec: 2, wrap: replayWrap(BUFFER_SEC) };
+    const save = saveReplay(buf, { ffmpeg: FFMPEG, ffprobe: FFPROBE, lastSec: BUFFER_SEC, output: out, live: false, reencode: true, quality: "standard" });
+    // The stop arrives while the save is copying and cutting.
+    await new Promise((r) => setTimeout(r, 50));
+    const stop = finishReplay(buf, { save: false, output: join(outDir, "unused.mp4") });
+    // A save asked for once the stop has begun is refused.
+    await expect(saveReplay(buf, { ffmpeg: FFMPEG, ffprobe: FFPROBE, lastSec: 4, output: join(outDir, "late.mp4"), live: false })).rejects.toThrow(/being stopped/);
+    const [saved, stopped] = await Promise.all([save, stop]);
+    expect(saved.durationSec).toBeGreaterThan(20);
+    expect(existsSync(out)).toBe(true);
+    expect(stopped).toMatchObject({ saved: false, discarded: true });
+    expect(existsSync(dir)).toBe(false);
+  }, 120_000);
 });
+

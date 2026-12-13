@@ -250,6 +250,8 @@ interface SaveReplayOptions {
    * buffer has none). */
   live?: boolean;
   signal?: AbortSignal;
+  /** The stop's own save, which runs while the buffer is closing. */
+  final?: boolean;
 }
 
 export interface SaveReplayResult {
@@ -268,6 +270,29 @@ export interface SaveReplayResult {
 /** Write the last `lastSec` of a replay buffer to `output`. The buffer keeps
  * running. Throws a ScreencastError when there is no footage yet. */
 export async function saveReplay(buf: ReplayBuffer, opts: SaveReplayOptions): Promise<SaveReplayResult> {
+  // A stop discards (or saves) the buffer once the saves already running are
+  // done; one asked for after that would read a folder about to go (#632).
+  if (closing.has(buf.dir) && !opts.final) {
+    throw new ScreencastError("This replay buffer is being stopped; save it with stop_recording { saveReplay: true } instead.");
+  }
+  const run = saveReplayNow(buf, opts);
+  const running = inFlight.get(buf.dir) ?? new Set<Promise<unknown>>();
+  inFlight.set(buf.dir, running);
+  running.add(run);
+  try {
+    return await run;
+  } finally {
+    running.delete(run);
+    if (running.size === 0 && inFlight.get(buf.dir) === running) inFlight.delete(buf.dir);
+  }
+}
+
+/** Saves running per buffer folder, which a stop waits for (#632). */
+const inFlight = new Map<string, Set<Promise<unknown>>>();
+/** Buffer folders whose stop has begun. */
+const closing = new Set<string>();
+
+async function saveReplayNow(buf: ReplayBuffer, opts: SaveReplayOptions): Promise<SaveReplayResult> {
   if (!existsSync(buf.dir)) {
     throw new ScreencastError("This replay buffer has been discarded: its segments are gone.");
   }
@@ -492,13 +517,21 @@ export async function finishReplay(
   buf: ReplayBuffer,
   opts: { save: boolean; output: string; quality?: Quality; tools?: () => { ffmpeg: string; ffprobe: string } },
 ): Promise<ReplayStopResult> {
-  if (!opts.save) return { saved: false, discarded: discardReplay(buf) };
+  // A save_replay already running finishes first: its clip is kept, and
+  // its open files no longer hold the folder the discard removes (#632).
+  closing.add(buf.dir);
   try {
-    const tools = opts.tools?.();
-    if (!tools) throw new ScreencastError("ffmpeg is not available to save the replay buffer.");
-    const save = await saveReplay(buf, { ...tools, lastSec: buf.bufferSec, output: opts.output, quality: opts.quality, live: false });
-    return { saved: true, discarded: discardReplay(buf), save };
-  } catch (err) {
-    return { saved: false, discarded: false, error: errorMessage(err) };
+    await Promise.allSettled([...(inFlight.get(buf.dir) ?? [])]);
+    if (!opts.save) return { saved: false, discarded: discardReplay(buf) };
+    try {
+      const tools = opts.tools?.();
+      if (!tools) throw new ScreencastError("ffmpeg is not available to save the replay buffer.");
+      const save = await saveReplay(buf, { ...tools, lastSec: buf.bufferSec, output: opts.output, quality: opts.quality, live: false, final: true });
+      return { saved: true, discarded: discardReplay(buf), save };
+    } catch (err) {
+      return { saved: false, discarded: false, error: errorMessage(err) };
+    }
+  } finally {
+    closing.delete(buf.dir);
   }
 }
