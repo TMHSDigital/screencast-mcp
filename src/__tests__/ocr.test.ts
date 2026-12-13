@@ -65,6 +65,15 @@ describe("OCR helpers (#117)", () => {
     expect(findMatches(lines, "save").map((m) => m.x)).toEqual([0, 150]);
   });
 
+  it("matches Chinese and Japanese text the engine split into single characters (#567)", () => {
+    const lines = [line([word("ファイル", 0), word("を", 60), word("保", 80), word("存", 100), word("OK", 140)])];
+    expect(findMatches(lines, "保存").map((m) => [m.text, m.x])).toEqual([["保存", 80]]);
+    expect(findMatches(lines, "ファイルを保存").map((m) => m.x)).toEqual([0]);
+    expect(findMatches(lines, "保存した", false)).toEqual([]);
+    expect(findMatches(lines, "保存 ok").map((m) => m.x)).toEqual([80]);
+    expect(findMatches(lines, "を保存", true).map((m) => m.x)).toEqual([60]);
+  });
+
   it("supports regex queries and rejects invalid ones", () => {
     const lines = [line([word("ghp_abc", 0), word("and", 80), word("sk-xyz", 120)])];
     expect(findMatches(lines, "sk-|ghp_", true).map((m) => m.text)).toEqual(["ghp_abc", "sk-xyz"]);

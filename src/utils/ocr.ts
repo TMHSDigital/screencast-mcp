@@ -229,6 +229,18 @@ export function findMatches(lines: OcrLine[], query: string, regex = false): Tex
   return findLineMatches(lines, query, regex).map((m) => m.match);
 }
 
+/** A word's place in its rebuilt line, and whether a separator precedes it. */
+interface OcrSpan {
+  start: number;
+  end: number;
+  word: OcrWord;
+  gap: number;
+}
+
+/** Han, kana and the long-vowel mark: scripts written without spaces. */
+const CJK_START = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]/u;
+const CJK_END = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]$/u;
+
 /** findMatches, with the line each hit is on. Two lines can have the same
  * text, so a caller that needs the line must not look it up by text. */
 export function findLineMatches(lines: OcrLine[], query: string, regex = false): Array<{ match: TextMatch; line: OcrLine }> {
@@ -236,19 +248,24 @@ export function findLineMatches(lines: OcrLine[], query: string, regex = false):
     throw new ScreencastError(`The query is ${query.length} characters; at most ${MAX_QUERY_LENGTH} are allowed.`);
   }
   // Rebuild each line from its words so character offsets map to words.
+  // Chinese and Japanese come back a character or two per word, with no
+  // space between them on screen: join those without one (#567).
   const rebuilt = lines.map((line) => {
-    const spans: Array<{ start: number; end: number; word: OcrWord }> = [];
+    const spans: OcrSpan[] = [];
     let text = "";
+    let prev = "";
     for (const w of line.words) {
-      if (text) text += " ";
-      spans.push({ start: text.length, end: text.length + w.text.length, word: w });
+      const gap = text && !(CJK_END.test(prev) && CJK_START.test(w.text)) ? 1 : 0;
+      if (gap) text += " ";
+      spans.push({ start: text.length, end: text.length + w.text.length, word: w, gap });
       text += w.text;
+      prev = w.text;
     }
     return { line, spans, text };
   });
   const regexHits = regex ? regexRanges(rebuilt.map((r) => r.text), query) : null;
   const out: Array<{ match: TextMatch; line: OcrLine }> = [];
-  rebuilt.forEach(({ line, spans }, i) => {
+  rebuilt.forEach(({ line, spans, text }, i) => {
     let ranges: Array<[number, number]> = [];
     if (regexHits) {
       ranges = regexHits[i] ?? [];
@@ -257,7 +274,7 @@ export function findLineMatches(lines: OcrLine[], query: string, regex = false):
       // separators, so search the normalized text and map back word by word.
       const needle = normalizeForMatch(query);
       if (!needle) return;
-      const hay = spans.map((s) => normalizeForMatch(s.word.text)).join("_");
+      const hay = spans.map((s) => (s.gap ? "_" : "") + normalizeForMatch(s.word.text)).join("");
       let from = 0;
       for (let at = hay.indexOf(needle, from); at !== -1; at = hay.indexOf(needle, from)) {
         ranges.push(normalizedRangeToText(spans, at, at + needle.length));
@@ -266,33 +283,33 @@ export function findLineMatches(lines: OcrLine[], query: string, regex = false):
     }
     const boxed = new Set<OcrWord>();
     for (const [start, end] of ranges) {
-      const words = spans.filter((s) => s.start < end && s.end > start).map((s) => s.word);
+      const hit = spans.filter((s) => s.start < end && s.end > start);
+      const words = hit.map((s) => s.word);
       if (words.length === 0 || words.every((w) => boxed.has(w))) continue;
       words.forEach((w) => boxed.add(w));
-      out.push({ match: { text: words.map((w) => w.text).join(" "), line: line.text, ...unionRect(words) }, line });
+      // The words as the line reads them: no space inside CJK (#567).
+      const said = text.slice(hit[0]!.start, hit.at(-1)!.end);
+      out.push({ match: { text: said, line: line.text, ...unionRect(words) }, line });
     }
   });
   return out;
 }
 
-/** Map a range in the `_`-joined normalized word string back to a range in
- * the space-joined text (both join words with one character). */
-function normalizedRangeToText(
-  spans: Array<{ start: number; end: number; word: OcrWord }>,
-  start: number,
-  end: number,
-): [number, number] {
+/** Map a range in the normalized word string back to a range in the rebuilt
+ * text: both put one separator (`_` or a space) where a span has a gap. */
+function normalizedRangeToText(spans: OcrSpan[], start: number, end: number): [number, number] {
   let pos = 0;
   let textStart = -1;
   let textEnd = -1;
-  for (const s of spans) {
+  for (const [i, s] of spans.entries()) {
+    pos += s.gap;
     const len = normalizeForMatch(s.word.text).length;
     if (textStart === -1 && start < pos + len) textStart = s.start;
-    if (end <= pos + len + 1) {
+    if (end <= pos + len + (spans[i + 1]?.gap ?? 0)) {
       textEnd = s.end;
       break;
     }
-    pos += len + 1;
+    pos += len;
   }
   return [textStart === -1 ? 0 : textStart, textEnd === -1 ? (spans.at(-1)?.end ?? 0) : textEnd];
 }

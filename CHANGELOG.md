@@ -26,6 +26,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `save_replay` and `stop_recording` called together no longer lose the clip or leave the buffer on disk: the stop waits for a save already running, then discards the buffer, and a save asked for after the stop began is refused with a pointer to `stop_recording { saveReplay: true }` (#632).
 - A resumed recording that ends on its own (its cap, a closed window) is no longer left "still being joined" forever when the client closes during the join: shutdown waits up to 60 s for the join, and the next start marks a join that never finished as abandoned, naming the parts (#636).
 - A marker added "now" (with `add_marker` or the M hotkey) while a stop or pause is still finishing lands where the capture was told to stop, instead of past the end of the recording where chapters dropped it (#634).
+- `find_text`, text waits and redaction by query find Chinese and Japanese text: OCR words in those scripts are joined without a space, so `保存` matches a label the engine read as `保` `存` (#567).
 
 ## [0.71.2] - 2026-12-13
 
