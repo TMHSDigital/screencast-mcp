@@ -168,4 +168,18 @@ describe("agent docs", () => {
       expect(existsSync(join(root, path)), `${file} mentions ${path}`).toBe(true);
     }
   });
+
+  it("no guide says a tool is wired in src/server.ts; tools go in src/tools/index.ts and a toolset (#642)", () => {
+    for (const file of files) {
+      const text = readFileSync(join(root, file), "utf8");
+      expect(text, file).not.toMatch(/wired in `?src\/server\.ts/);
+    }
+    expect(readFileSync(join(root, ".cursorrules"), "utf8")).toMatch(/src\/tools\/index\.ts[\s\S]*TOOLSETS/);
+  });
+
+  it("CHANGELOG.md keeps a ## Unreleased heading above the newest release (#642)", () => {
+    const text = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+    const first = text.match(/^## .*$/m)?.[0];
+    expect(first?.trim()).toBe("## Unreleased");
+  });
 });
