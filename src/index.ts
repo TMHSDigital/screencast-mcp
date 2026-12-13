@@ -48,9 +48,6 @@ async function main(): Promise<void> {
   process.stdin.on("end", () => void shutdown("client disconnected"));
   process.stdin.on("close", () => void shutdown("client disconnected"));
   server.server.onclose = () => void shutdown("transport closed");
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-    process.on(sig, () => void shutdown(sig));
-  }
 }
 
 const fatal = (error: unknown): void => {

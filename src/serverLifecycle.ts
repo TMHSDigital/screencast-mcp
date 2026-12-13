@@ -159,22 +159,39 @@ export async function reconcileBoot(
 
 /** Process handlers for the stdio server only; the CLI keeps its own exit
  * code and cleanup (#289). */
-export function installServerHandlers(): void {
+export function installServerHandlers(deps: Partial<HandlerDeps> = {}): void {
+  const d: HandlerDeps = {
+    proc: process,
+    stdout: process.stdout,
+    log: (text) => process.stderr.write(text),
+    shutdown: (reason, code) => shutdown(reason, code),
+    ...deps,
+  };
   // A write to a client that has gone away fails with EPIPE; without a handler
   // that error is uncaught and kills the server mid-cleanup (#229).
-  process.stdout.on("error", (err: NodeJS.ErrnoException) => {
-    if (err.code !== "EPIPE") process.stderr.write(`stdout error: ${err.message}\n`);
-    void shutdown("client pipe closed");
+  d.stdout.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code !== "EPIPE") d.log(`stdout error: ${err.message}\n`);
+    void d.shutdown("client pipe closed");
   });
 
   // A crash must never leave captures running: stop them, then exit (#207).
-  process.on("uncaughtException", (err) => {
-    process.stderr.write(`Uncaught exception: ${err.stack ?? err.message}\n`);
-    void shutdown("uncaught exception", 1);
+  d.proc.on("uncaughtException", (err: Error) => {
+    d.log(`Uncaught exception: ${err.stack ?? err.message}\n`);
+    void d.shutdown("uncaught exception", 1);
   });
-  process.on("unhandledRejection", (reason) => {
-    process.stderr.write(
-      `Unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}\n`,
-    );
+  d.proc.on("unhandledRejection", (reason: unknown) => {
+    d.log(`Unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}\n`);
   });
+  // A client that kills the server: stop the captures first (#76).
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    d.proc.on(sig, () => void d.shutdown(sig));
+  }
+}
+
+/** What installServerHandlers wires to, injectable for tests (#581). */
+export interface HandlerDeps {
+  proc: { on(event: string, listener: (...args: never[]) => void): unknown };
+  stdout: { on(event: "error", listener: (err: NodeJS.ErrnoException) => void): unknown };
+  log: (text: string) => void;
+  shutdown: (reason: string, code?: number) => Promise<void> | void;
 }
