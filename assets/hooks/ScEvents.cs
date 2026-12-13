@@ -15,6 +15,7 @@ public static class ScEvents{
  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII i);
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,IntPtr p);
+ [DllImport("user32.dll")] static extern uint MapVirtualKeyEx(uint code,uint type,IntPtr hkl);
  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint t);
  [DllImport("user32.dll",EntryPoint="GetWindowThreadProcessId")] static extern uint WindowPid(IntPtr h,out uint pid);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
@@ -74,7 +75,14 @@ public static class ScEvents{
    else if(m==0x20B||m==0x20C){string b=((s.data>>16)==1)?"x1":"x2";if(m==0x20B)Press(s.x,s.y,b);else Put("up",s.x,s.y,b);}
    else if(m==0x20A||m==0x20E){short d=(short)(s.data>>16);Put("wheel",s.x,s.y,(m==0x20E?"h:":"v:")+(d/120.0).ToString(System.Globalization.CultureInfo.InvariantCulture));}}
   return CallNextHookEx(IntPtr.Zero,n,wp,lp);}
- static string Name(uint vk){
+ // Punctuation keys are named by the foreground window's layout (#607):
+ // 0xBA is ";" in US English but U+00DC on a German layout.
+ static string Name(uint vk){return KeyName(vk,GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),IntPtr.Zero)));}
+ public static string KeyName(uint vk,IntPtr hkl){
+  bool oem=(vk>=0xBA&&vk<=0xC0)||(vk>=0xDB&&vk<=0xDF)||vk==0xE2;
+  if(oem){uint c=MapVirtualKeyEx(vk,2,hkl)&0x7FFF;if(c>0x20&&!char.IsControl((char)c))return char.ToUpperInvariant((char)c).ToString();}
+  return Fixed(vk);}
+ static string Fixed(uint vk){
   if(vk>=0x41&&vk<=0x5A)return ((char)vk).ToString();if(vk>=0x30&&vk<=0x39)return ((char)vk).ToString();
   if(vk>=0x70&&vk<=0x87)return "F"+(vk-0x6F);
   switch(vk){case 0x0D:return "Enter";case 0x09:return "Tab";case 0x1B:return "Esc";case 0x20:return "Space";case 0x08:return "Backspace";case 0x2E:return "Delete";case 0x2D:return "Insert";

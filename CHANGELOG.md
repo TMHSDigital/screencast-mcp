@@ -37,6 +37,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A trigger whose check keeps failing (no OCR language, a target that no longer resolves) is no longer mistaken for "never happened": an armed start gives up as `failed` with the error after three failing checks in a row, and `stopWhen`/`saveWhen` keep trying but record `watchError` on the session and log a warning (#571).
 - Settings are read and checked consistently: `SCREENCAST_DEBUG_JOBS` accepts `1/true/yes/on` like the other switches, every setting the server cannot use is reported on stderr at startup (not only by `doctor` or on first use), the Windows font folder is found the same way as Windows programs, and the Claude Desktop bundle accepts 0 days of retention as "keep everything" (#588).
 - The Action falls back to the `@latest` CLI only when its own version is not on npm; a network or registry error is retried and then fails with a clear message, instead of silently running a different CLI (#606, in part).
+- Shortcuts with punctuation keys are named by the keyboard layout in use, so on a German layout `Ctrl+Ü` is no longer logged as `Ctrl+;` (`keys: "shortcuts"`, read_events, keystroke_overlay, bug reports) (#607, in part).
 
 ### Changed
 

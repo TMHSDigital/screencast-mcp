@@ -81,11 +81,14 @@ describe("the input hook's C# assets (#501)", () => {
         "$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.ControlType].Assembly.Location,[System.Windows.Point].Assembly.Location)",
         addTypeCached(hookSource("ScElems.cs"), "ScElems", dir, { referencedAssemblies: "$refs" }),
         "[ScEvents].Name + ' ' + [ScElems].Name",
+        // Letters keep their fixed names; a punctuation key gets its layout's character (#607).
+        "[ScEvents]::KeyName(0x41,[IntPtr]::Zero)",
+        "$o=[ScEvents]::KeyName(0xBA,[IntPtr]::Zero); if($o -and $o.Length -eq 1){'oem-ok'}else{'oem-bad:'+$o}",
       ].join("\n");
       // Too long for one command line, as the real hook is: run it from a file.
       const file = join(dir, "compile.ps1");
       writeFileSync(file, script, "utf8");
-      expect((await runPowerShell(`Invoke-Expression ([IO.File]::ReadAllText('${file}'))`, "hook compile", { timeoutMs: 80_000 })).trim()).toBe("ScEvents ScElems");
+      expect((await runPowerShell(`Invoke-Expression ([IO.File]::ReadAllText('${file}'))`, "hook compile", { timeoutMs: 80_000 })).trim().split(/\r?\n/)).toEqual(["ScEvents ScElems", "A", "oem-ok"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
