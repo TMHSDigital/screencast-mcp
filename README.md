@@ -98,7 +98,8 @@ Every capture tool takes one `target`: `full`, `monitor:<index>`, `window:<title
 | Claude Code | `claude mcp add screencast -- cmd /c npx -y @tmhs/screencast-mcp` |
 | Claude Code plugin | The server plus bug-repro, README-demo, and UI-verify skills: `/plugin marketplace add TMHSDigital/screencast-mcp`, then `/plugin install screencast@screencast-mcp` |
 | Claude Desktop | Download [`screencast-mcp.mcpb`](https://github.com/TMHSDigital/screencast-mcp/releases/latest/download/screencast-mcp.mcpb) from the latest release and open it |
-| Cursor, Windsurf, others | `{ "mcpServers": { "screencast": { "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }` |
+| Cursor, Windsurf, Gemini CLI | `npx -y @tmhs/screencast-mcp setup --clients cursor,windsurf,gemini-cli` writes the entry below into each config (it keeps what is there) |
+| Others | `{ "mcpServers": { "screencast": { "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }` |
 | VS Code (`mcp.json`) | `{ "servers": { "screencast": { "type": "stdio", "command": "npx", "args": ["-y", "@tmhs/screencast-mcp"] } } }` |
 
 Step by step for each client: [Connect your client](https://tmhsdigital.github.io/screencast-mcp/connect.html). If something is missing, see [Troubleshooting](#troubleshooting).

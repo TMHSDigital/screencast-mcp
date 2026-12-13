@@ -25,7 +25,7 @@ import { whisperModelDir } from "./utils/captions.js";
 import { mustCall, type ToolClient } from "./utils/toolClient.js";
 import { findOnPath, systemProgram } from "./utils/programs.js";
 
-const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode"] as const;
+const CLIENT_IDS = ["claude-desktop", "claude-code", "cursor", "vscode", "windsurf", "gemini-cli"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
 
 export interface SetupOptions {
@@ -241,6 +241,24 @@ export function jsonClients(deps: Pick<SetupDeps, "env" | "home">): JsonClient[]
       key: "servers",
       entry: { type: "stdio", ...NPX },
       marker: join(roaming, "Code", "User"),
+    },
+    {
+      // Windsurf's user config (#589).
+      id: "windsurf",
+      name: "Windsurf",
+      path: join(deps.home, ".codeium", "windsurf", "mcp_config.json"),
+      key: "mcpServers",
+      entry: NPX,
+      marker: join(deps.home, ".codeium", "windsurf"),
+    },
+    {
+      // Gemini CLI's user settings, which hold mcpServers among other keys (#589).
+      id: "gemini-cli",
+      name: "Gemini CLI",
+      path: join(deps.home, ".gemini", "settings.json"),
+      key: "mcpServers",
+      entry: NPX,
+      marker: join(deps.home, ".gemini"),
     },
   ];
 }

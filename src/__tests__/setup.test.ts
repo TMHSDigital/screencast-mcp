@@ -306,6 +306,16 @@ describe("runSetup", () => {
     expect(g.dirs.has(join(HOME, ".cursor"))).toBe(true);
   });
 
+  it("configures Windsurf and Gemini CLI, keeping Gemini's other settings (#589)", async () => {
+    const gemini = join(HOME, ".gemini", "settings.json");
+    const windsurf = join(HOME, ".codeium", "windsurf", "mcp_config.json");
+    const f = fakeDeps({ files: { [gemini]: JSON.stringify({ theme: "dark" }) }, dirs: [join(HOME, ".gemini"), join(HOME, ".codeium", "windsurf")] });
+    await runSetup(opts(["--yes", "--clients", "windsurf,gemini-cli"]), f.deps);
+    const npx = { command: "npx", args: ["-y", "@tmhs/screencast-mcp"] };
+    expect(JSON.parse(f.files.get(gemini) ?? "")).toEqual({ theme: "dark", mcpServers: { screencast: npx } });
+    expect(JSON.parse(f.files.get(windsurf) ?? "")).toEqual({ mcpServers: { screencast: npx } });
+  });
+
   it("keeps a different existing entry unless --force", async () => {
     const mine = JSON.stringify({ mcpServers: { screencast: { command: "node", args: ["dist/index.js"] } } });
     const f = fakeDeps({ files: { [CURSOR]: mine } });

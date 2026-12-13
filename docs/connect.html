@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Connect your client — Screencast MCP</title>
-  <meta name="description" content="Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, or VS Code.">
+  <meta name="description" content="Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, or Gemini CLI.">
   <link rel="canonical" href="https://tmhsdigital.github.io/screencast-mcp/connect.html">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%23FF4545'/></svg>">
   <meta property="og:title" content="Connect your client — Screencast MCP">
-  <meta property="og:description" content="Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, or VS Code.">
+  <meta property="og:description" content="Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, or Gemini CLI.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tmhsdigital.github.io/screencast-mcp/connect.html">
   <meta property="og:site_name" content="Screencast MCP">
@@ -55,6 +55,8 @@
         <button type="button" role="tab" id="tab-claude-desktop" aria-controls="claude-desktop">Claude Desktop</button>
         <button type="button" role="tab" id="tab-cursor" aria-controls="cursor">Cursor</button>
         <button type="button" role="tab" id="tab-vs-code" aria-controls="vs-code">VS Code</button>
+        <button type="button" role="tab" id="tab-windsurf" aria-controls="windsurf">Windsurf</button>
+        <button type="button" role="tab" id="tab-gemini-cli" aria-controls="gemini-cli">Gemini CLI</button>
       </div>
       <div class="panel" role="tabpanel" id="claude-code" aria-labelledby="tab-claude-code">
         <h2>Claude Code</h2>
@@ -121,6 +123,40 @@
   }
 }</code></pre>
       <p>Use it from Copilot Chat in agent mode. The server's prompts appear as <code>/mcp.screencast.*</code> slash commands.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="windsurf" aria-labelledby="tab-windsurf">
+        <h2>Windsurf</h2>
+      <p><strong>One command:</strong> <code>npx -y @tmhs/screencast-mcp setup --clients windsurf</code> adds it and keeps the servers already there.</p>
+      <p>Or add to <code>%USERPROFILE%\.codeium\windsurf\mcp_config.json</code>:</p>
+      <pre class="copyable"><code>{
+  "mcpServers": {
+    "screencast": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@tmhs/screencast-mcp"
+      ]
+    }
+  }
+}</code></pre>
+      <p>Then refresh the MCP servers in Cascade's settings.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="gemini-cli" aria-labelledby="tab-gemini-cli">
+        <h2>Gemini CLI</h2>
+      <p><strong>One command:</strong> <code>npx -y @tmhs/screencast-mcp setup --clients gemini-cli</code> adds it to <code>%USERPROFILE%\.gemini\settings.json</code> and keeps your other settings.</p>
+      <p>Or add the <code>mcpServers</code> key to that file:</p>
+      <pre class="copyable"><code>{
+  "mcpServers": {
+    "screencast": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@tmhs/screencast-mcp"
+      ]
+    }
+  }
+}</code></pre>
+      <p>Check it with <code>/mcp</code> inside Gemini CLI.</p>
       </div>
     </section>
 

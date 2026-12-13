@@ -412,10 +412,18 @@ ${pre(`code --add-mcp ${cmdQuote(ADD_MCP)}`)}
       <p>Or add <code>.vscode/mcp.json</code> to a workspace. VS Code uses <code>servers</code>, not <code>mcpServers</code>:</p>
 ${pre(json({ servers: { screencast: { type: "stdio", ...NPX } } }))}
       <p>Use it from Copilot Chat in agent mode. The server's prompts appear as <code>/mcp.screencast.*</code> slash commands.</p>` },
+  { id: "windsurf", name: "Windsurf", body: `      <p><strong>One command:</strong> <code>npx -y @tmhs/screencast-mcp setup --clients windsurf</code> adds it and keeps the servers already there.</p>
+      <p>Or add to <code>%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json</code>:</p>
+${pre(json({ mcpServers: { screencast: NPX } }))}
+      <p>Then refresh the MCP servers in Cascade's settings.</p>` },
+  { id: "gemini-cli", name: "Gemini CLI", body: `      <p><strong>One command:</strong> <code>npx -y @tmhs/screencast-mcp setup --clients gemini-cli</code> adds it to <code>%USERPROFILE%\\.gemini\\settings.json</code> and keeps your other settings.</p>
+      <p>Or add the <code>mcpServers</code> key to that file:</p>
+${pre(json({ mcpServers: { screencast: NPX } }))}
+      <p>Check it with <code>/mcp</code> inside Gemini CLI.</p>` },
 ];
 PAGES.set("connect.html", page({
   path: "connect.html", title: "Connect your client",
-  description: "Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, or VS Code.",
+  description: "Set up screencast-mcp in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, or Gemini CLI.",
   root: "./", crumbs: `<a href="./">SCREENCAST-MCP</a> / CONNECT`,
   body: `      <h1>Connect your client</h1>
       <p class="lede">screencast-mcp speaks MCP over stdio, so any MCP client can run it. You need <strong>Windows</strong> for capture, plus <code>ffmpeg</code> and <code>ffprobe</code> on <code>PATH</code> (or <code>FFMPEG_PATH</code> / <code>FFPROBE_PATH</code>); <code>winget install Gyan.FFmpeg</code> covers both.</p>
