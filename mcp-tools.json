@@ -6134,6 +6134,98 @@
           },
           "description": "Codec, encoder, rate control and container for the result."
         },
+        "exports": {
+          "description": "More deliverables from the same render: export_gif or export_preset items, each with its own output.",
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "export_gif"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "gif",
+                      "webp"
+                    ]
+                  },
+                  "maxBytes": {
+                    "type": "integer",
+                    "minimum": 10000,
+                    "maximum": 9007199254740991
+                  },
+                  "fps": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 30
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 64,
+                    "maximum": 1920
+                  },
+                  "output": {
+                    "description": "Output path; default SCREENCAST_HOME/edits.",
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "description": "Replace an existing output.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "export_preset"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "youtube",
+                      "instagram_reel",
+                      "tiktok",
+                      "x",
+                      "square",
+                      "steam_trailer",
+                      "vertical_reel"
+                    ]
+                  },
+                  "fit": {
+                    "type": "string",
+                    "enum": [
+                      "pad",
+                      "crop"
+                    ]
+                  },
+                  "output": {
+                    "description": "Output path; default SCREENCAST_HOME/edits.",
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "description": "Replace an existing output.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "platform"
+                ]
+              }
+            ]
+          }
+        },
         "preview": {
           "description": "A quick 480p/15fps draft render instead (no exports); frames: plus a sheet of the frames where edits happen.",
           "anyOf": [

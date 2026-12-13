@@ -1156,6 +1156,17 @@ Parameters:
 - `encode.audioCodec` ("aac" | "opus" | "pcm")
 - `encode.audioBitrate` (string)
 - `encode.pixFmt` ("yuv420p" | "yuv422p" | "yuv444p" | "10bit")
+- `exports` (object[]; at least 1 items, at most 5 items): More deliverables from the same render: export_gif or export_preset items, each with its own output.
+- `exports[export_gif].format` ("gif" | "webp")
+- `exports[export_gif].maxBytes` (integer; ≥ 10000)
+- `exports[export_gif].fps` (number; > 0, ≤ 30)
+- `exports[export_gif].width` (integer; ≥ 64, ≤ 1920)
+- `exports[export_gif].output` (string): Output path; default SCREENCAST_HOME/edits.
+- `exports[export_gif].overwrite` (boolean): Replace an existing output.
+- `exports[export_preset].platform` ("youtube" | "instagram_reel" | "tiktok" | "x" | "square" | "steam_trailer" | "vertical_reel"; required)
+- `exports[export_preset].fit` ("pad" | "crop")
+- `exports[export_preset].output` (string): Output path; default SCREENCAST_HOME/edits.
+- `exports[export_preset].overwrite` (boolean): Replace an existing output.
 - `preview` (boolean | "frames"): A quick 480p/15fps draft render instead (no exports); frames: plus a sheet of the frames where edits happen.
 - `previewRange` (object)
 - `previewRange.start` (number; required, ≥ 0)

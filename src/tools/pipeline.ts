@@ -9,6 +9,7 @@ import { overwriteField, editOutputField } from "../utils/editTool.js";
 import { exportSchema } from "../utils/export.js";
 import { executePipeline } from "../utils/pipelineExec.js";
 import { RETARGET_MODES } from "../utils/editSpec.js";
+import { extraExportSchema } from "../utils/extraExports.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Source video path."),
@@ -42,6 +43,7 @@ const inputSchema = {
     .optional()
     .describe("Keep the input's markers as chapters, re-timed through trims and speed."),
   encode: exportSchema.optional(),
+  exports: z.array(extraExportSchema).min(1).max(5).optional().describe("More deliverables from the same render: export_gif or export_preset items, each with its own output."),
   preview: z
     .union([z.boolean(), z.literal("frames")])
     .optional()

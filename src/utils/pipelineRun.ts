@@ -51,6 +51,7 @@ import { sharesSidecars, sidecarPath } from "./sidecars.js";
 import { retimes } from "./stepEffects.js";
 import { walkFrameAndClock } from "./frameClock.js";
 import { buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD } from "./sampling.js";
+import type { ExtraExport } from "./extraExports.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -66,6 +67,8 @@ export interface PipelineArgs {
   overwrite?: boolean;
   chapters?: boolean;
   encode?: ExportSpec;
+  /** More deliverables from the same render (#562). */
+  exports?: ExtraExport[];
   preview?: boolean | "frames";
   previewRange?: { start: number; end: number };
   /** Internal (timeline parts): the result is read once and deleted (#498). */

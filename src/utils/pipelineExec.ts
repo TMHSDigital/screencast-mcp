@@ -18,6 +18,7 @@ import { TRANSCRIBE_SPAN } from "./captions.js";
 import { type PipelineArgs, addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, verifySecrets, writeSidecars, type PipelineRequest } from "./pipelineRun.js";
 import { firstPassArgs } from "./export.js";
 import { evenTimes, previewSheetPath, renderContactSheet } from "./sheet.js";
+import { runExtraExports } from "./extraExports.js";
 
 /** The pipeline as a function (#417): the timeline tool renders clips with
  * their own steps through it. Throws on failure. */
@@ -65,7 +66,9 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       ...(plan.export && { encode: plan.export.summary }),
     };
     const warnings = () => (req.warnings.length > 0 ? { warnings: req.warnings } : {});
-    if (dryRun) return { value: { dryRun: true, ...result, ...warnings(), ffmpegArgs: plan.args } };
+    if (dryRun) {
+      return { value: { dryRun: true, ...result, ...(args.exports && { exports: args.exports.map((e) => e.op) }), ...warnings(), ffmpegArgs: plan.args } };
+    }
 
     for (const f of plan.files) writeFileSync(f.path, f.content);
     const began = Date.now();
@@ -88,18 +91,22 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
     }
     if (plan.gif) {
       const animation = await exportAnimation(target, req.output, plan.gif, extra);
+      // More deliverables from the same master before it goes with the work folder (#562).
+      const outputs = args.exports ? await runExtraExports(target, args.exports, extra) : undefined;
       const spec = saveSpec(req);
-      return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...spec } };
+      return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...(outputs && { outputs }), ...spec } };
     }
     // redact { secrets, verify }: read the result between the scan's samples (#564).
     const residual = await verifySecrets(req.output, req.steps as ReadonlyArray<{ op: string; secrets?: unknown; verify?: boolean }>, extra.signal);
     if (residual && residual.length > 0) {
       req.warnings.push(`${residual.length} possible secret(s) are still readable in the output (see residual); add regions or raise the scan density.`);
     }
+    // More deliverables from the finished mp4 (#562).
+    const outputs = args.exports ? await runExtraExports(req.output, args.exports, extra) : undefined;
     const sidecars = writeSidecars(req, plan, resolved.transcript, markers);
     // Saved before the warnings are read, so a failed save is among them (#487).
     const spec = saveSpec(req);
-    return { value: { outputPath: req.output, ...result, ...warnings(), ...(residual ? { residual } : {}), ...sidecars, ...spec } };
+    return { value: { outputPath: req.output, ...result, ...warnings(), ...(residual ? { residual } : {}), ...(outputs && { outputs }), ...sidecars, ...spec } };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

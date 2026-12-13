@@ -89,4 +89,27 @@ describe.skipIf(!AVAILABLE)("stream lengths after time edits", { timeout: 240_00
     expect(labels(plain)).toEqual([[2, "Step two"]]);
     expect(labels(stepped)).toEqual(labels(plain));
   });
+
+  it("one pipeline call writes the polished mp4 and more deliverables from it (#562)", async () => {
+    const output = p("master.mp4");
+    const gif = p("master.gif");
+    const yt = p("master-youtube.mp4");
+    const res = await client.callTool({
+      name: "pipeline",
+      arguments: {
+        input: src10,
+        steps: [{ op: "trim", start: 1, end: 4 }],
+        output,
+        exports: [{ op: "export_gif", maxBytes: 400_000, output: gif }, { op: "export_preset", platform: "youtube", output: yt }],
+      },
+    });
+    expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    const data = res.structuredContent as { outputPath: string; outputs: Array<{ op: string; outputPath: string }> };
+    expect(data.outputs.map((o) => [o.op, o.outputPath])).toEqual([["export_gif", gif], ["export_preset", yt]]);
+    expect((await streams(output)).video).toBeCloseTo(3, 0);
+    expect((await streams(yt)).video).toBeCloseTo(3, 0);
+    const { statSync } = await import("node:fs");
+    expect(statSync(gif).size).toBeGreaterThan(0);
+  });
 });
+
