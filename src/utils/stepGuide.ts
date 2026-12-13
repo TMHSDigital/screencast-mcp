@@ -19,6 +19,7 @@ import { formatTimecode } from "./sheet.js";
 import { ringSize, DEFAULT_RING_COLOR } from "./zoom.js";
 import { r3 } from "./num.js";
 import { mdText } from "./markdown.js";
+import { sliceText } from "./text.js";
 
 /** Steps written to a guide at most; the rest are counted. */
 export const MAX_GUIDE_STEPS = 100;
@@ -102,7 +103,7 @@ export function labelAt(lines: OcrLine[], x: number, y: number, secretPattern: s
     // word lacks: judge it on the whole line.
     const masked = maskSecrets([text], secretPattern)[0] ?? text;
     if (word && masked !== text && !masked.includes(word.text.trim())) return MASK;
-    text = word ? word.text.trim() : `${masked.slice(0, LABEL_MAX - 1).trimEnd()}…`;
+    text = word ? word.text.trim() : `${sliceText(masked, LABEL_MAX - 1).trimEnd()}…`;
   }
   return text.length > 0 ? text : null;
 }

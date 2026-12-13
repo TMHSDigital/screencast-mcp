@@ -149,9 +149,11 @@ export function mergePasses(passes: OcrLine[][]): OcrLine[] {
 }
 
 /** Fold the engine's usual confusions so a query still matches a misread:
- * case, `-`/`_`/space, `l`/`I`/`1`/`|`, and `O`/`0`. Pure. */
+ * case, accents, `-`/`_`/space, `l`/`I`/`1`/`|`, and `O`/`0`. Pure. */
 export function normalizeForMatch(s: string): string {
-  return s.toLowerCase().replace(/[-_\s]+/g, "_").replace(/[l1|]/g, "i").replace(/0/g, "o");
+  // Accents fold away too: Turkish İ lowercases to i plus a combining dot,
+  // which would not match "i" (#607), and accents are frequent misreads.
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-_\s]+/g, "_").replace(/[l1|]/g, "i").replace(/0/g, "o");
 }
 
 export interface TextMatch extends Rect {

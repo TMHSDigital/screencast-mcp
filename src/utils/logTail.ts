@@ -15,6 +15,7 @@ import { open, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
 import { existingSidecarPath } from "./sidecars.js";
+import { sliceText } from "./text.js";
 
 export const MAX_LOG_SOURCES = 5;
 /** Lines kept per recording; a chatty log keeps its newest ones. */
@@ -68,7 +69,7 @@ export function logLevel(line: string): LogLevel | undefined {
   return undefined;
 }
 
-const cut = (s: string) => (s.length > MAX_LOG_LINE ? `${s.slice(0, MAX_LOG_LINE - 1)}…` : s);
+const cut = (s: string) => (s.length > MAX_LOG_LINE ? `${sliceText(s, MAX_LOG_LINE - 1)}…` : s);
 
 /** Move stamped lines onto the video clock: before the first frame, in a
  * paused stretch, or after the end, a line is dropped. Blank lines too. Pure. */

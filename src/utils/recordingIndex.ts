@@ -32,6 +32,7 @@ import type { Cue } from "./captions.js";
 import { assertOutputAllowed, samePath } from "./paths.js";
 import { legacySidecarPath, MEDIA_EXT, sidecarPath } from "./sidecars.js";
 import { r3 } from "./num.js";
+import { sliceText } from "./text.js";
 
 export const INDEX_VERSION = 1;
 /** Scene threshold for indexing: lower than sample_frames' default, since a
@@ -454,7 +455,7 @@ export function writeIndex(path: string, index: RecordingIndex): void {
 
 function snippet(text: string): string {
   const s = text.replace(/\s+/g, " ").trim();
-  return s.length > MAX_SNIPPET ? `${s.slice(0, MAX_SNIPPET - 1)}…` : s;
+  return s.length > MAX_SNIPPET ? `${sliceText(s, MAX_SNIPPET - 1)}…` : s;
 }
 
 interface Item extends SearchMatch {

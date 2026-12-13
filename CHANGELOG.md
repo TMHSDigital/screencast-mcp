@@ -32,6 +32,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - Retention (`SCREENCAST_RETENTION_DAYS`, `SCREENCAST_EDITS_RETENTION_DAYS`) logs the old files it could not delete, and `delete_recording` by age names an output folder it could not read, instead of leaving them silently (#593).
 - On Windows on ARM, `setup` points at BtbN's native FFmpeg 8 build instead of installing winget's x64 one, and the Action's `install-ffmpeg` downloads the same SHA-256-pinned BtbN arm64 build CI uses; the Action is now also run on `windows-11-arm` (#596).
 - A hung `tasklist`, `taskkill` or `ffmpeg -version` can no longer freeze the server: those synchronous checks now time out after 10 s (a timed-out check never leads to a kill), and boot reaping decides which orphaned pids are its own recorders off the event loop, in parallel (#603).
+- Text matching (`find_text`, text waits, `search_recording`) folds accents and the Turkish dotted capital I, so `iptal` finds `İptal`; shortened marker labels, chapter titles, step-guide labels, log lines and index snippets no longer cut an emoji in half (#607, in part).
 
 ## [0.71.2] - 2026-12-13
 

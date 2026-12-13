@@ -47,6 +47,12 @@ describe("OCR helpers (#117)", () => {
     expect(merged.map((l) => l.text)).toEqual(["Settings >", "OPENAI-APl-KEY=sk"]);
   });
 
+  it("folds Turkish dotted I and accents, and matches across them (#607)", () => {
+    expect(normalizeForMatch("İPTAL")).toBe(normalizeForMatch("iptal"));
+    expect(normalizeForMatch("Café")).toBe(normalizeForMatch("cafe"));
+    expect(findMatches([line([word("İptal", 0), word("Tamam", 60)])], "iptal").map((m) => m.text)).toEqual(["İptal"]);
+  });
+
   it("normalizes the engine's usual confusions", () => {
     expect(normalizeForMatch("OPENAI_API_KEY")).toBe(normalizeForMatch("OPENAI-APl-KEY"));
     expect(normalizeForMatch("t0ken")).toBe(normalizeForMatch("TOKEN"));

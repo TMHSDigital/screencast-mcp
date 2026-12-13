@@ -20,6 +20,7 @@ import type { Cue } from "./captions.js";
 import { cutShift } from "./timeline.js";
 import { existingSidecarPath } from "./sidecars.js";
 import { r3 } from "./num.js";
+import { sliceText } from "./text.js";
 
 export interface Marker {
   /** Video seconds. */
@@ -73,7 +74,7 @@ export function markerTimeSec(videoStartMs: number, nowMs: number): number {
 /** One line, collapsed whitespace, bounded length. */
 export function cleanLabel(label: string, max = MAX_LABEL): string {
   const s = label.replace(/\s+/g, " ").trim();
-  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+  return s.length > max ? `${sliceText(s, max - 1).trimEnd()}…` : s;
 }
 
 /** Add a marker in time order (after any at the same time). Pure. */
@@ -287,7 +288,7 @@ function cueTitle(text: string, max = 60): string {
   // run of unclosed "<" is linear, not quadratic.
   const s = text.replace(/<[^<>]+>/g, "").replace(/\s+/g, " ").trim();
   if (s.length <= max) return s;
-  const cut = s.slice(0, max);
+  const cut = sliceText(s, max);
   const space = cut.lastIndexOf(" ");
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
