@@ -133,6 +133,7 @@ change the version releases nothing (the docs site deploys on its own).
   `## Unreleased` above it, and run `npm version <patch|minor|major> --no-git-tag-version`.
   Before 1.0, `feat:` bumps the minor version and everything else the patch; a
   breaking change also bumps the minor and is called out under `### Changed`.
+- **Dependency tree.** The package job turns `package-lock.json` into `npm-shrinkwrap.json` before `npm pack`, so the npm package installs the same runtime tree CI tested and `npm audit` checked. A transitive security fix therefore ships only after a lockfile bump and a release.
 - **Release notes.** The GitHub Release body is that version's CHANGELOG
   section, so write entries for users. GitHub's generated notes are only a
   fallback when the section is missing.

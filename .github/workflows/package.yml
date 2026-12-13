@@ -52,8 +52,13 @@ jobs:
       - name: Pack
         run: |
           set -euo pipefail
+          # Ship the tested, audited tree (#606): the lockfile becomes
+          # npm-shrinkwrap.json, which npm packs and installs from, so users
+          # get the same runtime deps this job ran and npm audit checked.
+          npm shrinkwrap --ignore-scripts
           mkdir -p pkg
           npm pack --pack-destination pkg
+          tar -tzf pkg/*.tgz | grep -qx 'package/npm-shrinkwrap.json' || { echo "::error::npm-shrinkwrap.json is not in the package"; exit 1; }
           ls -l pkg
       - if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
