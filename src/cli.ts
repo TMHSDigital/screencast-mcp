@@ -1151,12 +1151,11 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
 }
 
 /** Most frames the secret scan reads, spread over the recording. */
-const REDACT_SCAN_FRAMES = 120;
 
 /**
  * A copy of the recording with on-screen secrets blurred (#322), for the GIF
- * and contact sheet: find_text scans it for the secret pattern (whole lines,
- * as bug_report does) and redact_region blurs each match while it shows.
+ * and contact sheet: the pipeline's redact step scans it for the secret
+ * pattern (whole lines, as bug_report does) and boxes each while it shows.
  * Returns null when nothing was found (the original is used) and throws the
  * scan's failure, so evidence is never shared unredacted by mistake.
  */
@@ -1168,29 +1167,25 @@ async function redactCopy(
   outDir: string,
   warn: (msg: string) => void,
 ): Promise<{ path: string; regions: number } | null> {
-  const every = Math.max(1, Math.ceil((durationSec ?? 0) / REDACT_SCAN_FRAMES));
-  const found = await mustCall(client, "find_text", {
+  // The pipeline's redact step: the same scan, density and boxes as
+  // bug_report and pipeline { redact { secrets } } (#576).
+  void durationSec;
+  const output = join(outDir, ".redacted.mp4");
+  const out = await mustCall(client, "pipeline", {
     input: recording,
-    scanEverySec: every,
-    maxFrames: REDACT_SCAN_FRAMES,
-    query: secretQuery(pattern),
-    regex: true,
-    redact: true,
-    returnImage: false,
-  });
-  const regions = Array.isArray(found.redactRegions) ? (found.redactRegions as Array<Record<string, unknown>>) : [];
-  if (regions.length === 0) return null;
-  const out = await mustCall(client, "redact_region", {
-    input: recording,
-    regions,
     // Solid boxes: the redacted render replaces the recording, and a blur
     // can sometimes be read back.
-    style: "box",
-    output: join(outDir, ".redacted.mp4"),
+    steps: [{ op: "redact", secrets: pattern ? secretQuery(pattern) : true, style: "box" }],
+    output,
     overwrite: true,
   });
-  warn(`covered ${regions.length} on-screen secret region(s) in the recording and the shared files`);
-  return { path: String(out.outputPath), regions: regions.length };
+  const found = typeof out.secretsFound === "number" ? out.secretsFound : 0;
+  if (found === 0) {
+    rmSync(output, { force: true });
+    return null;
+  }
+  warn(`covered ${found} on-screen secret region(s) in the recording and the shared files`);
+  return { path: String(out.outputPath), regions: found };
 }
 
 /** OCR the same window the GIF covers for error lines (the tail, or around

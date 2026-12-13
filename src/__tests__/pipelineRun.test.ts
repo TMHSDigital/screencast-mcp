@@ -21,6 +21,11 @@ vi.mock("../utils/ocrScan.js", async (orig) => ({
     return {};
   },
   scanMatches: () => ({ redactRegions: scan.hits }),
+  // The one secret scan (#576): the window it was asked for, and the hits.
+  scanSecrets: async (_input: string, opts: { range?: { start: number; duration: number } }) => {
+    scan.opts = opts;
+    return { regions: scan.hits, step: 1, extraRead: 0 };
+  },
 }));
 vi.mock("../utils/track.js", async (orig) => ({
   ...(await orig<typeof import("../utils/track.js")>()),

@@ -52,3 +52,19 @@ describe("scanVideoFrames extra times and phase (#564)", () => {
     }
   });
 });
+
+describe("scanSecrets (#576)", () => {
+  it("reads 60 frames by default and boxes whole matching lines", async () => {
+    const { scanSecrets, SECRET_SCAN_FRAMES } = await import("../utils/ocrScan.js");
+    expect(SECRET_SCAN_FRAMES).toBe(60);
+    const dir = mkdtempSync(join(tmpdir(), "sc-scan-"));
+    try {
+      // 100 s at 60 frames: one sample every 2 s, the dense path.
+      const r = await scanSecrets("v.mp4", { pattern: "token=", durationSec: 100 }, dir);
+      expect(r.step).toBeCloseTo(2, 0);
+      expect(r.regions).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

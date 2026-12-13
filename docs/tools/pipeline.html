@@ -363,6 +363,8 @@
         <tbody>
           <tr id="out-processes"><td><a class="param-link" href="#out-processes"><code>processes</code></a> <span class="req">always</span></td><td><code class="type">integer</code></td><td>Number of ffmpeg runs the pipeline needs.</td></tr>
           <tr id="out-steps"><td><a class="param-link" href="#out-steps"><code>steps</code></a> <span class="req">always</span></td><td><code class="type">string[]</code></td><td>One line per step, saying what it does.</td></tr>
+          <tr id="out-outputPath"><td><a class="param-link" href="#out-outputPath"><code>outputPath</code></a></td><td><code class="type">string</code></td><td>The rendered file.</td></tr>
+          <tr id="out-secretsFound"><td><a class="param-link" href="#out-secretsFound"><code>secretsFound</code></a></td><td><code class="type">integer</code></td><td>How many on-screen secret regions a <code>redact { secrets }</code> step covered; absent when no scan ran.</td></tr>
         </tbody>
       </table>
       </div>

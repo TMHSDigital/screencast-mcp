@@ -244,6 +244,8 @@ export const OUTPUT_DOCS = {
   pipeline: {
     processes: "Number of ffmpeg runs the pipeline needs.",
     steps: "One line per step, saying what it does.",
+    outputPath: "The rendered file.",
+    secretsFound: "How many on-screen secret regions a `redact { secrets }` step covered; absent when no scan ran.",
   },
   timeline: {
     durationSec: "Length of the finished video in seconds.",

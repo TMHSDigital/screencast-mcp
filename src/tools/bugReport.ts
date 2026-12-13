@@ -13,7 +13,7 @@ import { exportAnimation } from "../utils/animExport.js";
 import { DEFAULT_MAX_BYTES, type AnimFormat } from "../utils/anim.js";
 import { markersOrChapters } from "../utils/chapters.js";
 import { evenTimes, DEFAULT_SHEET_COUNT, DEFAULT_TILE_WIDTH, renderContactSheet } from "../utils/sheet.js";
-import { scanVideoFrames, scanMatches, type VideoScan, DEFAULT_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
+import { scanVideoFrames, secretRegions, type VideoScan, SECRET_SCAN_FRAMES, MAX_SCAN_FRAMES } from "../utils/ocrScan.js";
 import { parseEventsJsonl } from "../utils/events.js";
 import { ocrStatus, parseFfmpegVersion, versionTextAsync } from "../utils/capabilities.js";
 import { getMonitors } from "../utils/monitors.js";
@@ -33,7 +33,6 @@ import {
   errorFindings,
   logExcerpt,
   perfLines,
-  mergeRedactions,
   reconstructSteps,
   type BugReportData,
 } from "../utils/bugReport.js";
@@ -65,7 +64,7 @@ const inputSchema = {
   regions: z.array(redactRegionSchema).optional().describe("Extra boxes (video px; start/end on the clip clock)."),
   errorPattern: z.string().optional().describe("Error-line regex."),
   scanEverySec: z.number().positive().optional().describe(`OCR every N s (default ${DEFAULT_SCAN_EVERY_SEC}).`),
-  maxFrames: z.number().int().min(1).max(MAX_SCAN_FRAMES).optional().describe(`Scan frame cap (default ${DEFAULT_SCAN_FRAMES}).`),
+  maxFrames: z.number().int().min(1).max(MAX_SCAN_FRAMES).optional().describe(`Scan frame cap (default ${SECRET_SCAN_FRAMES}).`),
   gif: z.boolean().optional().describe("Also export a GIF (default true)."),
   keepAudio: z.boolean().optional().describe("Keep the recording's sound in the clip (default false: sound is not scanned or redacted)."),
   maxBytes: z.number().int().min(10_000).optional().describe(`GIF size budget (default ${DEFAULT_MAX_BYTES}).`),
@@ -163,7 +162,7 @@ export function register(server: McpServer): void {
               source.path,
               {
                 everySec: args.scanEverySec ?? DEFAULT_SCAN_EVERY_SEC,
-                maxFrames: args.maxFrames ?? DEFAULT_SCAN_FRAMES,
+                maxFrames: args.maxFrames ?? SECRET_SCAN_FRAMES,
                 range: { start: window.start, duration: clipLen },
               },
               work,
@@ -178,7 +177,8 @@ export function register(server: McpServer): void {
           } else {
             warnings.push("Windows OCR is unavailable, so no error text was read.");
           }
-          const found = scan && redact ? mergeRedactions(scanMatches(scan, secretPattern, true, "line").redactRegions) : [];
+          // The same boxes the pipeline and the CLI cover (#576).
+          const found = scan && redact ? secretRegions(scan, secretPattern) : [];
           const regions = [...found, ...(args.regions ?? [])];
           const errors = scan ? errorFindings(scan.frames, args.errorPattern ?? DEFAULT_ERROR_PATTERN, redact ? secretPattern : null) : [];
           extra.signal.throwIfAborted();

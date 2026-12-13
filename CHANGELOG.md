@@ -11,6 +11,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - `trim`, `speed`, `cut_idle` and `cut_by_transcript` carry the recording's event log, app log, perf samples and markers onto the output's clock, as the same edit in `pipeline` does, so `read_events`, `zoom { follow }`, `step_guide` and `bug_report` keep working on the result (#577, in part).
 
+### Changed
+
+- On-screen secret redaction runs one scan everywhere: `pipeline { redact { secrets } }`, `bug_report` and `record --redact-secrets` read 60 frames by default (was 30, 30 and 120), cover each matching line (the pipeline covered only the matched words), and the CLI now redacts through the pipeline step, so it also reads scene changes. The pipeline result reports `secretsFound` (#576).
+
 ## [0.72.0] - 2026-12-13
 
 ### Upgrade notes

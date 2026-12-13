@@ -4397,7 +4397,7 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 500
+                        "maxLength": 2000
                       }
                     ]
                   },
@@ -6696,7 +6696,7 @@
           "exclusiveMinimum": 0
         },
         "maxFrames": {
-          "description": "Scan frame cap (default 30).",
+          "description": "Scan frame cap (default 60).",
           "type": "integer",
           "minimum": 1,
           "maximum": 120

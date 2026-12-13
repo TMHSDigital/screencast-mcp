@@ -257,3 +257,61 @@ export function scanMatches(
 /** Default and largest frame count for a whole-clip scan (#204). */
 export const DEFAULT_SCAN_FRAMES = 30;
 export const MAX_SCAN_FRAMES = 120;
+
+/** True when two rectangles overlap by at least half of the smaller one. */
+function mostlyOverlap(a: TimedRect, b: TimedRect): boolean {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return false;
+  return w * h >= 0.5 * Math.min(a.width * a.height, b.width * b.height);
+}
+
+/**
+ * Fold the scan's per-sample boxes into fewer, longer ones: a secret that
+ * stays on screen gives one box per sample, each overlapping the next in time
+ * and place. Boxes that mostly overlap and whose windows touch become their
+ * union (covering more, never less). Pure.
+ */
+export function mergeRedactions(regions: TimedRect[]): TimedRect[] {
+  const out: TimedRect[] = [];
+  for (const r of [...regions].sort((a, b) => a.start - b.start)) {
+    const into = out.find((o) => r.start <= o.end && mostlyOverlap(o, r));
+    if (!into) {
+      out.push({ ...r });
+      continue;
+    }
+    const x = Math.min(into.x, r.x);
+    const y = Math.min(into.y, r.y);
+    into.width = Math.max(into.x + into.width, r.x + r.width) - x;
+    into.height = Math.max(into.y + into.height, r.y + r.height) - y;
+    into.x = x;
+    into.y = y;
+    into.start = Math.min(into.start, r.start);
+    into.end = Math.max(into.end, r.end);
+  }
+  return out;
+}
+
+/** How many frames a whole-clip secret scan reads by default, for the
+ * pipeline, bug_report and the CLI alike (#576). */
+export const SECRET_SCAN_FRAMES = 60;
+
+/** The boxes to cover for `pattern` in a scan: each matching line, merged
+ * across neighbouring samples (#576). Pure. */
+export function secretRegions(scan: Pick<VideoScan, "frames" | "step" | "end">, pattern: string): TimedRect[] {
+  return mergeRedactions(scanMatches(scan, pattern, true, "line").redactRegions);
+}
+
+/** One secret scan for every caller (#576): the density rule, scene-change
+ * extras and the line-scoped, merged boxes. */
+export async function scanSecrets(
+  input: string,
+  opts: { pattern: string; range?: { start: number; duration: number }; durationSec: number; maxFrames?: number; extraTimes?: readonly number[]; language?: string },
+  work: string,
+  signal?: AbortSignal,
+): Promise<{ regions: TimedRect[]; step: number; extraRead: number }> {
+  const maxFrames = opts.maxFrames ?? SECRET_SCAN_FRAMES;
+  const everySec = Math.max(1, Math.ceil((opts.range?.duration ?? opts.durationSec) / maxFrames));
+  const scan = await scanVideoFrames(input, { everySec, maxFrames, ...(opts.range && { range: opts.range }), ...(opts.extraTimes && { extraTimes: opts.extraTimes }), language: opts.language }, work, signal);
+  return { regions: secretRegions(scan, opts.pattern), step: scan.step, extraRead: scan.extraRead ?? 0 };
+}

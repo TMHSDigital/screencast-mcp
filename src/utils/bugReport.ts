@@ -11,7 +11,10 @@ import { ScreencastError } from "./errors.js";
 import { markerTime, type Marker } from "./chapters.js";
 import { findMatches, normalizeForMatch, type OcrLine } from "./ocr.js";
 import { maskSecrets } from "./secrets.js";
-import type { TimedRect } from "./ocrScan.js";
+import { mergeRedactions } from "./ocrScan.js";
+
+/** Moved to ocrScan.ts with the shared secret scan (#576); re-exported. */
+export { mergeRedactions };
 import { formatTimecode } from "./sheet.js";
 import type { ReproStep } from "./steps.js";
 import { summarizePerf, type PerfSample } from "./perf.js";
@@ -85,39 +88,7 @@ export function clipWindow(
 // The step builder is shared with step_guide (#172); re-exported so callers keep importing it from here.
 export { reconstructSteps, type ReproStep, type StepAction } from "./steps.js";
 
-/** True when two rectangles overlap by at least half of the smaller one. */
-function mostlyOverlap(a: TimedRect, b: TimedRect): boolean {
-  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-  if (w <= 0 || h <= 0) return false;
-  return w * h >= 0.5 * Math.min(a.width * a.height, b.width * b.height);
-}
 
-/**
- * Fold the scan's per-sample boxes into fewer, longer ones: a secret that
- * stays on screen gives one box per sample, each overlapping the next in time
- * and place. Boxes that mostly overlap and whose windows touch become their
- * union (covering more, never less). Pure.
- */
-export function mergeRedactions(regions: TimedRect[]): TimedRect[] {
-  const out: TimedRect[] = [];
-  for (const r of [...regions].sort((a, b) => a.start - b.start)) {
-    const into = out.find((o) => r.start <= o.end && mostlyOverlap(o, r));
-    if (!into) {
-      out.push({ ...r });
-      continue;
-    }
-    const x = Math.min(into.x, r.x);
-    const y = Math.min(into.y, r.y);
-    into.width = Math.max(into.x + into.width, r.x + r.width) - x;
-    into.height = Math.max(into.y + into.height, r.y + r.height) - y;
-    into.x = x;
-    into.y = y;
-    into.start = Math.min(into.start, r.start);
-    into.end = Math.max(into.end, r.end);
-  }
-  return out;
-}
 
 export interface ErrorFinding {
   /** The OCR'd line, with secrets masked. */

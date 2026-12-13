@@ -78,7 +78,7 @@ describe("record's tool calls match the tools' schemas (#501)", () => {
       stop_recording: { sessionId: "s1", status: "stopped", outputPath: join(outDir, "rec.mp4"), durationSec: 120 },
       save_replay: { sessionId: "s1", outputPath: join(outDir, "recording.mp4"), durationSec: 20 },
       find_text: { matchCount: 1, matches: [], redactRegions: [{ x: 10, y: 20, width: 30, height: 12 }] },
-      redact_region: { outputPath: join(outDir, ".redacted.mp4") },
+      pipeline: { outputPath: join(outDir, ".redacted.mp4"), processes: 1, steps: ["redact"], secretsFound: 1 },
       trim: { outputPath: join(outDir, ".ocr-tail.mp4") },
       export_gif: { outputPath: join(outDir, "evidence.gif") },
       contact_sheet: { outputPath: join(outDir, "contact-sheet.png") },
@@ -88,7 +88,7 @@ describe("record's tool calls match the tools' schemas (#501)", () => {
       async call(name, args) {
         calls.push({ name, args });
         // The redacted render replaces the recording, so it has to exist.
-        if (name === "redact_region") writeFileSync(join(outDir, ".redacted.mp4"), "");
+        if (name === "pipeline") writeFileSync(join(outDir, ".redacted.mp4"), "");
         const answer = answers[name];
         if (!answer) return { isError: true, text: `the fake has no answer for ${name}`, structured: undefined };
         const structured = new Proxy(answer, {
@@ -114,14 +114,14 @@ describe("record's tool calls match the tools' schemas (#501)", () => {
     return { calls, reads, err: err.join("") };
   }
 
-  it("covers all nine tools, with arguments their input schemas accept and results their output schemas declare", async () => {
+  it("covers all nine tools (redaction through pipeline, #576), with arguments their input schemas accept and results their output schemas declare", async () => {
     const full = await run({ gif: true, contactSheet: true, ocrErrors: true, redactSecrets: true, bugReport: true, lastSec: 30, events: true, perf: true, logs: ["app.log"], audio: true }, 1);
     const replay = await run({ replaySec: 20, artifacts: "always", gif: false, contactSheet: false, ocrErrors: false, redactSecrets: false }, 0);
     const calls = [...full.calls, ...replay.calls];
     const reads = [...full.reads, ...replay.reads];
 
     expect([...new Set(calls.map((c) => c.name))].sort()).toEqual(
-      ["bug_report", "contact_sheet", "export_gif", "find_text", "redact_region", "save_replay", "start_recording", "stop_recording", "trim"],
+      ["bug_report", "contact_sheet", "export_gif", "find_text", "pipeline", "save_replay", "start_recording", "stop_recording", "trim"],
     );
     // A call the fake could not answer would show here as a warning.
     expect(full.err + replay.err).not.toMatch(/the fake has no answer/);

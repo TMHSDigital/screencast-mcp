@@ -37,7 +37,7 @@ import { applyOverrides, isBuiltinRecipe, recipeSteps, savedRecipe } from "./rec
 import { readEditSpec, retargetSteps, sourceChange, type RetargetMode } from "./editSpec.js";
 import { assertReplaceAllowed, samePath } from "./paths.js";
 import { assertArgPaths } from "./argPaths.js";
-import { DEFAULT_SCAN_FRAMES, scanMatches, scanVideoFrames } from "./ocrScan.js";
+import { DEFAULT_SCAN_FRAMES, scanMatches, scanSecrets, scanVideoFrames } from "./ocrScan.js";
 import { previewSheetPath } from "./sheet.js";
 import { DEFAULT_SECRET_PATTERN } from "./secrets.js";
 import { loadBadges, prepareKeystrokeAssets } from "./keystrokes.js";
@@ -77,6 +77,8 @@ export interface PipelineArgs {
 
 /** What a call asks for, once args, a recipe and an edit spec are merged. */
 export interface PipelineRequest {
+  /** Secret regions the redact scan found, when one ran (#576). */
+  secretsFound?: number;
   input: string;
   info: MediaInfo;
   src: SourceInfo;
@@ -485,19 +487,14 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
           const range = total > 0 ? trimWindow(lead, total) : null;
           const shift = range ? 0 : offset;
           const later = firstCut < 0 ? [] : clockOps(before.slice(firstCut), range?.duration ?? null);
-          const everySec = Math.max(1, Math.ceil((range?.duration ?? total) / DEFAULT_SCAN_FRAMES));
           // Every new screen is read at least once: the scene changes too,
           // not only the even grid (#564).
           const scenes = await sceneTimes(req.input, range, signal);
-          const scan = await scanVideoFrames(
-            req.input,
-            { everySec, maxFrames: DEFAULT_SCAN_FRAMES, ...(range && { range }), extraTimes: scenes },
-            scanDir,
-            signal,
-          );
-          density.push(`every ${Math.round(scan.step * 10) / 10}s${scan.extraRead ? ` plus ${scan.extraRead} scene change(s)` : ""}`);
           const pattern = typeof s.secrets === "string" ? s.secrets : DEFAULT_SECRET_PATTERN;
-          for (const r of scanMatches(scan, pattern, true).redactRegions) {
+          // The one secret scan bug_report and the CLI use too (#576).
+          const scan = await scanSecrets(req.input, { pattern, durationSec: total, ...(range && { range }), extraTimes: scenes }, scanDir, signal);
+          density.push(`every ${Math.round(scan.step * 10) / 10}s${scan.extraRead ? ` plus ${scan.extraRead} scene change(s)` : ""}`);
+          for (const r of scan.regions) {
             if (r.end - shift <= 0) continue;
             // Null: the hit is only on screen in time a cut (or a later trim) removes.
             const when = mapWindow(Math.max(0, r.start - shift), r.end - shift, later);
@@ -517,6 +514,7 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     if (regions.length > 0) out.push({ ...s, regions });
   }
   if (scanned) {
+    req.secretsFound = found;
     const how = density.length > 0 ? ` (read ${density.join("; ")})` : "";
     req.warnings.push(found > 0 ? `Covered ${found} on-screen secret region(s)${how}.` : `No on-screen secrets found${how}.`);
   }

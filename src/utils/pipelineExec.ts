@@ -64,6 +64,8 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       ...(assets.fallbackFonts.length > 0 && { fallbackFonts: assets.fallbackFonts }),
       ...(chapters.length > 0 && { chapters }),
       ...(plan.export && { encode: plan.export.summary }),
+      // How many secret regions a redact { secrets } scan covered (#576).
+      ...(req.secretsFound !== undefined && { secretsFound: req.secretsFound }),
     };
     const warnings = () => (req.warnings.length > 0 ? { warnings: req.warnings } : {});
     if (dryRun) {

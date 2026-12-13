@@ -432,12 +432,13 @@ describe("runRecord evidence", () => {
       {
         start_recording: { sessionId: "s1", outputPath: rec },
         stop_recording: { sessionId: "s1", status: "stopped", outputPath: rec, durationSec: 20 },
-        find_text: new Error("OCR is not available"),
+        pipeline: new Error("OCR is not available"),
       },
       1,
       { redactSecrets: true, ocrErrors: true, bugReport: true },
     );
-    expect(r.calls.filter((c) => c.name === "find_text")).toHaveLength(1);
+    expect(r.calls.filter((c) => c.name === "pipeline")).toHaveLength(1);
+    expect(r.calls.some((c) => c.name === "find_text")).toBe(false);
     expect(r.calls.some((c) => c.name === "bug_report")).toBe(false);
     expect(r.evidence.errors ?? null).toBeNull();
   });
@@ -446,22 +447,22 @@ describe("runRecord evidence", () => {
     const { rec, red } = media();
     writeFileSync(`${rec}.logs.jsonl`, JSON.stringify({ t: 1, source: "app.log", line: `auth ${FAKE_TOKEN}` }) + "\n");
     writeFileSync(`${rec}.events.jsonl`, JSON.stringify({ t: 2, type: "focus", app: "a.exe", title: `token ${FAKE_TOKEN}` }) + "\n");
-    const regions = [{ x: 10, y: 20, width: 100, height: 12, start: 1, end: 4 }];
     const r = await run(
       {
         start_recording: { sessionId: "s1", outputPath: rec },
         stop_recording: { sessionId: "s1", status: "stopped", outputPath: rec, durationSec: 600 },
-        find_text: { matches: [], redactRegions: regions },
-        redact_region: { outputPath: red },
+        pipeline: { outputPath: red, secretsFound: 1 },
         export_gif: { outputPath: "evidence.gif" },
         contact_sheet: { outputPath: "contact-sheet.png" },
       },
       1,
       { redactSecrets: true, secretPattern: "sk-[a-z]+" },
     );
-    // A 600 s recording is sampled every 5 s to stay within 120 frames.
-    expect(r.calls.find((c) => c.name === "find_text")?.args).toMatchObject({ input: rec, query: secretQuery("sk-[a-z]+"), regex: true, redact: true, scanEverySec: 5 });
-    expect(r.calls.find((c) => c.name === "redact_region")?.args).toMatchObject({ input: rec, regions, style: "box" });
+    // The pipeline's redact step: the one secret scan (#576).
+    expect(r.calls.find((c) => c.name === "pipeline")?.args).toMatchObject({
+      input: rec,
+      steps: [{ op: "redact", secrets: secretQuery("sk-[a-z]+"), style: "box" }],
+    });
     expect(readFileSync(rec, "utf8")).toBe("covered frames");
     expect(existsSync(red)).toBe(false);
     expect(r.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: rec });
@@ -480,17 +481,17 @@ describe("runRecord evidence", () => {
   it("--redact-secrets keeps the recording as is when nothing is found, and leaves it out when the scan fails", async () => {
     const clean = media();
     const ok = await run(
-      { start_recording: { sessionId: "s1", outputPath: clean.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: clean.rec, durationSec: 5 }, find_text: { redactRegions: [] }, export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
+      { start_recording: { sessionId: "s1", outputPath: clean.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: clean.rec, durationSec: 5 }, pipeline: { outputPath: "unused.mp4", secretsFound: 0 }, export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
       1,
       { redactSecrets: true },
     );
-    expect(ok.calls.some((c) => c.name === "redact_region")).toBe(false);
+    expect(ok.calls.filter((c) => c.name === "pipeline")).toHaveLength(1);
     expect(ok.calls.find((c) => c.name === "export_gif")?.args).toMatchObject({ input: clean.rec });
     expect(ok.evidence.redactions).toBe(0);
     expect(readFileSync(clean.rec, "utf8")).toBe("raw frames");
     const bad = media();
     const broken = await run(
-      { start_recording: { sessionId: "s1", outputPath: bad.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: bad.rec, durationSec: 5 }, find_text: new Error("no OCR"), export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
+      { start_recording: { sessionId: "s1", outputPath: bad.rec }, stop_recording: { sessionId: "s1", status: "stopped", outputPath: bad.rec, durationSec: 5 }, pipeline: new Error("no OCR"), export_gif: { outputPath: "g.gif" }, contact_sheet: { outputPath: "c.png" } },
       1,
       { redactSecrets: true },
     );

@@ -1697,7 +1697,7 @@ Parameters:
 - `regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `errorPattern` (string): Error-line regex.
 - `scanEverySec` (number; > 0): OCR every N s (default 1).
-- `maxFrames` (integer; ≥ 1, ≤ 120): Scan frame cap (default 30).
+- `maxFrames` (integer; ≥ 1, ≤ 120): Scan frame cap (default 60).
 - `gif` (boolean): Also export a GIF (default true).
 - `keepAudio` (boolean): Keep the recording's sound in the clip (default false: sound is not scanned or redacted).
 - `maxBytes` (integer; ≥ 10000): GIF size budget (default 10000000).

@@ -61,7 +61,13 @@ export function register(server: McpServer): void {
         "audio, narrate, burn_subtitles, title_card, music, fade, freeze, reverse, color, transform, enhance, fps, overlay, text, then optionally export_preset or export_gif) in one ffmpeg pass: one re-encode, no " +
         "intermediate files. Prefer it over chaining edit tools; a recipe does the usual polish in one call.",
       inputSchema,
-      outputSchema: looseOutput({ processes: z.number().int(), steps: z.array(z.string()) }),
+      outputSchema: looseOutput({
+        processes: z.number().int(),
+        steps: z.array(z.string()),
+        // Declared because `screencast-mcp record --redact-secrets` reads them (#576).
+        outputPath: z.string().optional(),
+        secretsFound: z.number().int().optional(),
+      }),
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
