@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.72.0] - 2026-12-13
+
+### Upgrade notes
+
+- Saved `.edit.json` specs, `.timeline.json` specs and saved recipes are refused when they hold a field this version does not know, naming it, instead of rendering without it. Recipes may carry `version: 1`.
+- `extract_audio`, `export_gif` and `convert` refuse an `output` whose extension does not fit the format (for example `format: "wav"` into `a.mp3`); `export_gif` without `format` writes WebP for a `.webp` name.
+- `duration` on `assemble_highlights` and `xfade_transition`, and `transition` (seconds) on pipeline overlay layers, are deprecated in favour of `transitionSec`; the old names still work and return a warning.
+- Edits of odd-sized videos drop the last pixel column or row to reach the even size H.264 needs.
+- On Windows builds older than 19041 (Windows 10 2004), `window:` targets use gdigrab instead of Windows Graphics Capture.
+- The npm package ships `npm-shrinkwrap.json`, so it installs the dependency tree CI tested.
+
 ### Fixed
 
 - `doctor`'s declared output schema now lists every field it returns (`whisper`, `tts`, `stabilizer`, `gpu`, `exportEncoders`), so MCP clients see them, and setup's checklist is typed from that schema instead of a hand-written copy that could drift from it silently (#600).
