@@ -156,6 +156,14 @@ to open or close (#526); looking at a recording while it runs (#527); extra
 loopback devices and `record --args-env`; a webcam bubble that moves out of
 the way of clicks (#435).
 
+**More from one take** (0.72.0). `pipeline` exports several deliverables from
+one render (#562); replay buffers carry app logs and perf samples (#563); the
+secret scan reads every scene change and can verify its output (#564);
+`get_session` lists what was made from a recording (#565); `screen_diff`
+compares two moments (#561); look tools take a marker (#590); `compose
+alignClock` takes paused recordings (#591); `setup` adds Windsurf and Gemini
+CLI (#589).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)

@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { activeGrants, confirmCaptureMode } from "../utils/consent.js";
+import { doctorOutputSchema } from "../utils/doctorReport.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { packageVersion } from "../utils/packageRoot.js";
-import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
+import { READ_ONLY } from "../utils/toolSpec.js";
 import { detectFfmpeg, ffmpegBinaries, hasFilter, wgcAvailable, windowsBuild, WGC_MIN_BUILD, type FfmpegTools } from "../utils/ffmpeg.js";
 import { allowedOutputDirs, envAllowedDirs, homeRoot } from "../utils/paths.js";
 import {
@@ -30,27 +30,6 @@ import { exportEncoderList } from "../utils/export.js";
 import { findWhisperModel, whisperModelDir } from "../utils/captions.js";
 
 const serverVersion = packageVersion();
-
-const binary = z.looseObject({
-  found: z.boolean(),
-  path: z.string().nullable(),
-  version: z.string().nullable(),
-  major: z.number().nullable(),
-});
-
-const outputSchema = looseOutput({
-  ok: z.boolean(),
-  problems: z.array(z.string()),
-  server: z.looseObject({ version: z.string(), node: z.string(), platform: z.string(), arch: z.string(), windowsBuild: z.number().nullable().optional() }),
-  ffmpeg: binary.extend({ meetsFfmpeg8: z.boolean().nullable() }),
-  ffprobe: binary,
-  filters: z.record(z.string(), z.boolean()),
-  devices: z.looseObject({ gdigrab: z.boolean(), dshow: z.boolean() }),
-  wgc: z.looseObject({ available: z.boolean() }),
-  ocr: z.looseObject({ available: z.boolean(), language: z.string().nullable(), languages: z.array(z.string()) }),
-  storage: z.looseObject({ home: z.string(), homeExists: z.boolean() }),
-  env: z.record(z.string(), z.string().nullable()),
-});
 
 /** An error's message and hint on one line. */
 function errorText(err: unknown): string {
@@ -83,7 +62,7 @@ export function register(server: McpServer): void {
         "devices, Windows OCR, settings, and enabled toolsets; `problems` says what is missing and how to " +
         "fix it. Call on first use or when a tool reports a missing feature.",
       inputSchema: {},
-      outputSchema,
+      outputSchema: doctorOutputSchema,
       annotations: READ_ONLY,
     },
     async () => {
