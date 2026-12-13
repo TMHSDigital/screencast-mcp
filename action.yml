@@ -166,9 +166,20 @@ runs:
           if (Test-Path -LiteralPath $manifest) {
             $p = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
             $candidate = "$($p.name)@$($p.version)"
-            $published = npm view $candidate version 2>$null
-            if ($LASTEXITCODE -eq 0 -and $published) { $pkg = $candidate }
-            else { Write-Host "::warning::$candidate is not on npm (yet); using $($p.name)@latest." ; $pkg = "$($p.name)@latest" }
+            # Fall back to @latest only when npm says the version is not there
+            # (no output, or E404); a network or registry error is retried,
+            # then fails, rather than silently running another CLI (#606).
+            $published = $null; $missing = $false
+            for ($try = 1; $try -le 3; $try++) {
+              $out = npm view $candidate version 2>&1
+              $text = ($out | Out-String).Trim()
+              if ($LASTEXITCODE -eq 0) { if ($text) { $published = $text } else { $missing = $true }; break }
+              if ($text -match 'E404') { $missing = $true; break }
+              Start-Sleep -Seconds (2 * $try)
+            }
+            if ($published) { $pkg = $candidate }
+            elseif ($missing) { Write-Host "::warning::$candidate is not on npm (yet); using $($p.name)@latest." ; $pkg = "$($p.name)@latest" }
+            else { throw "npm view $candidate failed 3 times: $text. Set the package input to choose a version explicitly." }
           }
         }
         "package=$pkg" >> $env:GITHUB_OUTPUT

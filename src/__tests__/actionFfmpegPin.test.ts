@@ -30,6 +30,12 @@ describe("action.yml ffmpeg pin (#491)", () => {
     expect(action).toMatch(/\$env:RUNNER_ARCH -eq 'ARM64'/);
   });
 
+  it("falls back to @latest only when the version is not on npm, not on any npm error (#606)", () => {
+    expect(action).toMatch(/if \(\$text -match 'E404'\) \{ \$missing = \$true; break \}/);
+    expect(action).toMatch(/elseif \(\$missing\) \{ Write-Host "::warning::/);
+    expect(action).toMatch(/else \{ throw "npm view \$candidate failed 3 times/);
+  });
+
   it("no longer installs ffmpeg through Chocolatey", () => {
     expect(action).not.toMatch(/choco install/);
   });
