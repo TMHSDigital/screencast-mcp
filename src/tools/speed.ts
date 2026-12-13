@@ -59,9 +59,15 @@ export function register(server: McpServer): void {
       }
       const factor = args.factor!;
       if (args.interpolate && factor >= 1) throw new ScreencastError("interpolate is for slow motion (factor below 1).");
-      const ffArgs = buildSpeedArgs(args.input, output, factor, hasAudio, undefined, args.interpolate && {
-        filter: fpsFilter(fps ?? 30, args.interpolate, durationSec !== null ? durationSec / factor : null),
-      });
+      const ffArgs = buildSpeedArgs(
+        args.input,
+        output,
+        factor,
+        hasAudio,
+        undefined,
+        args.interpolate && { filter: fpsFilter(fps ?? 30, args.interpolate, durationSec !== null ? durationSec / factor : null) },
+        fps,
+      );
       // Progress follows the output; the timeout follows the input ffmpeg decodes (#237).
       await runEditJob(ffArgs, {
         output,

@@ -1,0 +1,75 @@
+/** #618/#626: video and audio stay the same length through freeze + reverse
+ * and through a whole-clip speed change. */
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { binaryWorks, runCapture, runFfmpeg } from "../../utils/ffmpeg.js";
+
+const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
+const AVAILABLE = binaryWorks(FFMPEG) && binaryWorks(FFPROBE);
+
+const home = mkdtempSync(join(tmpdir(), "sc-lengths-it-"));
+process.env.SCREENCAST_HOME = home;
+const p = (name: string) => join(home, name);
+
+async function streams(f: string): Promise<{ video: number; audio: number }> {
+  const r = await runCapture(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", f]);
+  const s = JSON.parse(r.stdout).streams as Array<{ codec_type: string; duration: string }>;
+  return Object.fromEntries(s.map((x) => [x.codec_type, Number(x.duration)])) as { video: number; audio: number };
+}
+
+describe.skipIf(!AVAILABLE)("stream lengths after time edits", { timeout: 240_000 }, () => {
+  let client: Client;
+  const src = p("src.mp4");
+  const src10 = p("src10.mp4");
+
+  beforeAll(async () => {
+    const { createServer } = await import("../../server.js");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(serverSide);
+    client = new Client({ name: "lengths-it", version: "0.0.0" });
+    await client.connect(clientSide);
+    for (const [out, rate] of [[src, 30], [src10, 10]] as const) {
+      await runFfmpeg([
+        "-y", "-f", "lavfi", "-i", `testsrc2=s=160x120:r=${rate}:d=10`, "-f", "lavfi", "-i", "sine=f=440:d=10:r=48000",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out,
+      ]);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await client?.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  async function pipeline(input: string, steps: unknown[], name: string) {
+    const output = p(name);
+    const res = await client.callTool({ name: "pipeline", arguments: { input, steps, output } });
+    expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    return streams(output);
+  }
+
+  it("freeze then reverse keeps the audio as long as the video (#618)", async () => {
+    const s = await pipeline(src, [{ op: "freeze", at: 3, duration: 2 }, { op: "reverse", start: 6, end: 8 }], "fr.mp4");
+    expect(s.video).toBeCloseTo(12, 1);
+    expect(Math.abs(s.audio - s.video)).toBeLessThan(0.1);
+  });
+
+  it("reverse twice keeps the audio as long as the video (#618)", async () => {
+    const s = await pipeline(src, [{ op: "reverse", start: 1, end: 3 }, { op: "reverse", start: 6, end: 8 }], "rr.mp4");
+    expect(Math.abs(s.audio - s.video)).toBeLessThan(0.1);
+  });
+
+  it("a whole-clip speed change adds no frames (#626)", async () => {
+    const s = await pipeline(src10, [{ op: "speed", factor: 2 }], "sp.mp4");
+    expect(s.video).toBeLessThanOrEqual(5.05);
+    const out = p("sp-tool.mp4");
+    const res = await client.callTool({ name: "speed", arguments: { input: src10, factor: 2, output: out } });
+    expect(res.isError).toBeFalsy();
+    expect((await streams(out)).video).toBeLessThanOrEqual(5.05);
+  });
+});

@@ -17,6 +17,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `backdrop` (and the pipeline backdrop step) works on videos with a rotation flag, such as phone clips, instead of failing with an odd-height encoder error (#613).
 - `concat` re-encodes clips that differ in rotation or sample aspect ratio instead of stream-copying them into a file that plays sideways or squeezed (#614).
 - Edits of odd-sized videos (an imported 321x241 clip, say) no longer fail with "Could not open encoder": `compress`, `speed`, `trim`, `redact_region`, `callout`, `overlay` and the other tools that write H.264 drop the last pixel column or row to reach the even size the encoder needs (#615).
+- A `pipeline` reverse after a freeze or after another reverse keeps the audio as long as the video, instead of ending about 1.9 s early (#618).
+- A whole-clip `speed` change (the tool and the pipeline step) no longer leaves two extra frames that ran the video past its audio and the reported duration (#626).
 
 ## [0.71.2] - 2026-12-13
 

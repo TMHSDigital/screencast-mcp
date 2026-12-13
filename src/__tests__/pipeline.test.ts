@@ -26,7 +26,7 @@ describe("planPipeline", () => {
   it("trims later in the chain with trim/atrim, on the timeline as it is at that step", () => {
     const p = plan([{ op: "speed", factor: 2 }, { op: "trim", start: 1, duration: 3 }]);
     const g = graphOf(p.args);
-    expect(g).toContain("[0:v]setpts=PTS/2[p0];[p0]trim=start=1:end=4,setpts=PTS-STARTPTS[p1]");
+    expect(g).toContain("[0:v]setpts=PTS/2,fps=30[p0];[p0]trim=start=1:end=4,setpts=PTS-STARTPTS[p1]");
     expect(g).toContain("[0:a]atempo=2,atrim=start=1:end=4,asetpts=PTS-STARTPTS[aout]");
     expect(p.durationSec).toBe(3);
   });

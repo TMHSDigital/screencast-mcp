@@ -129,7 +129,9 @@ export function reverseParts(
   if (e - start > MAX_REVERSE_SEC) throw new ScreencastError(`reverse at most ${MAX_REVERSE_SEC}s at a time (it holds every frame in memory).`);
   const build = (a: boolean) => {
     const [split, trim, pts, rev, cat] = a
-      ? ["asplit", "atrim", "asetpts", "areverse", "v=0:a=1"]
+      ? // areverse restamps by 1/sample-rate; an earlier audio concat leaves
+        // 1/1000000, which squeezed the reversed span into 0.1 s (#618).
+        ["asplit", "atrim", "asetpts", "asettb=1/sr,areverse", "v=0:a=1"]
       : ["split", "trim", "setpts", "reverse", "v=1:a=0"];
     const k = a ? `${tag}r` : `${tag}q`;
     const parts: string[] = [];

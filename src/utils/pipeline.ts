@@ -640,7 +640,9 @@ function planSpeed(s: Extract<PipelineStep, { op: "speed" }>, state: PlanState, 
   // Slow motion fills the stretched gaps with blended or synthesized frames
   // (#421), over the new length.
   const newDur = state.dur === null ? null : state.dur / factor;
-  const video = `setpts=PTS/${factor}${s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, newDur)}` : ""}`;
+  // A frame-rate step either way: without one the encoder pads the end by two frames (#626).
+  const rate = s.interpolate ? `,${fpsFilter(state.fps, s.interpolate, newDur)}` : state.fps ? `,fps=${state.fps}` : "";
+  const video = `setpts=PTS/${factor}${rate}`;
   retime(state, chain, { video, audio: atempoChain(factor) }, { op: "speed", factor }, (d) => d / factor);
   state.summary.push(`speed x${factor}${s.interpolate ? `, ${s.interpolate} interpolated` : ""}`);
 }

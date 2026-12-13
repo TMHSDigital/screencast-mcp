@@ -320,11 +320,14 @@ export function buildSpeedArgs(
   hasAudio: boolean,
   quality: Quality = DEFAULT_EDIT_QUALITY,
   interpolate?: { filter: string } | undefined,
+  fps?: number | null,
 ): string[] {
   if (!Number.isFinite(factor) || factor <= 0) {
     throw new ScreencastError("speed factor must be a positive number.");
   }
-  const args = ["-y", "-i", input, "-filter:v", `setpts=PTS/${factor}${interpolate ? `,${interpolate.filter}` : ""}`];
+  // Without a frame-rate step the encoder pads the end by two frames (#626).
+  const rate = interpolate ? `,${interpolate.filter}` : fps && fps > 0 ? `,fps=${fps}` : "";
+  const args = ["-y", "-i", input, "-filter:v", `setpts=PTS/${factor}${rate}`];
   if (hasAudio) args.push("-filter:a", atempoChain(factor));
   args.push(...encodeTail({ quality, audio: hasAudio ? "aac" : "none", bitrate: null }), ...DROP_CHAPTERS, output);
   return args;
