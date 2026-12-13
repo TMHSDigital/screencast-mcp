@@ -115,6 +115,8 @@ export function register(server: McpServer): void {
         durationSec: z.number().nullable(),
         // Declared because `screencast-mcp record` reads it (#501).
         endReason: z.string().nullable().optional(),
+        // Why a capture that had already ended failed (#570); record reads it too.
+        error: z.string().optional(),
       }),
       annotations: STOPS_SESSION,
     },
@@ -173,6 +175,8 @@ export function register(server: McpServer): void {
             outputPath: record.outputPath,
             durationSec,
             endReason: record.endReason ?? null,
+            // The capture's own error (an ffmpeg stderr tail) when it crashed (#570).
+            ...(record.error ? { error: record.error } : {}),
             ...(look ? { preview: look.preview } : {}),
             note:
               record.endReason === "max_duration"

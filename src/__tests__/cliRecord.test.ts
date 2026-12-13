@@ -155,6 +155,18 @@ describe("runRecord evidence", () => {
 
   const started = { sessionId: "s1", outputPath: "rec.mp4" };
 
+  it("names the capture's own error when it crashed before the command ended (#570)", async () => {
+    const r = await run(
+      {
+        start_recording: started,
+        stop_recording: { sessionId: "s1", status: "failed", endReason: "crashed", outputPath: "rec.mp4", durationSec: 3, error: "ffmpeg exited with code 1:\nline a\n[gdigrab] Could not capture: the device went away" },
+      },
+      0,
+      { gif: false, contactSheet: false },
+    );
+    expect(r.evidence.warnings.join(" ")).toMatch(/failed at 3 s[\s\S]*Cause: .*device went away/);
+  });
+
   it("clears an earlier run's evidence before it starts, so a failed connect leaves none (#617)", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "sc-stale-"));
     dirs.push(outDir);
@@ -514,5 +526,15 @@ describe("runRecord evidence", () => {
     expect(r.code).toBe(3);
     expect(r.evidence).toMatchObject({ status: null, endReason: null, recording: null });
     expect(r.evidence.warnings[0]).toMatch(/recording did not start/);
+  });
+});
+
+describe("cliLogLine (#570)", () => {
+  it("prints warnings and worse, everything with SCREENCAST_CLI_VERBOSE", async () => {
+    const { cliLogLine } = await import("../cli.js");
+    expect(cliLogLine("error", "Recording r1 failed", {})).toBe("screencast-mcp [error]: Recording r1 failed\n");
+    expect(cliLogLine("warning", { message: "dropped 12 frames", sessionId: "r1" }, {})).toMatch(/\[warning\]: dropped 12 frames/);
+    expect(cliLogLine("info", "Saved", {})).toBeNull();
+    expect(cliLogLine("info", "Saved", { SCREENCAST_CLI_VERBOSE: "1" })).toMatch(/\[info\]: Saved/);
   });
 });

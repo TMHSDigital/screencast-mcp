@@ -26,6 +26,7 @@ export const OUTPUT_DOCS = {
     durationSec: "Length of the recording in seconds; null when nothing was recorded or it could not be read.",
     endReason:
       "For a session that had already ended, why: `max_duration`, `window_closed`, `crashed`, `shutdown` or `stopped`; null when unknown.",
+    error: "For a session that had already ended in a failure, the capture's own error (the end of ffmpeg's output); an unstarted arm's error.",
   },
   pause_recording: {
     status: "Always `paused`.",

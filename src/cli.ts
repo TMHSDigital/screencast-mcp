@@ -19,7 +19,7 @@ import { recordingSidecars } from "./utils/recordingFiles.js";
 import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ListRootsRequestSchema, LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { getClientRoots } from "./utils/paths.js";
 
 import { createServer } from "./server.js";
@@ -705,6 +705,12 @@ export async function connect(): Promise<ToolClient> {
   // Every toolset: SCREENCAST_TOOLSETS trims what an agent sees, not the CLI.
   await createServer({ toolsets: "all" }).connect(serverSide);
   const client = new Client({ name: "screencast-mcp-cli", version: VERSION });
+  // The server reports capture crashes, dropped frames and ffmpeg warnings
+  // as log messages; without a handler the SDK drops them (#570).
+  client.setNotificationHandler(LoggingMessageNotificationSchema, (n) => {
+    const line = cliLogLine(n.params.level, n.params.data);
+    if (line) process.stderr.write(line);
+  });
   await client.connect(clientSide);
   return {
     async call(name, args) {
@@ -723,6 +729,19 @@ export async function connect(): Promise<ToolClient> {
     },
     close: () => client.close(),
   };
+}
+
+const LOG_RANK: Record<string, number> = { debug: 0, info: 1, notice: 2, warning: 3, error: 4, critical: 5, alert: 6, emergency: 7 };
+
+/** A server log message as the CLI prints it on stderr: warnings and worse,
+ * or every level with SCREENCAST_CLI_VERBOSE=1; null when it is below that
+ * (#570). Pure but for the environment. */
+export function cliLogLine(level: string, data: unknown, env: NodeJS.ProcessEnv = process.env): string | null {
+  const verbose = /^(1|true|yes|on)$/i.test(env.SCREENCAST_CLI_VERBOSE?.trim() ?? "");
+  if (!verbose && (LOG_RANK[level] ?? 0) < LOG_RANK.warning!) return null;
+  const message =
+    typeof data === "string" ? data : data && typeof data === "object" && "message" in data ? String((data as { message: unknown }).message) : JSON.stringify(data);
+  return `screencast-mcp [${level}]: ${message}\n`;
 }
 
 /** The first sentence or line of a description, for one-line listings. Pure. */
@@ -851,6 +870,12 @@ export interface Evidence {
    * cover, around the first mark. */
   focus?: { t: number; label: string; start: number; duration: number };
   warnings: string[];
+}
+
+/** The last lines of a capture's error, kept short for a warning (#570).
+ * Pure. */
+export function captureCause(error: string, lines = 4): string {
+  return error.trim().split(/\r?\n/).filter((l) => l.trim()).slice(-lines).join(" | ").slice(0, 600);
 }
 
 /** The warning for a recording that did not last until the command ended
@@ -1011,7 +1036,9 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
           typeof stopped.endReason === "string" ? stopped.endReason : evidence.status === "stopped" ? "stopped" : null;
         // A saved buffer's length is not when the capture ended, so no "at N s".
         const early = earlyEndWarning(evidence.status, evidence.endReason, replay ? null : evidence.durationSec);
-        if (early) warn(early);
+        // The capture's own reason, so CI says why and not only "crashed" (#570).
+        const cause = typeof stopped.error === "string" && stopped.error.trim() ? ` Cause: ${maskText(captureCause(stopped.error), opts.secretPattern)}` : "";
+        if (early) warn(`${early}${cause}`);
       } catch (err) {
         warn(`stop_recording failed: ${errorMessage(err)}`);
       }
