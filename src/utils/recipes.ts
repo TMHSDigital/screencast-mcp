@@ -13,6 +13,7 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { homeRoot } from "./paths.js";
 import { parseJsonText } from "./jsonText.js";
+import { droppedFields, unknownFieldsMessage } from "./unknownFields.js";
 
 export const RECIPES = ["pr_demo", "tutorial", "social_reel"] as const;
 type Recipe = (typeof RECIPES)[number];
@@ -31,7 +32,12 @@ interface SavedRecipe {
   path: string;
 }
 
+/** The recipe file format this server reads (#556). */
+export const RECIPE_VERSION = 1;
+
 const savedRecipeSchema = z.object({
+  /** The recipe format; a higher one is refused rather than half-read. */
+  version: z.number().int().positive().optional(),
   description: z.string().max(500).optional(),
   steps: z.array(pipelineStepSchema).min(1).max(100),
 });
@@ -72,10 +78,21 @@ export function loadSavedRecipes(dir: string = recipesDir()): { recipes: Map<str
       continue;
     }
     try {
-      const parsed = savedRecipeSchema.safeParse(parseJsonText(readFileSync(path, "utf8")));
+      const raw = parseJsonText(readFileSync(path, "utf8"));
+      const parsed = savedRecipeSchema.safeParse(raw);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         problems.push(`${file}: ${issue ? `${issue.path.join(".") || "(file)"}: ${issue.message}` : "not a recipe"}`);
+        continue;
+      }
+      if ((parsed.data.version ?? 1) > RECIPE_VERSION) {
+        problems.push(`${file}: recipe version ${parsed.data.version} is newer than this screencast-mcp reads (${RECIPE_VERSION}); update screencast-mcp.`);
+        continue;
+      }
+      // An unknown field would be dropped and the recipe render differently (#556).
+      const unknown = droppedFields(raw, parsed.data);
+      if (unknown.length > 0) {
+        problems.push(`${file}: ${unknownFieldsMessage("the recipe", unknown)}`);
         continue;
       }
       recipes.set(name, { name, ...(parsed.data.description ? { description: parsed.data.description } : {}), steps: parsed.data.steps, path });

@@ -19,6 +19,7 @@ import { sidecarPath } from "../utils/sidecars.js";
 import { STILL_OPS } from "../utils/stepEffects.js";
 import { assertReplaceAllowed } from "../utils/paths.js";
 import { parseJsonText } from "../utils/jsonText.js";
+import { droppedFields, unknownFieldsMessage } from "../utils/unknownFields.js";
 
 const clipSchema = z.object({
   file: z.string().min(1),
@@ -318,6 +319,9 @@ function mergeSpec(raw: Args): Args {
     const where = issue?.path.length ? issue.path.join(".") : "its args";
     throw new ScreencastError(`${raw.fromSpec} has an invalid ${where}: ${issue?.message ?? "not valid"}.`, "Fix or re-create the spec; its values are checked like a timeline call's.");
   }
+  // A field the schema would drop changes the render silently (#556).
+  const unknown = droppedFields(saved.args, checked.data);
+  if (unknown.length > 0) throw new ScreencastError(unknownFieldsMessage(raw.fromSpec, unknown));
   saved.args = checked.data as Args;
   // Paths in a spec come from disk, after the per-call check: hold them to the same rules.
   assertArgPaths(saved.args);

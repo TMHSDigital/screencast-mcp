@@ -44,6 +44,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - The stated minimum is now Windows 11 or Windows 10 version 2004 (build 19041). On an older build, `window:` targets use gdigrab instead of Windows Graphics Capture (rather than failing in ffmpeg), and `doctor` reports `server.windowsBuild` and names the older build as a problem. CI now also tests Windows on ARM with Node 24 (#597).
 - The npm package now ships `npm-shrinkwrap.json`, made from the lockfile when it is packed, so `npx @tmhs/screencast-mcp` installs the same runtime dependency tree CI tested and audited instead of resolving a fresh one (#606).
 - Transition lengths are named `transitionSec` everywhere: on `assemble_highlights`, `xfade_transition` and pipeline overlay layers (where `transition` stays the effect name, as on `timeline` clips) (#583).
+- Saved `.edit.json` specs, `.timeline.json` specs and saved recipes refuse fields this server does not know (from a newer screencast-mcp, or misspelled), naming each one, instead of dropping them and rendering differently. Recipe files may carry a `version` (1 today), and a newer one is refused (#556).
 
 ### Added
 

@@ -14,6 +14,7 @@ import { pipelineStepSchema, type PipelineStepInput } from "./pipelineStep.js";
 import { stepEffect } from "./stepEffects.js";
 import { sidecarPath } from "./sidecars.js";
 import { parseJsonText } from "./jsonText.js";
+import { droppedFields, unknownFieldsMessage } from "./unknownFields.js";
 
 export const EDIT_SPEC_VERSION = 1;
 
@@ -70,6 +71,9 @@ export function parseEditSpec(text: string, path = "the edit spec"): EditSpec {
     const where = issue?.path.length ? issue.path.join(".") : "its fields";
     throw new ScreencastError(`${path} has an invalid ${where}: ${issue?.message ?? "not valid"}.`, "Fix or re-create the spec; its values are checked like a pipeline call's.");
   }
+  // A field the schema would drop changes the render silently (#556).
+  const unknown = droppedFields({ steps: s.steps, encode: s.encode }, { steps: fields.data.steps, encode: fields.data.encode });
+  if (unknown.length > 0) throw new ScreencastError(unknownFieldsMessage(path, unknown));
   return { ...(s as EditSpec), ...fields.data };
 }
 
