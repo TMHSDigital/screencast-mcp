@@ -52,6 +52,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `screen_diff` compares two moments of a video: `aAt` and `bAt` take seconds or a marker label, and `b` defaults to `a`, so `screen_diff { a: "rec.mp4", aAt: 3.2, bAt: "Saved" }` diffs before and after a click inside one recording (#561).
 - `setup` configures Windsurf (`%USERPROFILE%\.codeium\windsurf\mcp_config.json`) and Gemini CLI (`%USERPROFILE%\.gemini\settings.json`) as well, detected by their folders or chosen with `--clients windsurf,gemini-cli`, keeping what each file already holds; the connect page has a section for each (#589).
 - `sample_frames`, `contact_sheet` and `read_events` take `marker` (with optional `before`/`after`, default 20 s and 10 s as in `bug_report`) to look around a marker instead of computing seconds, on a running recording too; `find_text` takes `marker` to read the frame at one (#590).
+- `get_session { outputs: true }` lists what was made from the recording (edits, GIFs, reports, and what was made from those), newest first, each with the tool, when, and its `.edit.json` when it has one, so a saved edit can be found again and re-rendered with `pipeline { fromEdit }` (#565).
 
 ### Deprecated
 

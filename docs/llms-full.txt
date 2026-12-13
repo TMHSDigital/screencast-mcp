@@ -216,6 +216,7 @@ Inspect a single recording session by id, including live status and whether its 
 Parameters:
 
 - `sessionId` (string; required): Session id returned by start_recording.
+- `outputs` (boolean): Also list what was made from the recording (edits, GIFs, reports), newest first.
 
 Minimal call:
 

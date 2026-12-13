@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { madeFrom } from "../utils/derived.js";
 import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
@@ -9,6 +10,7 @@ import { getStore } from "../context.js";
 
 const inputSchema = {
   sessionId: z.string().min(1).describe("Session id returned by start_recording."),
+  outputs: z.boolean().optional().describe("Also list what was made from the recording (edits, GIFs, reports), newest first."),
 };
 
 export function register(server: McpServer): void {
@@ -44,6 +46,8 @@ export function register(server: McpServer): void {
         ...record,
         alive: sessionAlive(record),
         fileExists: existsSync(record.outputPath),
+        // Saved edits can be found again and re-rendered with fromEdit (#565).
+        ...(args.outputs ? { outputs: madeFrom(record.outputPath) } : {}),
       });
     },
   );

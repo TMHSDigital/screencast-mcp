@@ -159,6 +159,34 @@ export function derivedFrom(video: string, root: string = homeRoot()): { files: 
   return { files: [...new Set(files)], dirs };
 }
 
+/** What was made from `video`, and from what was made from it, newest
+ * first (#565): each output with the tool, when, what it was made from, and
+ * its re-renderable .edit.json when it has one. Outputs that are gone or
+ * were rewritten since are left out. Read-only. */
+export function madeFrom(
+  video: string,
+  root: string = homeRoot(),
+): Array<{ path: string; tool: string; at: string; from: string; editSpec?: string }> {
+  const latest = new Map<string, DerivedEntry>();
+  for (const e of readDerived(root)) latest.set(key(e.output), e);
+  const entries = [...latest.values()];
+  const seen = new Set([key(video)]);
+  const queue = [key(video)];
+  const out: Array<{ path: string; tool: string; at: string; from: string; editSpec?: string }> = [];
+  while (queue.length > 0) {
+    const from = queue.shift()!;
+    for (const e of entries) {
+      if (key(e.source) !== from || seen.has(key(e.output))) continue;
+      seen.add(key(e.output));
+      queue.push(key(e.output));
+      if (!existsSync(e.output) || rewrittenSince(e.output, e.at)) continue;
+      const spec = `${e.output}.edit.json`;
+      out.push({ path: e.output, tool: e.tool, at: e.at, from: e.source, ...(existsSync(spec) ? { editSpec: spec } : {}) });
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
 /** Drop the notes about `paths` (as source or output) once they are deleted. */
 export function forgetDerived(paths: readonly string[], root: string = homeRoot()): void {
   const gone = new Set(paths.map(key));

@@ -531,6 +531,10 @@
           "type": "string",
           "minLength": 1,
           "description": "Session id returned by start_recording."
+        },
+        "outputs": {
+          "description": "Also list what was made from the recording (edits, GIFs, reports), newest first.",
+          "type": "boolean"
         }
       },
       "required": [
