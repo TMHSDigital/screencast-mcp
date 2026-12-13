@@ -885,6 +885,10 @@ const defaultRecordDeps: RecordDeps = { connect, run: runCommand, now: () => Dat
 export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps: RecordDeps = defaultRecordDeps): Promise<number> {
   const outDir = resolve(opts.outDir);
   mkdirSync(outDir, { recursive: true });
+  // What an earlier run left here would be read, and uploaded, as this run's (#617).
+  for (const stale of ["evidence.json", "evidence.gif", "contact-sheet.png", "bug-report"]) {
+    rmSync(join(outDir, stale), { recursive: true, force: true });
+  }
   const evidence: Evidence = {
     // The command can carry a token; evidence.json, the bug report title and
     // the Action's summary and PR comment all show this.

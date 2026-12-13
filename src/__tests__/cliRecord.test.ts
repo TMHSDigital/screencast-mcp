@@ -5,7 +5,7 @@
  * runRecord gets a fake MCP client, so nothing is captured.
  */
 import { afterEach, describe, it, expect } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -154,6 +154,26 @@ describe("runRecord evidence", () => {
   }
 
   const started = { sessionId: "s1", outputPath: "rec.mp4" };
+
+  it("clears an earlier run's evidence before it starts, so a failed connect leaves none (#617)", async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "sc-stale-"));
+    dirs.push(outDir);
+    for (const f of ["evidence.json", "evidence.gif", "contact-sheet.png"]) writeFileSync(join(outDir, f), "old");
+    mkdirSync(join(outDir, "bug-report"));
+    writeFileSync(join(outDir, "bug-report", "report.md"), "old");
+    await runRecord(
+      { ...recordOpts(["record", "--", "x"]), outDir },
+      { out: () => undefined, err: () => undefined },
+      {
+        connect: async () => {
+          throw new Error("no server");
+        },
+        run: async () => 0,
+        now: () => 0,
+      },
+    ).catch(() => undefined);
+    for (const f of ["evidence.json", "evidence.gif", "contact-sheet.png", "bug-report"]) expect(existsSync(join(outDir, f)), f).toBe(false);
+  });
 
   it("still returns the command's code and writes evidence.json when the recording cannot be deleted (#578)", async () => {
     // A folder in the recording's place: deleting it fails as a held file would.

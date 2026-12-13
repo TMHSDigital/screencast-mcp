@@ -19,6 +19,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - Edits of odd-sized videos (an imported 321x241 clip, say) no longer fail with "Could not open encoder": `compress`, `speed`, `trim`, `redact_region`, `callout`, `overlay` and the other tools that write H.264 drop the last pixel column or row to reach the even size the encoder needs (#615).
 - A `pipeline` reverse after a freeze or after another reverse keeps the audio as long as the video, instead of ending about 1.9 s early (#618).
 - A whole-clip `speed` change (the tool and the pipeline step) no longer leaves two extra frames that ran the video past its audio and the reported duration (#626).
+- `screencast-mcp record` and the Action clear `evidence.json`, `evidence.gif`, `contact-sheet.png` and `bug-report/` left in the output folder by an earlier run, so a run that fails before the command starts is reported as missing evidence instead of with the old run's (#617).
 
 ## [0.71.2] - 2026-12-13
 
