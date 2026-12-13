@@ -123,6 +123,9 @@ export interface SessionRecord {
   logs?: { path: string; sources: string[]; count?: number; errors?: number; error?: string };
   /** Clips saveWhen wrote from the replay buffer (#356), oldest first. */
   autoSaves?: Array<{ at: string; outputPath?: string; durationSec?: number; error?: string }>;
+  /** Why stopWhen or saveWhen cannot check the screen, once its check has
+   * failed several polls in a row (#571). */
+  watchError?: string;
   /** Epoch ms of the first captured frame (ffmpeg's input start), the zero of
    * the video clock that add_marker stamps markers on (#174). */
   videoStartMs?: number;

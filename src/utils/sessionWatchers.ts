@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { captureStill } from "./still.js";
 import { readFrames } from "./ocrScan.js";
 import { findMatches } from "./ocr.js";
-import { contentGate, repeatOnSeen, waitForConditions, ARM_POLL_MS, DEFAULT_AUTO_SAVES, DEFAULT_POST_ROLL_SEC } from "./triggers.js";
+import { contentGate, repeatOnSeen, waitForConditions, ARM_POLL_MS, ARM_MAX_FAILURES, DEFAULT_AUTO_SAVES, DEFAULT_POST_ROLL_SEC } from "./triggers.js";
 import { LogTailer, convertLogLines, formatLogsJsonl, logsPath } from "./logTail.js";
 import { PerfSampler, convertPerfSamples, formatPerfJsonl, perfPath, summarizePerf } from "./perf.js";
 import { eventClock } from "./pause.js";
@@ -200,6 +200,18 @@ export function hotkeyHandler(store: SessionStore, id: string): (action: HotkeyA
   };
 }
 
+/** A watcher's error reporter (#571): after ARM_MAX_FAILURES failing polls in
+ * a row, record the error on the session and log it once; a later success
+ * and a new run of failures report again. Exported for tests. */
+export function watchErrorReporter(store: SessionStore, id: string, what: string): (err: unknown, inARow: number) => void {
+  return (err, inARow) => {
+    if (inARow !== ARM_MAX_FAILURES) return;
+    const message = `${what} could not check the screen ${inARow} times in a row: ${errorMessage(err)}`;
+    store.tryUpdate(id, { watchError: message });
+    logMessage("warning", `Recording ${id}: ${message}`, { sessionId: id });
+  };
+}
+
 /** stopWhen (#336): stop once the text is on target; ends with the session. */
 export function watchStopWhen(store: SessionStore, id: string, o: { target: string; exactTitle?: boolean; text: string; backend: CaptureBackend }): void {
   const done = new AbortController();
@@ -211,6 +223,8 @@ export function watchStopWhen(store: SessionStore, id: string, o: { target: stri
     timeoutMs: Number.POSITIVE_INFINITY,
     intervalMs: ARM_POLL_MS,
     signal: done.signal,
+    // It keeps trying, but says so when the check itself keeps failing (#571).
+    onError: watchErrorReporter(store, id, "stopWhen"),
   }).then((outcome) => {
     if (outcome === "met") stopFromWatcher(store, id, "stopWhen");
   });
@@ -249,5 +263,6 @@ export function watchSaveWhen(store: SessionStore, id: string, o: { target: stri
     postRollMs: (o.when.postRollSec ?? DEFAULT_POST_ROLL_SEC) * 1000,
     intervalMs: o.intervalMs ?? ARM_POLL_MS,
     signal: done.signal,
+    onError: watchErrorReporter(store, id, "saveWhen"),
   });
 }

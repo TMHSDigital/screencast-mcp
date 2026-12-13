@@ -37,6 +37,28 @@ describe("triggers (#336)", () => {
     expect(await waitForConditions({ checks: [async () => true], timeoutMs: 3000, intervalMs: 1000, signal: ctl.signal })).toBe("cancelled");
   });
 
+  it("reports a check that keeps throwing, and gives up after maxFailures in a row (#571)", async () => {
+    const errors: number[] = [];
+    let n = 0;
+    const flaky = async () => {
+      n++;
+      if (n === 2) return false; // one clean poll resets the run
+      throw new Error("no OCR language");
+    };
+    const out = await waitForConditions({
+      checks: [flaky], timeoutMs: 60_000, intervalMs: 1000, signal: new AbortController().signal, ...clock(),
+      onError: (_e, inARow) => errors.push(inARow), maxFailures: 3,
+    });
+    expect(out).toBe("failed");
+    expect(errors).toEqual([1, 1, 2, 3]);
+  });
+
+  it("ends an arm whose check keeps failing as failed, with the error (#571)", async () => {
+    const arm = armStart({ conditions: { text: "Ready" }, target: "full", timeoutSec: 60, checks: [async () => { throw new Error("OCR language 'fr-FR' is not installed"); }], fire: async () => "x", intervalMs: 1 });
+    await until(() => getArm(arm.id)?.status === "failed");
+    expect(getArm(arm.id)?.error).toMatch(/could not be checked 3 times in a row: OCR language 'fr-FR'/);
+  });
+
   it("starts the recording when the conditions hold and reports it", async () => {
     const arm = armStart({ conditions: { text: "Ready" }, target: "full", timeoutSec: 5, checks: [async () => true], fire: async () => "rec-1", intervalMs: 1 });
     expect(isArmId(arm.id)).toBe(true);

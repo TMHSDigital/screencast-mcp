@@ -34,6 +34,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A hung `tasklist`, `taskkill` or `ffmpeg -version` can no longer freeze the server: those synchronous checks now time out after 10 s (a timed-out check never leads to a kill), and boot reaping decides which orphaned pids are its own recorders off the event loop, in parallel (#603).
 - Text matching (`find_text`, text waits, `search_recording`) folds accents and the Turkish dotted capital I, so `iptal` finds `İptal`; shortened marker labels, chapter titles, step-guide labels, log lines and index snippets no longer cut an emoji in half (#607, in part).
 - `screencast-mcp record` and the Action print the server's warnings and errors on stderr (a capture that crashed, dropped frames; every message with the new `SCREENCAST_CLI_VERBOSE=1`), `stop_recording` on a session that already ended in a failure returns its `error`, and the early-end warning in `evidence.json` names that cause instead of only "crashed" (#570).
+- A trigger whose check keeps failing (no OCR language, a target that no longer resolves) is no longer mistaken for "never happened": an armed start gives up as `failed` with the error after three failing checks in a row, and `stopWhen`/`saveWhen` keep trying but record `watchError` on the session and log a warning (#571).
 
 ## [0.71.2] - 2026-12-13
 

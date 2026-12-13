@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { rand, stamp } from "./paths.js";
 import { errorMessage } from "./errors.js";
+import { logMessage } from "./logging.js";
 
 interface TriggerConditions {
   /** A window: target ("window:Error", "window:exe=app.exe") that must exist. */
@@ -40,6 +41,8 @@ export interface Arm {
 export const DEFAULT_ARM_TIMEOUT_SEC = 600;
 export const MAX_ARM_TIMEOUT_SEC = 24 * 3600;
 export const ARM_POLL_MS = 1500;
+/** Failing checks in a row after which an arm gives up (#571). */
+export const ARM_MAX_FAILURES = 3;
 /** saveWhen (#356): seconds after the text shows before the clip is cut, so
  * it holds what followed; and how many clips one session saves. */
 export const DEFAULT_POST_ROLL_SEC = 3;
@@ -103,25 +106,39 @@ interface WaitForOptions {
   signal: AbortSignal;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** Called with each error a check throws and how many polls in a row have
+   * failed so (#571): a check that keeps failing is not "never happened". */
+  onError?: (err: unknown, inARow: number) => void;
+  /** Give up with "failed" after this many failing polls in a row. */
+  maxFailures?: number;
 }
 
 /** Poll until every check holds at once ("met"), the timeout passes, or the
- * signal aborts. A check that throws counts as not holding. */
-export async function waitForConditions(o: WaitForOptions): Promise<"met" | "timeout" | "cancelled"> {
+ * signal aborts. A check that throws counts as not holding, and is reported
+ * through onError; with maxFailures, that many in a row end it as "failed". */
+export async function waitForConditions(o: WaitForOptions): Promise<"met" | "timeout" | "cancelled" | "failed"> {
   const now = o.now ?? Date.now;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const started = now();
+  let failing = 0;
   for (;;) {
     if (o.signal.aborted) return "cancelled";
     let all = true;
+    let threw = false;
     for (const check of o.checks) {
-      const ok = await check().catch(() => false);
+      const ok = await check().catch((err: unknown) => {
+        threw = true;
+        o.onError?.(err, failing + 1);
+        return false;
+      });
       if (!ok) {
         all = false;
         break;
       }
     }
+    failing = threw ? failing + 1 : 0;
     if (o.signal.aborted) return "cancelled";
+    if (o.maxFailures !== undefined && failing >= o.maxFailures) return "failed";
     if (all) return "met";
     if (now() - started >= o.timeoutMs) return "timeout";
     await sleep(o.intervalMs);
@@ -159,10 +176,11 @@ export async function repeatOnSeen(o: {
   intervalMs: number;
   signal: AbortSignal;
   sleep?: (ms: number) => Promise<void>;
+  onError?: (err: unknown, inARow: number) => void;
 }): Promise<number> {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const wait = (check: () => Promise<boolean>) =>
-    waitForConditions({ checks: [check], timeoutMs: Number.POSITIVE_INFINITY, intervalMs: o.intervalMs, signal: o.signal, sleep });
+    waitForConditions({ checks: [check], timeoutMs: Number.POSITIVE_INFINITY, intervalMs: o.intervalMs, signal: o.signal, sleep, onError: o.onError });
   let n = 0;
   while (n < o.max) {
     if ((await wait(o.seen)) !== "met") break;
@@ -170,7 +188,7 @@ export async function repeatOnSeen(o: {
     if (o.signal.aborted) break;
     n++;
     if (!(await o.act())) break;
-    if (n < o.max && (await wait(async () => !(await o.seen().catch(() => false)))) !== "met") break;
+    if (n < o.max && (await wait(async () => !(await o.seen()))) !== "met") break;
   }
   return n;
 }
@@ -201,12 +219,24 @@ export function armStart(o: {
   const entry: { arm: Arm; abort: AbortController; done?: Promise<void> } = { arm, abort };
   arms.set(arm.id, entry);
   entry.done = (async () => {
+    let lastError: unknown;
     const outcome = await waitForConditions({
       checks: o.checks,
       timeoutMs: o.timeoutSec * 1000,
       intervalMs: o.intervalMs ?? ARM_POLL_MS,
       signal: abort.signal,
+      onError: (err) => (lastError = err),
+      maxFailures: ARM_MAX_FAILURES,
     });
+    if (outcome === "failed") {
+      // A check that fails every time would only ever time out (#571).
+      if (arm.status === "armed") {
+        arm.status = "failed";
+        arm.error = `The start condition could not be checked ${ARM_MAX_FAILURES} times in a row: ${errorMessage(lastError)}`;
+        logMessage("warning", `Armed recording ${arm.id} gave up: ${arm.error}`, { armId: arm.id });
+      }
+      return;
+    }
     if (outcome !== "met") {
       if (arm.status === "armed") arm.status = outcome;
       return;
