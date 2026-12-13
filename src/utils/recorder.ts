@@ -186,7 +186,8 @@ export function attachExitHandler(
  * shutdown waits for (#636): no stop_recording is coming to finish them. */
 const selfJoins = new Set<Promise<void>>();
 
-function trackSelfJoin(work: Promise<void>): void {
+/** Exported for tests. */
+export function trackSelfJoin(work: Promise<void>): void {
   selfJoins.add(work);
   void work.finally(() => selfJoins.delete(work));
 }
