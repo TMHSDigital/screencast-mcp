@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aliased } from "../utils/aliases.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { okResponse } from "../utils/errors.js";
@@ -16,11 +17,8 @@ const inputSchema = {
     .string()
     .optional()
     .describe("cut (default) or an xfade name (fade, wipeleft, slideup, ...)."),
-  duration: z
-    .number()
-    .positive()
-    .optional()
-    .describe(`Transition seconds (default ${DEFAULT_TRANSITION_DUR}).`),
+  transitionSec: z.number().positive().optional().describe(`Transition seconds (default ${DEFAULT_TRANSITION_DUR}).`),
+  duration: z.number().positive().optional().describe("Deprecated: use transitionSec."),
   width: z.number().int().positive().optional().describe("Common output width (default 1920)."),
   height: z.number().int().positive().optional().describe("Common output height (default 1080)."),
   fps: z.number().int().positive().optional().describe("Common output fps (default 30)."),
@@ -41,6 +39,8 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      // duration is the old name of transitionSec (#583).
+      const seconds = aliased<number>(args, "transitionSec", "duration");
       requireFfmpeg();
       for (const f of args.clips) {
         requireInput(f);
@@ -55,7 +55,7 @@ export function register(server: McpServer): void {
         output,
         {
           transition: args.transition,
-          duration: args.duration,
+          duration: seconds.value,
           width: args.width,
           height: args.height,
           fps: args.fps,
@@ -68,6 +68,7 @@ export function register(server: McpServer): void {
         clips: args.clips.length,
         transition: args.transition ?? "cut",
         audio: clipHasAudio.some(Boolean),
+        ...(seconds.warning ? { warnings: [seconds.warning] } : {}),
       });
     },
   );

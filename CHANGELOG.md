@@ -43,11 +43,16 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `read_events` keeps the parsed event log of a finished recording while the file is unchanged, so paging through a long log no longer re-reads and re-parses all of it on every call; converting a running log skips a second pass when it has no element lines (#594).
 - The stated minimum is now Windows 11 or Windows 10 version 2004 (build 19041). On an older build, `window:` targets use gdigrab instead of Windows Graphics Capture (rather than failing in ffmpeg), and `doctor` reports `server.windowsBuild` and names the older build as a problem. CI now also tests Windows on ARM with Node 24 (#597).
 - The npm package now ships `npm-shrinkwrap.json`, made from the lockfile when it is packed, so `npx @tmhs/screencast-mcp` installs the same runtime dependency tree CI tested and audited instead of resolving a fresh one (#606).
+- Transition lengths are named `transitionSec` everywhere: on `assemble_highlights`, `xfade_transition` and pipeline overlay layers (where `transition` stays the effect name, as on `timeline` clips) (#583).
 
 ### Added
 
 - `compose { alignClock: true }` takes paused recordings: a paused input holds its last frame (with silence) through each pause so it keeps time with the others, and the result lists the filled pauses as `filledPauses` (#591).
 - `screen_diff` compares two moments of a video: `aAt` and `bAt` take seconds or a marker label, and `b` defaults to `a`, so `screen_diff { a: "rec.mp4", aAt: 3.2, bAt: "Saved" }` diffs before and after a click inside one recording (#561).
+
+### Deprecated
+
+- `duration` on `assemble_highlights` and `xfade_transition`, and `transition` (seconds) on pipeline overlay layers: use `transitionSec`. The old names still work, the tools add a warning when they are used, and they will be removed in a later minor release (#583).
 
 ## [0.71.2] - 2026-12-13
 

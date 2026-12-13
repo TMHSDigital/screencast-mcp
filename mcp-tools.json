@@ -3528,8 +3528,13 @@
           "description": "xfade name (default fade): fade, wipeleft, slideup, circleopen, dissolve, ...",
           "type": "string"
         },
+        "transitionSec": {
+          "description": "Transition seconds (default 1).",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "duration": {
-          "description": "Transition length in seconds (default 1).",
+          "description": "Deprecated: use transitionSec.",
           "type": "number",
           "exclusiveMinimum": 0
         },
@@ -3593,8 +3598,13 @@
           "description": "cut (default) or an xfade name (fade, wipeleft, slideup, ...).",
           "type": "string"
         },
-        "duration": {
+        "transitionSec": {
           "description": "Transition seconds (default 1).",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duration": {
+          "description": "Deprecated: use transitionSec.",
           "type": "number",
           "exclusiveMinimum": 0
         },
@@ -5534,6 +5544,11 @@
                             "slide_down",
                             "pop"
                           ]
+                        },
+                        "transitionSec": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 5
                         },
                         "transition": {
                           "type": "number",

@@ -43,6 +43,9 @@ export const layerSchema = z.object({
   end: z.number().positive().optional(),
   enter: z.enum(LAYER_ANIMS).optional(),
   exit: z.enum(LAYER_ANIMS).optional(),
+  /** Seconds the enter/exit animation takes (#583). */
+  transitionSec: z.number().positive().max(5).optional(),
+  /** Deprecated alias of transitionSec. */
   transition: z.number().positive().max(5).optional(),
   keyframes: z
     .array(
@@ -281,7 +284,10 @@ export function layerSteps(
     if (m.still) inputs.push("-loop", "1", "-framerate", n(frame.fps), ...(end !== undefined ? ["-t", n(length)] : []), "-i", l.file);
     else inputs.push(...(l.loop ? ["-stream_loop", "-1"] : []), "-i", l.file);
     const { w, h } = layerSize(l, m);
-    const d = Math.min(l.transition ?? 0.4, length / 2);
+    if (l.transitionSec !== undefined && l.transition !== undefined) {
+      throw new ScreencastError("Give a layer transitionSec, not both transitionSec and transition (its old name).");
+    }
+    const d = Math.min(l.transitionSec ?? l.transition ?? 0.4, length / 2);
     const lt = `${tag}l${k}`;
     const chain: string[] = [];
     if (l.kenBurns) {

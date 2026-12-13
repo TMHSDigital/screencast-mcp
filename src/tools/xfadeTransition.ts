@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aliased } from "../utils/aliases.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
@@ -14,11 +15,8 @@ const inputSchema = {
     .string()
     .optional()
     .describe("xfade name (default fade): fade, wipeleft, slideup, circleopen, dissolve, ..."),
-  duration: z
-    .number()
-    .positive()
-    .optional()
-    .describe(`Transition length in seconds (default ${DEFAULT_TRANSITION_DUR}).`),
+  transitionSec: z.number().positive().optional().describe(`Transition seconds (default ${DEFAULT_TRANSITION_DUR}).`),
+  duration: z.number().positive().optional().describe("Deprecated: use transitionSec."),
   width: z.number().int().positive().optional().describe("Output width (default: the first video's)."),
   height: z.number().int().positive().optional().describe("Output height (default: the first video's)."),
   fps: z.number().int().positive().optional().describe("Output fps (default: the first video's)."),
@@ -42,6 +40,8 @@ export function register(server: McpServer): void {
       annotations: WRITES_FILE,
     },
     async (args, extra) => {
+      // duration is the old name of transitionSec (#583).
+      const seconds = aliased<number>(args, "transitionSec", "duration");
       requireFfmpeg();
       for (const f of [args.inputA, args.inputB]) {
         requireInput(f);
@@ -62,7 +62,7 @@ export function register(server: McpServer): void {
         output,
         {
           transition: args.transition,
-          duration: args.duration,
+          duration: seconds.value,
           // The first clip's frame, as concat keeps it, not a fixed 1080p30 (#616).
           ...(args.width ?? a.width ? { width: args.width ?? even(a.width!) } : {}),
           ...(args.height ?? a.height ? { height: args.height ?? even(a.height!) } : {}),
@@ -71,7 +71,7 @@ export function register(server: McpServer): void {
         clipHasAudio,
       );
       await runEditJob(ffArgs, { output, durationSec: durA + durB, extra });
-      return okResponse({ outputPath: output, audio: hasAudio });
+      return okResponse({ outputPath: output, audio: hasAudio, ...(seconds.warning ? { warnings: [seconds.warning] } : {}) });
     },
   );
 }

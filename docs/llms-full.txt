@@ -1079,6 +1079,7 @@ Parameters:
 - `steps[overlay].layers[].end` (number; > 0)
 - `steps[overlay].layers[].enter` ("fade" | "slide_left" | "slide_right" | "slide_up" | "slide_down" | "pop")
 - `steps[overlay].layers[].exit` ("fade" | "slide_left" | "slide_right" | "slide_up" | "slide_down" | "pop")
+- `steps[overlay].layers[].transitionSec` (number; > 0, ≤ 5)
 - `steps[overlay].layers[].transition` (number; > 0, ≤ 5)
 - `steps[overlay].layers[].keyframes` (object[]; at least 1 items, at most 50 items): Times on the video's clock; values ease from the keyframe before.
 - `steps[overlay].layers[].keyframes[].t` (number; required, ≥ 0)
@@ -1496,7 +1497,8 @@ Parameters:
 - `inputA` (string; required): Outgoing video.
 - `inputB` (string; required): Incoming video.
 - `transition` (string): xfade name (default fade): fade, wipeleft, slideup, circleopen, dissolve, ...
-- `duration` (number; > 0): Transition length in seconds (default 1).
+- `transitionSec` (number; > 0): Transition seconds (default 1).
+- `duration` (number; > 0): Deprecated: use transitionSec.
 - `width` (integer; > 0): Output width (default: the first video's).
 - `height` (integer; > 0): Output height (default: the first video's).
 - `fps` (integer; > 0): Output fps (default: the first video's).
@@ -1519,7 +1521,8 @@ Parameters:
 
 - `clips` (string[]; required, at least 2 items): Clip paths, in order.
 - `transition` (string): cut (default) or an xfade name (fade, wipeleft, slideup, ...).
-- `duration` (number; > 0): Transition seconds (default 1).
+- `transitionSec` (number; > 0): Transition seconds (default 1).
+- `duration` (number; > 0): Deprecated: use transitionSec.
 - `width` (integer; > 0): Common output width (default 1920).
 - `height` (integer; > 0): Common output height (default 1080).
 - `fps` (integer; > 0): Common output fps (default 30).
