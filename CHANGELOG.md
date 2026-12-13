@@ -22,6 +22,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `screencast-mcp record` and the Action clear `evidence.json`, `evidence.gif`, `contact-sheet.png` and `bug-report/` left in the output folder by an earlier run, so a run that fails before the command starts is reported as missing evidence instead of with the old run's (#617).
 - A `timeline` clip with `steps` no longer gains a marker from before its in-point; it keeps the same markers as the clip without steps (#623).
 - Pipeline word-by-word captions from a subtitles file keep whisper's punctuation (`demo.`, `Next,`), as the `burn_subtitles` tool does (#624).
+- A `fade` dip closer to the start than half its duration darkens the picture and lowers the sound at the same moment, `at` (#625).
 
 ## [0.71.2] - 2026-12-13
 

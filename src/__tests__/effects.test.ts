@@ -45,6 +45,18 @@ describe("fadeParts", () => {
     expect(f.video).toContain("[p1m][p1k]overlay=eof_action=pass");
     expect(f.audio[0]).toContain("between(t,3.5,4.5)");
   });
+  it("bottoms out picture and sound together for a dip nearer the start than half its length (#625)", () => {
+    const f = fadeParts({ at: 0.2, duration: 1 }, FRAME, 10, "p1");
+    expect(f.video).toContain("d=0.7,format=yuva420p,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st=0.2:d=0.5:alpha=1,setpts=PTS+0/TB");
+    const curve = f.audio[0]!.match(/volume='(.*)':eval/)![1]!;
+    const vol = (t: number) =>
+      Function("t", "between", `return ${curve.replace(/if\(/g, "iff(")}`.replace("return", "const iff=(c,a,b)=>c?a:b; return"))(t, (x: number, lo: number, hi: number) => x >= lo && x <= hi) as number;
+    expect(vol(0)).toBeCloseTo(1);
+    expect(vol(0.2)).toBeCloseTo(0);
+    expect(vol(0.45)).toBeCloseTo(0.5);
+    expect(vol(0.7)).toBeCloseTo(1);
+    expect(vol(2)).toBe(1);
+  });
   it("takes either the ends or a dip, and checks lengths", () => {
     expect(() => fadeParts({}, FRAME, 10, "p0")).toThrow(/in and\/or out/);
     expect(() => fadeParts({ in: 1, at: 2 }, FRAME, 10, "p0")).toThrow(/in and\/or out/);

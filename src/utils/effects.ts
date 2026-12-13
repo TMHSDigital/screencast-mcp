@@ -73,13 +73,18 @@ export function fadeParts(s: FadeStep, frame: Frame, dur: number | null, tag: st
   const h = r3(d / 2);
   if (dur !== null && at > dur) throw new ScreencastError(`fade at ${at}s is past the end of the ${r3(dur)}s video.`);
   const from = r3(Math.max(0, at - h));
+  // The rise is shorter when the dip is nearer the start than h, so picture
+  // and sound both bottom out at `at` (#625).
+  const rise = r3(at - from);
   // A color layer whose alpha rises then falls, laid over from `from`; the
   // frame passes untouched before and after it.
   const layer =
-    `color=c=${color}:s=${frame.width}x${frame.height}:r=${r3(frame.fps)}:d=${r3(2 * h)},format=yuva420p,` +
-    `fade=t=in:st=0:d=${h}:alpha=1,fade=t=out:st=${h}:d=${h}:alpha=1,setpts=PTS+${from}/TB[${tag}k]`;
+    `color=c=${color}:s=${frame.width}x${frame.height}:r=${r3(frame.fps)}:d=${r3(rise + h)},format=yuva420p,` +
+    `${rise > 0 ? `fade=t=in:st=0:d=${rise}:alpha=1,` : ""}fade=t=out:st=${rise}:d=${h}:alpha=1,setpts=PTS+${from}/TB[${tag}k]`;
   const video = `null[${tag}m];${layer};[${tag}m][${tag}k]overlay=eof_action=pass:format=auto`;
-  const a = audio ? [`volume=volume='if(between(t,${r3(at - h)},${r3(at + h)}),abs(t-${at})/${h},1)':eval=frame`] : [];
+  const fall = `if(between(t,${at},${r3(at + h)}),(t-${at})/${h},1)`;
+  const curve = rise === h ? `if(between(t,${r3(at - h)},${r3(at + h)}),abs(t-${at})/${h},1)` : rise > 0 ? `if(between(t,${from},${at}),(${at}-t)/${rise},${fall})` : fall;
+  const a = audio ? [`volume=volume='${curve}':eval=frame`] : [];
   return { video, audio: a, summary: `fade dip to ${s.color ?? "black"} at ${at}s (${d}s)` };
 }
 
