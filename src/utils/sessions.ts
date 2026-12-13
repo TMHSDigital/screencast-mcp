@@ -247,6 +247,7 @@ export class SessionStore {
   /** Ids whose capture this instance is quitting, and why (pause or stop), so
    * the child's exit handler does not misread the clean exit (#483). */
   private quitting = new Map<string, QuitReason>();
+  private quitAt = new Map<string, number>();
   /** Called after every write, e.g. to tell MCP clients the session
    * resources changed (#126). */
   private listeners: Array<() => void> = [];
@@ -594,10 +595,19 @@ export class SessionStore {
    * to be written side by side. */
   beginQuit(id: string, why: QuitReason): void {
     this.quitting.set(id, why);
+    this.quitAt.set(id, Date.now());
   }
 
   endQuit(id: string): void {
     this.quitting.delete(id);
+    this.quitAt.delete(id);
+  }
+
+  /** When the capture being quit now was told to stop (ms), if it is: the
+   * video ends there although the record says "recording" until the stop
+   * or pause has finished (#634). */
+  quitStartedAt(id: string): number | undefined {
+    return this.quitAt.get(id);
   }
 
   /** Why the capture is being quit now, if it is. */

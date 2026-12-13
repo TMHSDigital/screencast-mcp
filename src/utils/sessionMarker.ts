@@ -58,7 +58,9 @@ export function addSessionMarker(store: SessionStore, sessionId: string, label: 
         "Pass at (video seconds) to mark a stopped recording.",
       );
     }
-    t = markerTimeSec(record.videoStartMs ?? Date.parse(record.startedAt), Date.now());
+    // A stop or pause that has quit the capture is still finishing: the
+    // video ends where it was told to stop, so "now" is no later (#634).
+    t = markerTimeSec(record.videoStartMs ?? Date.parse(record.startedAt), Math.min(Date.now(), store.quitStartedAt(sessionId) ?? Infinity));
   } else if (record.durationSec != null && t > record.durationSec) {
     throw new ScreencastError(`at ${t}s is past the end of the recording (${record.durationSec}s).`);
   }
