@@ -9,11 +9,13 @@
 import { ScreencastError } from "./errors.js";
 import { escapeFilterPath, bundledFontPath } from "./fonts.js";
 import { stillOutput, sequencePattern } from "./paths.js";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { mapPool } from "./pool.js";
-import { runFfmpeg } from "./ffmpeg.js";
+import { runFfmpeg, probeMedia } from "./ffmpeg.js";
+import type { MediaInfo } from "./probe.js";
+import { frameAt, sceneGrabTime } from "./media.js";
 
 export const DEFAULT_SHEET_COUNT = 12;
 export const MAX_SHEET_COUNT = 48;
@@ -110,10 +112,22 @@ export async function renderContactSheet(
   input: string,
   times: number[],
   output: string,
-  opts: { tileWidth: number; columns?: number; labelOffsetSec?: number },
+  opts: {
+    tileWidth: number;
+    columns?: number;
+    labelOffsetSec?: number;
+    /** The input's probe; read here when not given. */
+    info?: Pick<MediaInfo, "videoDurationSec" | "durationSec" | "fps"> | null;
+    /** The times are scene changes, grabbed half a frame early (#608). */
+    scenes?: boolean;
+  },
   signal?: AbortSignal,
-): Promise<{ columns: number; rows: number }> {
+): Promise<{ columns: number; rows: number; missing: number[] }> {
   const grid = sheetGrid(times.length, opts.columns);
+  // A time after the last frame writes no tile; keep each on the last frame (#609).
+  const info = opts.info !== undefined ? opts.info : await probeMedia(input).catch(() => null);
+  const grabAt = (t: number) => (!info ? t : opts.scenes ? sceneGrabTime(t, info) : frameAt(t, info));
+  const missing: number[] = [];
   // Tiles and their label files live in a private temp dir, removed
   // whatever happens.
   const work = mkdtempSync(join(tmpdir(), "screencast-sheet-"));
@@ -124,13 +138,25 @@ export async function renderContactSheet(
       // Labels on the recording's clock when `input` is a part of it (#572).
       writeFileSync(labelFile, formatTimecode(t + (opts.labelOffsetSec ?? 0)));
       const tile = join(work, `tile_${String(i).padStart(3, "0")}.png`);
-      await runFfmpeg(buildTileArgs(input, t, tile, opts.tileWidth, font, labelFile), 60_000, { signal });
+      await runFfmpeg(buildTileArgs(input, grabAt(t), tile, opts.tileWidth, font, labelFile), 60_000, { signal });
     });
+    // A gap ends ffmpeg's image sequence early; close it up and say which are missing.
+    let next = 0;
+    for (const [i, t] of times.entries()) {
+      const tile = join(work, `tile_${String(i).padStart(3, "0")}.png`);
+      if (!existsSync(tile)) {
+        missing.push(t);
+        continue;
+      }
+      if (next !== i) renameSync(tile, join(work, `tile_${String(next).padStart(3, "0")}.png`));
+      next++;
+    }
+    if (next === 0) throw new ScreencastError("No frame could be read at any of the sheet's times.");
     await runFfmpeg(buildSheetArgs(sequencePattern(work, "tile_%03d.png"), grid, output), 60_000, { signal });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  return grid;
+  return { ...grid, missing };
 }
 
 /** Where a preview's contact sheet goes: beside the preview, named after it

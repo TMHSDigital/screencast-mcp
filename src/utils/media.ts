@@ -31,6 +31,16 @@ export function frameAt(t: number, info: Pick<MediaInfo, "videoDurationSec" | "d
   return Math.min(t, last);
 }
 
+/** Where to seek for the frame a scene scan reported at `t` (#608): ffmpeg
+ * prints pts_time rounded up, and an accurate seek keeps only frames at or
+ * after the seek point, so seeking to `t` itself can skip the changed frame
+ * and return the next one (or none, on the last frame). Half a frame earlier
+ * lands on the frame itself; frameAt keeps the result on the last frame. */
+export function sceneGrabTime(t: number, info: Pick<MediaInfo, "videoDurationSec" | "durationSec" | "fps">): number {
+  const half = 0.5 / (info.fps && info.fps > 0 ? info.fps : 30);
+  return frameAt(Math.max(0, Math.floor((t - half) * 1000) / 1000), info);
+}
+
 /** A look window (#399): `start`/`end` seconds checked against the video's
  * length like a trim (end clamped to it), or null when neither is given. */
 export function lookWindow(

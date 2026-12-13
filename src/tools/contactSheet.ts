@@ -160,7 +160,8 @@ export function register(server: McpServer): void {
         const live = src.live ? { live: src.live } : {};
         requireInput(args.input);
         const info = await probeMedia(args.input);
-        const { durationSec } = info;
+        // The video's own length: audio can run past the last frame (#609).
+        const durationSec = info.videoDurationSec ?? info.durationSec;
         if (durationSec === null) throw new ScreencastError(`Could not read duration of ${args.input}.`);
         if (args.thumbnail) {
           const r = await makeThumbnail(args.input, args.thumbnail, info, durationSec, args, extra.signal);
@@ -205,7 +206,13 @@ export function register(server: McpServer): void {
           } else {
             times = evenTimes(win?.duration ?? durationSec, count).map(at);
           }
-          const grid = await renderContactSheet(args.input, times, output, { tileWidth, columns: args.columns, labelOffsetSec: src.offsetSec }, extra.signal);
+          const grid = await renderContactSheet(
+            args.input,
+            times,
+            output,
+            { tileWidth, columns: args.columns, labelOffsetSec: src.offsetSec, info, scenes: args.mode === "scenes" },
+            extra.signal,
+          );
           // Times on the recording's clock: a running session's copy may start later (#572).
           const rec = (t: number) => Math.round((t + src.offsetSec) * 1000) / 1000;
           result = {
@@ -215,6 +222,9 @@ export function register(server: McpServer): void {
             ...(win ? { window: { start: rec(win.start), end: rec(win.end) } } : {}),
             columns: grid.columns,
             rows: grid.rows,
+            ...(grid.missing.length > 0 && {
+              warnings: [`No frame could be read at ${grid.missing.map(rec).join(", ")}s; those tiles are left out.`],
+            }),
           };
         }
 

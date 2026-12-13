@@ -7,7 +7,7 @@ import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, runFfmpeg, runCapture, probeMedia, runFailure } from "../utils/ffmpeg.js";
 import { jobTimeoutMs } from "../utils/jobs.js";
-import { frameAt, lookWindow } from "../utils/media.js";
+import { frameAt, lookWindow, sceneGrabTime } from "../utils/media.js";
 import { buildSampleByFpsArgs, pickFramePrefix, buildSampleAtTimestampArgs, planFpsSampling, buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD, type SceneChange, DEFAULT_MAX_FRAMES, MAX_FRAMES_CEILING } from "../utils/sampling.js";
 import { subdir, stamp, rand, sequencePattern, resolveOutputDir } from "../utils/paths.js";
 import {
@@ -143,7 +143,10 @@ export function register(server: McpServer): void {
         }
         // Size an fps request against the video's length before writing
         // anything, so a high rate on a long recording cannot fill the disk (#80).
-        const durationSec = mode === "timestamps" ? null : (await probeMedia(args.input)).durationSec;
+        // The video's own length, not the container's: audio can run longer,
+        // and a frame time after the last frame writes nothing (#609).
+        const info = mode === "timestamps" ? null : await probeMedia(args.input);
+        const durationSec = info ? (info.videoDurationSec ?? info.durationSec) : null;
         // Explicit timestamps: the length tells a time after the last frame from one past the end (#550).
         const tsInfo = mode === "timestamps" ? await probeMedia(args.input).catch(() => null) : null;
         // A window (#399): fps and scenes look only inside start-end.
@@ -194,13 +197,14 @@ export function register(server: McpServer): void {
             // (#391); the fps filter would decode every frame of the video.
             // Same names and clock as the filter: frame n at start + (n-1)/fps.
             const start = win?.start ?? 0;
-            await mapPool(seekTimes(length, 1 / plan.fps, maxFrames), (t, i) =>
-              runFfmpeg(
-                buildSampleAtTimestampArgs(args.input, Math.round((start + t) * 1000) / 1000, join(dir, `${prefix}${String(i + 1).padStart(5, "0")}.png`)),
-                60_000,
-                { signal: extra.signal },
-              ),
-            );
+            const times = seekTimes(length, 1 / plan.fps, maxFrames).map((t) => Math.round((start + t) * 1000) / 1000);
+            const outs = await mapPool(times, async (t, i) => {
+              const out = join(dir, `${prefix}${String(i + 1).padStart(5, "0")}.png`);
+              // Kept on the last frame, as explicit timestamps are (#609).
+              await runFfmpeg(buildSampleAtTimestampArgs(args.input, info ? frameAt(t, info) : t, out), 60_000, { signal: extra.signal });
+              return out;
+            });
+            for (const [i, out] of outs.entries()) if (!existsSync(out)) skipped.push(times[i]!);
           } else {
             const pattern = sequencePattern(dir, `${prefix}%05d.png`);
             await runFfmpeg(
@@ -221,7 +225,10 @@ export function register(server: McpServer): void {
             // Clear any stale file at this path (reused outputDir) so existence
             // after the run reflects only what this invocation wrote.
             rmSync(out, { force: true });
-            await runFfmpeg(buildSampleAtTimestampArgs(args.input, tsInfo ? frameAt(t, tsInfo) : t, out), 60_000, { signal: extra.signal });
+            // A scene time is grabbed half a frame early so the changed frame
+            // itself comes back, not the next one (#608).
+            const at = mode === "scenes" && info ? sceneGrabTime(t, info) : tsInfo ? frameAt(t, tsInfo) : t;
+            await runFfmpeg(buildSampleAtTimestampArgs(args.input, at, out), 60_000, { signal: extra.signal });
             return out;
           });
           for (const [i, out] of outs.entries()) {
