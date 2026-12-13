@@ -37,6 +37,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - A trigger whose check keeps failing (no OCR language, a target that no longer resolves) is no longer mistaken for "never happened": an armed start gives up as `failed` with the error after three failing checks in a row, and `stopWhen`/`saveWhen` keep trying but record `watchError` on the session and log a warning (#571).
 - Settings are read and checked consistently: `SCREENCAST_DEBUG_JOBS` accepts `1/true/yes/on` like the other switches, every setting the server cannot use is reported on stderr at startup (not only by `doctor` or on first use), the Windows font folder is found the same way as Windows programs, and the Claude Desktop bundle accepts 0 days of retention as "keep everything" (#588).
 
+### Changed
+
+- `read_events` keeps the parsed event log of a finished recording while the file is unchanged, so paging through a long log no longer re-reads and re-parses all of it on every call; converting a running log skips a second pass when it has no element lines (#594).
+
 ## [0.71.2] - 2026-12-13
 
 ### Upgrade notes

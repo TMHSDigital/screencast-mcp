@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
 import {
   EVENT_TYPES,
   eventPaths,
-  parseEventsJsonl,
+  readEventLog,
   selectEvents,
   summarizeEvents,
   eventGaps,
@@ -66,7 +66,7 @@ export function register(server: McpServer): void {
     },
     async (args) => {
       let path: string;
-      let all: InputEvent[] | null = null;
+      let all: readonly InputEvent[] | null = null;
       const running = args.sessionId ? getStore().get(args.sessionId) : undefined;
       if (running && isRunning(running)) {
         // What is logged so far, converted as stop_recording will (#527).
@@ -99,7 +99,7 @@ export function register(server: McpServer): void {
         if (!existsSync(path)) {
           throw new ScreencastError(`No event log at ${path}. Record with start_recording events: true.`);
         }
-        all = parseEventsJsonl(readFileSync(path, "utf8"));
+        all = readEventLog(path);
       }
       const matched = selectEvents(all, args);
       const limit = args.limit ?? DEFAULT_EVENT_LIMIT;

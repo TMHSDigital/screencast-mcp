@@ -33,7 +33,7 @@
  * Everything but `startEventLogger` is pure so it is unit-tested anywhere.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { ScreencastError } from "./errors.js";
 import { addTypeCached, powerShellArgs, shimCacheDir, withPayloadFile } from "./powershell.js";
 import { videoTimeSec, type ClockSpan } from "./clock.js";
@@ -237,6 +237,8 @@ export function convertEvents(
  * `<role>|<exe>|<automationId>|<name>`; the name can hold anything. Pure. */
 function elementLines(raw: string): Map<string, UiElement> {
   const out = new Map<string, UiElement>();
+  // Most logs have no element lines: skip the second split of the whole log (#594).
+  if (!raw.includes(",elem,")) return out;
   for (const line of raw.split(/\r?\n/)) {
     const parts = line.split(",");
     if (parts[1] !== "elem" || parts.length < 5) continue;
@@ -262,7 +264,7 @@ function focusData(data: string): { app: string; title?: string } {
 }
 
 /** The gaps in a log, for a summary: where events may be missing. */
-export function eventGaps(events: InputEvent[]): Array<{ t: number; durationSec: number; reason: GapReason }> {
+export function eventGaps(events: readonly InputEvent[]): Array<{ t: number; durationSec: number; reason: GapReason }> {
   return events
     .filter((e) => e.type === "gap")
     .map((e) => ({ t: e.t, durationSec: e.durationSec ?? 0, reason: e.reason ?? "input_not_seen" }));
@@ -270,6 +272,24 @@ export function eventGaps(events: InputEvent[]): Array<{ t: number; durationSec:
 
 export function formatEventsJsonl(events: InputEvent[]): string {
   return events.map((e) => JSON.stringify(e)).join("\n") + (events.length ? "\n" : "");
+}
+
+/** Parsed event logs by path, kept while the file is unchanged (#594): paging
+ * through a long log with read_events parsed all of it on every call. */
+const logCache = new Map<string, { mtimeMs: number; size: number; events: readonly InputEvent[] }>();
+const LOG_CACHE_MAX = 4;
+
+/** parseEventsJsonl of a finished log file, cached by its size and mtime.
+ * The array is shared: callers must not change it. */
+export function readEventLog(path: string): readonly InputEvent[] {
+  const st = statSync(path);
+  const hit = logCache.get(path);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.events;
+  const events = parseEventsJsonl(readFileSync(path, "utf8"));
+  logCache.delete(path);
+  logCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, events });
+  while (logCache.size > LOG_CACHE_MAX) logCache.delete(logCache.keys().next().value!);
+  return events;
 }
 
 export function parseEventsJsonl(text: string): InputEvent[] {
@@ -340,7 +360,7 @@ interface EventQuery {
   inFrameOnly?: boolean;
 }
 
-export function selectEvents(events: InputEvent[], q: EventQuery): InputEvent[] {
+export function selectEvents(events: readonly InputEvent[], q: EventQuery): InputEvent[] {
   return events.filter(
     (e) =>
       (q.from === undefined || e.t >= q.from) &&
@@ -351,7 +371,7 @@ export function selectEvents(events: InputEvent[], q: EventQuery): InputEvent[] 
 }
 
 /** Counts per type, for a one-line summary. */
-export function summarizeEvents(events: InputEvent[]): Record<string, number> {
+export function summarizeEvents(events: readonly InputEvent[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const e of events) {
     const key =
