@@ -10,5 +10,4 @@
 - [ ] After adding, renaming, or re-describing a tool, `npm run docs` was run (it regenerates `mcp-tools.json`, the tool tables, and `docs/tools/`)
 - [ ] A new environment variable is in the README Configuration table, `server.json`, and `scripts/mcpb-manifest.mjs`
 - [ ] The version in `package.json` is **not** bumped (the maintainer bumps it when releasing, see [CONTRIBUTING](https://github.com/TMHSDigital/screencast-mcp/blob/main/CONTRIBUTING.md#releases))
-- [ ] Every commit is signed off (`git commit -s`, see the DCO in CONTRIBUTING)
 - [ ] No captured media or secrets in the diff
