@@ -183,3 +183,26 @@ describe("agent docs", () => {
     expect(first?.trim()).toBe("## Unreleased");
   });
 });
+
+describe("ROADMAP.md (#639)", () => {
+  const roadmap = readFileSync(join(root, "ROADMAP.md"), "utf8").replace(/\r\n/g, "\n");
+  const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n");
+  const releases = changelog.split(/\n## \[/).slice(1);
+  const added = releases.map((r) => ({ version: r.split("]")[0]!, added: /### Added\n([\s\S]*?)(\n### |$)/.exec(r)?.[1] ?? "" }));
+
+  it("lists no shipped issue under Now or Next", () => {
+    const upcoming = /## Now\n([\s\S]*?)\n## Not planned/.exec(roadmap)?.[1] ?? "";
+    const shipped = new Set(added.flatMap((r) => [...r.added.matchAll(/#(\d+)/g)].map((m) => m[1])));
+    // Issues whose first part shipped and which stay open for the rest.
+    const partlyShipped = new Set(["201"]);
+    for (const [, n] of upcoming.matchAll(/#(\d+)/g)) {
+      if (!partlyShipped.has(n!)) expect(shipped.has(n), `#${n} shipped but is still upcoming`).toBe(false);
+    }
+  });
+
+  it("has a Shipped entry for the newest release that added features", () => {
+    const newest = added.find((r) => r.added.trim() !== "");
+    expect(newest).toBeDefined();
+    expect(roadmap).toContain(newest!.version);
+  });
+});

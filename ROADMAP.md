@@ -137,6 +137,25 @@ for `wait_for_change` and `screen_diff` (#400); an OCR language setting (#379);
 sidecars named after the whole file (#394); faster OCR scans of long videos
 (#391); two-pass vidstab stabilizing (#432); QR codes on end cards (#434).
 
+**CLI and capture health** (0.61.0 to 0.63.0). `screencast-mcp tools` and
+`call <tool> --help` (#495); a Sponsor button and `npm fund`; frame counts
+(`captureStats`) in `stop_recording` and `get_session` (#464); Whisper models
+found without configuration.
+
+**Markers, review and clean-up** (0.65.0 to 0.67.0). `add_marker` lists,
+renames, moves and removes markers (#466); `screencast-mcp review` opens the
+review player in a browser (#467); saved pipeline recipes (#496); bulk
+`delete_recording` by age or count (#465); click rings and `bold` on pipeline
+zoom and title_card steps (#499).
+
+**Agents at the wheel** (0.69.0 to 0.71.1). Pause and resume on `wgc` window
+recordings (#316); capture grants for a window or area (#522); `record --mark`
+turns test output into markers (#523); a pipeline `narrate` step (#524);
+`compose alignClock` for recordings made together (#525); waiting for a window
+to open or close (#526); looking at a recording while it runs (#527); extra
+loopback devices and `record --args-env`; a webcam bubble that moves out of
+the way of clicks (#435).
+
 ## Now
 
 - Publish the Action to GitHub Marketplace (#264)
@@ -144,7 +163,7 @@ sidecars named after the whole file (#394); faster OCR scans of long videos
 ## Next
 
 - An opt-in input tool to click and type into the recorded window (#441)
-- Editing follow-ups: webcam background blur (#431), OCR-tracked redaction and callouts (#433), a webcam bubble that dodges clicks (#435)
+- Editing follow-ups: webcam background blur (#431), OCR-tracked redaction and callouts (#433)
 - Visual baseline assertions ("golden flows") for desktop-app regression tests in CI (#269)
 - Scheduled agent evals and a tool-selection scoreboard (#270)
 - Directory listings and install badges (#178)
