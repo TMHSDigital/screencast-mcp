@@ -95,7 +95,7 @@ describe("backdropSteps / buildBackdropArgs", () => {
     expect(g).toContain("trim=end_frame=1");
     expect(g).toContain("gblur=sigma=4.00");
     expect(g).toContain("[tbs][thole]alphamerge");
-    expect(g).toContain("[0:v]pad=360:280:20:20:color=black[tpad]");
+    expect(g).toContain("[0:v]setsar=1,pad=360:280:20:20:color=black[tpad]");
     expect(g).toContain("[tpad][tframe]overlay=0:0[tbd]");
     expect(out).toBe("[tbd]");
   });

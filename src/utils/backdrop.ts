@@ -230,7 +230,9 @@ export function backdropSteps(
   // Per frame: pad the content onto the canvas and lay the frame over it.
   const padded = `[${tag}pad]`;
   const out = `[${tag}bd]`;
-  const fit = L.scaled ? `scale=${w}:${h},setsar=1,` : "";
+  // setsar=1 even unscaled: a rotated input otherwise overlays one pixel
+  // taller than the canvas, an odd height libx264 refuses (#613).
+  const fit = L.scaled ? `scale=${w}:${h},setsar=1,` : "setsar=1,";
   steps.push(`${input}${fit}pad=${CW}:${CH}:${x}:${y}:color=black${padded}`);
   steps.push(`${padded}${frame}overlay=0:0${still ? ":format=rgb" : ""}${out}`);
   return { steps, out, extraInputs, inputs: opts.image ? 1 : 0, layout: L };
