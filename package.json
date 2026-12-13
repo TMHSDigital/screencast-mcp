@@ -16,7 +16,8 @@
     "assets/hooks",
     "assets/ui",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "npm-shrinkwrap.json"
   ],
   "publishConfig": {
     "access": "public"
