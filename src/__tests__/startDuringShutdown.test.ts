@@ -40,7 +40,8 @@ const home = mkdtempSync(join(tmpdir(), "sc-start-shutdown-"));
 process.env.SCREENCAST_HOME = home;
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-it("does not spawn a capture once shutdown has begun during its consent", async () => {
+// The first createServer imports every tool module: slow under a loaded full run (#605).
+it("does not spawn a capture once shutdown has begun during its consent", { timeout: 30_000 }, async () => {
   const { createServer } = await import("../server.js");
   const { markShuttingDown } = await import("../context.js");
   const client = new Client({ name: "asker", version: "0.0.0" }, { capabilities: { elicitation: {} } });

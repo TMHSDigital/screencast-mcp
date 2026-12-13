@@ -677,7 +677,14 @@ describe("recorder pid-reuse guard (#284)", () => {
   it.skipIf(process.platform !== "win32")("does not claim a live node process started after the record's spawn", async () => {
     const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
     try {
-      await new Promise((r) => setTimeout(r, 300));
+      // Poll until its details can be read instead of a fixed sleep (#605):
+      // an unreadable process would otherwise give a wrong verdict below.
+      let info = processInfo(other.pid!);
+      for (let i = 0; !info && i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        info = processInfo(other.pid!);
+      }
+      expect(info, "the child's process details").not.toBeNull();
       const pid = other.pid ?? null;
       const base = { pid, backend: "wgc" as const, processImage: "node.exe" };
       expect(isOwnRecorder({ ...base, pidSpawnedAt: Date.now() - 600_000 })).toBe(false);

@@ -612,7 +612,8 @@ export function windowsLaunch(cmd: string, args: readonly string[]): { line: str
   return { file, line: `"${file}"${line.slice(cmd.length)}`, shell: true };
 }
 
-function execReal(platform: NodeJS.Platform) {
+/** Runs a program for setup; exported for tests (#605). */
+export function execReal(platform: NodeJS.Platform) {
   return (cmd: string, args: readonly string[]): Promise<ExecResult> =>
     new Promise((resolveExec) => {
       let child: ReturnType<typeof spawn>;
@@ -709,8 +710,8 @@ export function defaultSetupDeps(base: {
   };
 }
 
-/** Stream `url` to `dest`, hashing as it writes (#463). */
-async function downloadReal(url: string, dest: string): Promise<{ bytes: number; sha256: string }> {
+/** Stream `url` to `dest`, hashing as it writes (#463); exported for tests (#605). */
+export async function downloadReal(url: string, dest: string): Promise<{ bytes: number; sha256: string }> {
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} from ${url}`);
   const hash = createHash("sha256");

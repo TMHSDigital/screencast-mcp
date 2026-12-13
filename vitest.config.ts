@@ -1,10 +1,12 @@
 import { defineConfig } from "vitest/config";
 
-// Only coverage is configured here; test discovery keeps vitest's defaults.
+// Test discovery keeps vitest's defaults; every file starts with its own
+// SCREENCAST_HOME (setupHome.ts, #605).
 // `npm run test:coverage` turns it on (CI runs it on the Windows Node 22 leg
 // and writes the summary to the job page, #261).
 export default defineConfig({
   test: {
+    setupFiles: ["src/__tests__/setupHome.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
@@ -41,7 +43,12 @@ export default defineConfig({
         "src/utils/pipelineRun.ts": { lines: 85 },
         "src/tools/deleteRecording.ts": { lines: 94 },
         "src/cli.ts": { lines: 78 },
-        "src/setup.ts": { lines: 75 },
+        "src/setup.ts": { lines: 82 },
+        // Files the folder aggregates hid, 15-25 points under them (#605).
+        "src/utils/audioDevices.ts": { lines: 85, branches: 72 },
+        "src/utils/export.ts": { lines: 77 },
+        "src/tools/stopRecording.ts": { lines: 79, branches: 55 },
+        "src/resources.ts": { lines: 83, branches: 52 },
       },
     },
   },

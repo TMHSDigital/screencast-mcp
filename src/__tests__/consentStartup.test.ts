@@ -14,7 +14,8 @@ afterEach(() => {
 });
 
 describe("SCREENCAST_CONFIRM_CAPTURE at startup", () => {
-  it("warns about an unknown value and says captures will ask", async () => {
+  // createServer imports every tool module: slow under a loaded full run (#605).
+  it("warns about an unknown value and says captures will ask", { timeout: 30_000 }, async () => {
     const { createServer } = await import("../server.js");
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     process.env.SCREENCAST_CONFIRM_CAPTURE = "required";
