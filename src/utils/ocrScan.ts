@@ -112,6 +112,8 @@ export interface VideoScan {
   end: number;
   /** True when everySec was widened to fit maxFrames. */
   clamped: boolean;
+  /** Extra moments read besides the even grid (#564). */
+  extraRead?: number;
 }
 
 /** Samples at least this far apart are grabbed with one input seek each
@@ -136,7 +138,39 @@ export function seekTimes(length: number, step: number, maxFrames: number): numb
  * the range start. */
 export async function scanVideoFrames(
   input: string,
-  opts: { everySec: number; maxFrames: number; range?: { start: number; duration: number }; language?: string },
+  opts: {
+    everySec: number;
+    maxFrames: number;
+    range?: { start: number; duration: number };
+    language?: string;
+    /** More times to read (seconds in the range), e.g. scene changes (#564). */
+    extraTimes?: readonly number[];
+    /** Shift the even grid by this many seconds, to read between an earlier scan's samples. */
+    phaseSec?: number;
+  },
+  work: string,
+  signal?: AbortSignal,
+): Promise<VideoScan> {
+  const scan = await scanEven(input, opts, work, signal);
+  const extra = (opts.extraTimes ?? []).filter((t) => t >= 0 && t < scan.end && !scan.frames.some((f) => Math.abs(f.t - t) < 0.5));
+  if (extra.length === 0) return scan;
+  // Read each extra moment too, so a screen shown between two grid samples
+  // is still read once (#564).
+  const start = opts.range?.start ?? 0;
+  const grabbed = await mapPool(extra, async (t, i) => {
+    const path = join(work, `extra_${String(i).padStart(5, "0")}.png`);
+    await runFfmpeg(buildSampleAtTimestampArgs(input, start + t, path), 60_000, { signal });
+    return { t, path };
+  });
+  const got = grabbed.filter((g) => existsSync(g.path));
+  const read = got.length > 0 ? await readFrames(got.map((g) => g.path), work, signal, { sameSize: true, language: opts.language }) : [];
+  const frames = [...scan.frames, ...read.map((frame, i) => ({ ...frame, t: got[i]!.t, path: got[i]!.path }))].sort((a, b) => a.t - b.t);
+  return { ...scan, frames, extraRead: read.length };
+}
+
+async function scanEven(
+  input: string,
+  opts: { everySec: number; maxFrames: number; range?: { start: number; duration: number }; language?: string; phaseSec?: number },
   work: string,
   signal?: AbortSignal,
 ): Promise<VideoScan> {
@@ -148,7 +182,9 @@ export async function scanVideoFrames(
   if (length !== null && length > 0 && step >= SEEK_MIN_STEP_SEC) {
     // Sparse: one input seek per sample, as index_recording grabs keyframes.
     const start = opts.range?.start ?? 0;
-    const grabbed = await mapPool(seekTimes(length, step, opts.maxFrames), async (t, i) => {
+    const phase = opts.phaseSec ?? 0;
+    const times = seekTimes(length, step, opts.maxFrames).map((t) => t + phase).filter((t) => t < length);
+    const grabbed = await mapPool(times, async (t, i) => {
       const path = join(work, `scan_${String(i).padStart(5, "0")}.png`);
       await runFfmpeg(buildSampleAtTimestampArgs(input, start + t, path), 60_000, { signal });
       return { t, path };

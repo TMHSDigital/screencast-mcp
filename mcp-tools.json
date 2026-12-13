@@ -4401,6 +4401,10 @@
                       }
                     ]
                   },
+                  "verify": {
+                    "description": "With secrets: OCR the result between the scan's samples and report what is still readable.",
+                    "type": "boolean"
+                  },
                   "style": {
                     "type": "string",
                     "enum": [

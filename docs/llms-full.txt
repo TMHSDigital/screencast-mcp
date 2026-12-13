@@ -914,6 +914,7 @@ Parameters:
 - `steps[redact].regions[].end` (number; > 0)
 - `steps[redact].regions[].track` ("motion"): Follow it as it moves (scrolls, drags) from start.
 - `steps[redact].secrets` (boolean | string): OCR for on-screen secrets: true or a regex.
+- `steps[redact].verify` (boolean): With secrets: OCR the result between the scan's samples and report what is still readable.
 - `steps[redact].style` ("box" | "blur" | "pixelate")
 - `steps[redact].pad` (integer; ≥ 0)
 - `steps[redact].color` (string)

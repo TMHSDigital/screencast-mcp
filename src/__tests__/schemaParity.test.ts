@@ -68,6 +68,7 @@ const TOOL_ONLY: Record<string, string> = {
 /** Options only the step has, with the reason the tool does not. */
 const STEP_ONLY: Record<string, string> = {
   "redact.secrets": "the step can run the OCR scan itself; the tool takes regions from find_text",
+  "redact.verify": "checks the output of the step's own secret scan, which the tool does not run (#564)",
   "burn_subtitles.transcribe": "the step can transcribe first; the tool takes a subtitle file",
   "title_card.at": "the tool makes a card on its own; the step joins it to the video",
   "narrate.fit": "the step can hold frames so a line finishes; the tool keeps the video's timing",

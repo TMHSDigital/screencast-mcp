@@ -33,6 +33,7 @@ export const pipelineStepSchema = z.discriminatedUnion("op", [
     op: z.literal("redact"),
     regions: z.array(redactRegionSchema).min(1).optional(),
     secrets: z.union([z.boolean(), z.string().min(1).max(500)]).optional().describe("OCR for on-screen secrets: true or a regex."),
+    verify: z.boolean().optional().describe("With secrets: OCR the result between the scan's samples and report what is still readable."),
     style: z.enum(REDACT_STYLES).optional(),
     pad: z.number().int().nonnegative().optional(),
     color: z.string().optional(),

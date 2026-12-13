@@ -15,7 +15,7 @@ import { exportAnimation } from "./animExport.js";
 import { sourceStamp, writeEditSpec } from "./editSpec.js";
 import { packageVersion } from "./packageRoot.js";
 import { TRANSCRIBE_SPAN } from "./captions.js";
-import { type PipelineArgs, addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, writeSidecars, type PipelineRequest } from "./pipelineRun.js";
+import { type PipelineArgs, addChapters, checkSteps, makePlanner, prepareAssets, resolvePending, resolveRequest, resolveSecrets, scanIdle, verifySecrets, writeSidecars, type PipelineRequest } from "./pipelineRun.js";
 import { firstPassArgs } from "./export.js";
 import { evenTimes, previewSheetPath, renderContactSheet } from "./sheet.js";
 
@@ -91,10 +91,15 @@ export async function executePipeline(args: PipelineArgs, extra: ToolExtra): Pro
       const spec = saveSpec(req);
       return { value: { outputPath: req.output, ...result, ...warnings(), animation, ...spec } };
     }
+    // redact { secrets, verify }: read the result between the scan's samples (#564).
+    const residual = await verifySecrets(req.output, req.steps as ReadonlyArray<{ op: string; secrets?: unknown; verify?: boolean }>, extra.signal);
+    if (residual && residual.length > 0) {
+      req.warnings.push(`${residual.length} possible secret(s) are still readable in the output (see residual); add regions or raise the scan density.`);
+    }
     const sidecars = writeSidecars(req, plan, resolved.transcript, markers);
     // Saved before the warnings are read, so a failed save is among them (#487).
     const spec = saveSpec(req);
-    return { value: { outputPath: req.output, ...result, ...warnings(), ...sidecars, ...spec } };
+    return { value: { outputPath: req.output, ...result, ...warnings(), ...(residual ? { residual } : {}), ...sidecars, ...spec } };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

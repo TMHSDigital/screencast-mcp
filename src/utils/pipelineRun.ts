@@ -11,7 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { editOutput, requireInput } from "./editTool.js";
 import { errorMessage, ScreencastError } from "./errors.js";
-import { probeMedia, hasFilter, runCapture, scriptLongFilters, runFailure } from "./ffmpeg.js";
+import { probeMedia, hasFilter, requireFfmpeg, runCapture, scriptLongFilters, runFailure } from "./ffmpeg.js";
 import { requireFilter } from "./capabilities.js";
 import { jobTimeoutMs, runAuxJob, type ToolExtra } from "./jobs.js";
 import { planPipeline, probeArgs, sidecarCues, MAX_PIPELINE_STEPS, type AudioMeasurements, type CursorStepAssets, type KeystrokeStepAssets, type NarrationAssets, type PipelinePlan, type SourceInfo } from "./pipeline.js";
@@ -50,6 +50,7 @@ import { defaultContainer, resolveExportEncoder, type ExportSpec } from "./expor
 import { sharesSidecars, sidecarPath } from "./sidecars.js";
 import { retimes } from "./stepEffects.js";
 import { walkFrameAndClock } from "./frameClock.js";
+import { buildSceneScanArgs, parseSceneScan, pickSceneFrames, DEFAULT_SCENE_THRESHOLD } from "./sampling.js";
 
 export interface PipelineArgs {
   input?: string;
@@ -367,6 +368,43 @@ export function unmapTime(t: number, ops: readonly TimeOp[]): number {
   return v;
 }
 
+/** Scene-change times in the range (relative to its start), at most the
+ * scan cap; none when the scan cannot run (#564). */
+async function sceneTimes(input: string, range: { start: number; duration: number } | null, signal?: AbortSignal): Promise<number[]> {
+  try {
+    const { ffmpeg } = requireFfmpeg();
+    const res = await runCapture(ffmpeg, buildSceneScanArgs(input, DEFAULT_SCENE_THRESHOLD, range ?? undefined), jobTimeoutMs(range?.duration ?? null), { signal });
+    if (res.code !== 0) return [];
+    return pickSceneFrames(parseSceneScan(res.stdout), DEFAULT_SCAN_FRAMES).filter((t) => t > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** What a rendered output still shows that matches a redact step's secret
+ * pattern (#564): read between the first scan's samples, masked. */
+export async function verifySecrets(
+  output: string,
+  steps: ReadonlyArray<{ op: string; secrets?: unknown; verify?: boolean }>,
+  signal?: AbortSignal,
+): Promise<Array<{ t: number; text: string }> | null> {
+  // The steps as given: a secrets redact that found nothing is dropped later.
+  const step = steps.find((s) => s.op === "redact" && !!s.secrets && s.verify === true);
+  if (!step) return null;
+  const pattern = typeof step.secrets === "string" ? step.secrets : DEFAULT_SECRET_PATTERN;
+  const info = await probeMedia(output);
+  const total = info.videoDurationSec ?? info.durationSec ?? 0;
+  const everySec = Math.max(1, Math.ceil(total / DEFAULT_SCAN_FRAMES));
+  const dir = mkdtempSync(join(tmpdir(), "screencast-verify-"));
+  try {
+    const scan = await scanVideoFrames(output, { everySec, maxFrames: DEFAULT_SCAN_FRAMES, phaseSec: everySec / 2 }, dir, signal);
+    const mask = (s: string) => `${s.slice(0, 4)}****`;
+    return scanMatches(scan, pattern, true).matches.slice(0, 20).map((m) => ({ t: m.t, text: mask(m.text) }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Secrets (#341): OCR the source for on-screen secrets and give each hit a
  * timed region on its redact step's timeline (moved through earlier trims
  * and cuts, a hit only inside a cut dropped (#442), and
@@ -375,6 +413,7 @@ export function unmapTime(t: number, ops: readonly TimeOp[]): number {
  * with a placeholder region, so its plan matches the render's. */
 export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, signal?: AbortSignal): Promise<PipelineStep[]> {
   let found = 0;
+  const density: string[] = [];
   let scanned = false;
   const out: PipelineStep[] = [];
   for (const [i, s] of req.steps.entries()) {
@@ -443,16 +482,17 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
           const range = total > 0 ? trimWindow(lead, total) : null;
           const shift = range ? 0 : offset;
           const later = firstCut < 0 ? [] : clockOps(before.slice(firstCut), range?.duration ?? null);
+          const everySec = Math.max(1, Math.ceil((range?.duration ?? total) / DEFAULT_SCAN_FRAMES));
+          // Every new screen is read at least once: the scene changes too,
+          // not only the even grid (#564).
+          const scenes = await sceneTimes(req.input, range, signal);
           const scan = await scanVideoFrames(
             req.input,
-            {
-              everySec: Math.max(1, Math.ceil((range?.duration ?? total) / DEFAULT_SCAN_FRAMES)),
-              maxFrames: DEFAULT_SCAN_FRAMES,
-              ...(range && { range }),
-            },
+            { everySec, maxFrames: DEFAULT_SCAN_FRAMES, ...(range && { range }), extraTimes: scenes },
             scanDir,
             signal,
           );
+          density.push(`every ${Math.round(scan.step * 10) / 10}s${scan.extraRead ? ` plus ${scan.extraRead} scene change(s)` : ""}`);
           const pattern = typeof s.secrets === "string" ? s.secrets : DEFAULT_SECRET_PATTERN;
           for (const r of scanMatches(scan, pattern, true).redactRegions) {
             if (r.end - shift <= 0) continue;
@@ -473,7 +513,10 @@ export async function resolveSecrets(req: PipelineRequest, dryRun: boolean, sign
     }
     if (regions.length > 0) out.push({ ...s, regions });
   }
-  if (scanned) req.warnings.push(found > 0 ? `Covered ${found} on-screen secret region(s).` : "No on-screen secrets found.");
+  if (scanned) {
+    const how = density.length > 0 ? ` (read ${density.join("; ")})` : "";
+    req.warnings.push(found > 0 ? `Covered ${found} on-screen secret region(s)${how}.` : `No on-screen secrets found${how}.`);
+  }
   if (out.length === 0) throw new ScreencastError("Nothing to render: the only step was a redact that found no secrets.");
   return out;
 }
