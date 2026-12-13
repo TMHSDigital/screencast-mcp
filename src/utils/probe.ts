@@ -14,6 +14,8 @@ export interface MediaInfo {
   height: number | null;
   /** Rotation in degrees the player applies, when the file carries one. */
   rotation?: number;
+  /** Sample aspect ratio ("4:3"), only when pixels are not square. */
+  sar?: string;
   fps: number | null;
   videoCodec: string | null;
   audioCodec: string | null;
@@ -35,6 +37,7 @@ interface FfprobeStream {
   r_frame_rate?: string;
   duration?: string;
   pix_fmt?: string;
+  sample_aspect_ratio?: string;
   nb_frames?: string;
   sample_rate?: string;
   channels?: number;
@@ -90,6 +93,7 @@ export function parseMediaInfo(probe: FfprobeJson): MediaInfo {
     width: (turned ? video?.height : video?.width) ?? null,
     height: (turned ? video?.width : video?.height) ?? null,
     ...(rotation ? { rotation } : {}),
+    ...(video?.sample_aspect_ratio && !["1:1", "0:1", "N/A"].includes(video.sample_aspect_ratio) ? { sar: video.sample_aspect_ratio } : {}),
     fps: parseFrameRate(video?.avg_frame_rate) ?? parseFrameRate(video?.r_frame_rate),
     videoCodec: video?.codec_name ?? null,
     audioCodec: audio?.codec_name ?? null,

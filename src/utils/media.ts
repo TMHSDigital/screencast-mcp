@@ -137,6 +137,9 @@ export function concatCopyBlocker(paths: string[], infos: MediaInfo[]): string |
     ["width", "width"],
     ["height", "height"],
     ["pixFmt", "pixel format"],
+    // The copy keeps only the first file's display matrix and aspect (#614).
+    ["rotation", "rotation"],
+    ["sar", "sample aspect ratio"],
     ["fps", "frame rate"],
     ["audioCodec", "audio codec"],
     ["sampleRate", "audio sample rate"],

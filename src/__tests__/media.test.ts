@@ -456,6 +456,10 @@ describe("concat stream-copy checks (#206, #203)", () => {
     expect(concatCopyBlocker(["a", "b"], [base, { ...base, width: 640 }])).toMatch(/width differs/);
     expect(concatCopyBlocker(["a", "b"], [base, { ...base, audioCodec: null, sampleRate: null, channels: null }])).toMatch(/audio codec/);
   });
+  it("refuses a copy across rotation or sample aspect ratio (#614)", () => {
+    expect(concatCopyBlocker(["a", "b"], [base, { ...base, rotation: -90 }])).toMatch(/rotation differs/);
+    expect(concatCopyBlocker(["a", "b"], [base, { ...base, sar: "4:3" }])).toMatch(/sample aspect ratio differs/);
+  });
   it("flags frames hidden behind an edit list", () => {
     // A stream-copy trim: 3 s at 30 fps playing, 300 packets in the file.
     const trimmed = { ...base, videoFrames: 300 };

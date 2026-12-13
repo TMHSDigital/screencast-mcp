@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `contact_sheet` tiles and sparse `sample_frames` stay inside the video when the audio runs longer, the last tile lands on the last frame, and a frame that could not be read is named in a warning or `skippedTimestamps` instead of leaving a blank tile or vanishing (#609).
 - `index_recording` reads the last screen when the final scene change is on the last frame, and notes keyframes it could not read (#610).
 - `backdrop` (and the pipeline backdrop step) works on videos with a rotation flag, such as phone clips, instead of failing with an odd-height encoder error (#613).
+- `concat` re-encodes clips that differ in rotation or sample aspect ratio instead of stream-copying them into a file that plays sideways or squeezed (#614).
 
 ## [0.71.2] - 2026-12-13
 
