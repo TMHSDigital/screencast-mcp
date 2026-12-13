@@ -5,7 +5,13 @@ All notable changes to Screencast MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [0.71.2] - 2026-12-13
+
+### Upgrade notes
+
+- `delete_recording` now also deletes what tools made from the recording under `SCREENCAST_HOME` (edits, transcripts, translations, and the files `bug_report` and `step_guide` wrote), and names them in its confirmation. Pass `includeDerived: false` to keep them. Bulk clean-up by age leaves them alone.
+- An edit no longer replaces a file that appeared at its output while it ran unless the call passed `overwrite: true`; the finished edit is kept as its `.partial` file and the error says where.
+- `xfade_transition` renders at the first clip's size and frame rate by default, not 1920x1080 at 30 fps; pass `width`, `height` and `fps` for a fixed size.
 
 ### Fixed
 
@@ -38,6 +44,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - `delete_recording` also deletes what tools made from the recording under `SCREENCAST_HOME`: edits, transcripts written to `edits/`, their translations, and bug report and step guide folders, and what was made from those in turn. Each tool call that reads a file and writes one is noted in `SCREENCAST_HOME/derived.jsonl`; the confirmation names what will go, and `includeDerived: false` keeps them. Bulk clean-up by age leaves them alone (#574).
 - Looking at a running recording (`contact_sheet` or `sample_frames` with a running `sessionId`) copies only what the look needs: the file's header and the fragments from the start of the window on, read range by range, instead of the whole recording. A look at the last 30 s of an hour-long recording copies about 30 s of video. Reported times stay on the recording's clock; a poster, a thumbnail and explicit timestamps still copy the whole file (#572).
+
+### Security
+
+- Security hardening.
 
 ## [0.71.1] - 2026-12-12
 
