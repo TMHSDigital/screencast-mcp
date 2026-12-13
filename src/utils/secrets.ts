@@ -29,7 +29,9 @@ export const DEFAULT_SECRET_PATTERN = trustPattern(
     "authorization\\s*[:=]?\\s*(?:(?:bearer|basic|digest|token)\\s+)?\\S+",
     // A labelled value. The label may go on (aws_secret_access_key,
     // token_value), and label and value may be quoted ("password": "x").
-    "(?:api.?key|secret|token|passw(?:or)?d|bearer)[\\w-]*[\"']?\\s*[:=]?\\s*[\"']?\\S+",
+    // Common translations of "password" too, on localized screens (#566).
+    "(?:api.?key|secret|token|passw(?:or)?d|bearer|passwort|kennwort|mot de passe|contrase(?:n|ñ)a|senha|wachtwoord|" +
+      "has(?:l|ł)o|пароль|パスワード|密码|密碼|비밀번호)[\\w-]*[\"']?\\s*[:=：]?\\s*[\"']?\\S+",
   ].join("|"),
 );
 
@@ -37,7 +39,9 @@ export const DEFAULT_SECRET_PATTERN = trustPattern(
  * dialog wording for something that went wrong. */
 export const DEFAULT_ERROR_PATTERN = trustPattern(
   "error|exception|fail(?:ed|ure)?|fatal|crash|denied|refused|not found|cannot|can't|unable|invalid|" +
-    "timed? ?out|traceback|panic|unhandled|warning",
+    "timed? ?out|traceback|panic|unhandled|warning|" +
+    // The same in other common UI languages (#566).
+    "fehler|erreur|errore|erro|fout|błąd|ошибка|エラー|错误|錯誤|오류|失敗|失败",
 );
 
 export const MASK = "[REDACTED]";

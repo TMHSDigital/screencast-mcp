@@ -71,7 +71,7 @@ inputs:
     description: "On failure, OCR the GIF's window for error lines (Windows OCR) into evidence.json: true, false, or empty to follow comment."
     default: ""
   redact-secrets:
-    description: "OCR the recording and cover on-screen secrets (API keys, tokens, password: values) in recording.mp4, evidence.gif and contact-sheet.png, and mask them in the log and event sidecars, before upload (Windows OCR). If the scan fails, the recording, GIF and contact sheet are left out, not uploaded uncovered."
+    description: "OCR the recording and cover on-screen secrets (API keys, tokens, password: values, including common translations of the label) in recording.mp4, evidence.gif and contact-sheet.png, and mask them in the log and event sidecars, before upload (Windows OCR). If the scan fails, the recording, GIF and contact sheet are left out, not uploaded uncovered."
     default: "false"
   secret-pattern:
     description: A regex to cover along with the default secrets (with redact-secrets, and in masked text).

@@ -244,7 +244,8 @@ const CJK_END = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]$/u
 /** findMatches, with the line each hit is on. Two lines can have the same
  * text, so a caller that needs the line must not look it up by text. */
 export function findLineMatches(lines: OcrLine[], query: string, regex = false): Array<{ match: TextMatch; line: OcrLine }> {
-  if (query.length > MAX_QUERY_LENGTH) {
+  // The cap is for callers' queries; the built-in patterns are trusted (#566).
+  if (query.length > MAX_QUERY_LENGTH && !trustedPatterns.has(query)) {
     throw new ScreencastError(`The query is ${query.length} characters; at most ${MAX_QUERY_LENGTH} are allowed.`);
   }
   // Rebuild each line from its words so character offsets map to words.

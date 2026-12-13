@@ -110,6 +110,18 @@ describe("OCR helpers (#117)", () => {
     expect(regexRanges(sample, `(?:${DEFAULT_SECRET_PATTERN})`)).toEqual(regexRanges(sample, DEFAULT_SECRET_PATTERN));
   });
 
+  it("masks labelled passwords and finds error lines in other languages (#566)", async () => {
+    const { DEFAULT_SECRET_PATTERN, DEFAULT_ERROR_PATTERN, maskSecrets } = await import("../utils/secrets.js");
+    const labelled = ["Passwort: hunter2", "Kennwort = hunter2", "mot de passe : hunter2", "Contraseña: hunter2", "Пароль: hunter2", "パスワード：hunter2", "密码: hunter2", "비밀번호: hunter2"];
+    for (const [i, masked] of maskSecrets(labelled, DEFAULT_SECRET_PATTERN).entries()) expect(masked, labelled[i]).not.toMatch(/hunter2/);
+    for (const line of ["Fehler beim Speichern", "Erreur inattendue", "エラーが発生しました", "保存失败", "Ошибка сети"]) {
+      expect(new RegExp(DEFAULT_ERROR_PATTERN, "i").test(line), line).toBe(true);
+    }
+    // The built-in pattern is longer than a caller's query may be, and is still accepted.
+    expect(DEFAULT_SECRET_PATTERN.length).toBeGreaterThan(400);
+    expect(findMatches([line([word("Passwort:", 0), word("hunter2", 90)])], DEFAULT_SECRET_PATTERN, true)).toHaveLength(1);
+  });
+
   it("pads redaction rectangles and clamps them to the frame", () => {
     expect(redactionRects([{ x: 2, y: 5, width: 50, height: 10 }], { width: 54, height: 100 })).toEqual([
       { x: 0, y: 1, width: 54, height: 18 },
