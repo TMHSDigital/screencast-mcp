@@ -28,7 +28,7 @@ export * from "./processes.js";
 export * from "./orphans.js";
 export { LOCK_STALE_MS, LOCK_WAIT_MS, isLockStale, breakStaleLock, withRegistryLock } from "./fileLock.js";
 import { isAlive, killPid, processInfo, processInfoAsync } from "./processes.js";
-import { classifyOrphan, isForeignLiveRecording, isOwnRecorder, ownerAlive } from "./orphans.js";
+import { classifyOrphan, isForeignLiveRecording, isOwnRecorder, isOwnRecorderAsync, ownerAlive } from "./orphans.js";
 import { isLive, type SessionStatus } from "./sessionTypes.js";
 import { LOCK_WAIT_MS, renameWithRetry, withRegistryLock } from "./fileLock.js";
 import { isReplayDir } from "./replayDir.js";
@@ -676,7 +676,15 @@ export class SessionStore {
    * that outlived the previous server, and mark records accordingly. Returns
    * the ids that were reaped.
    */
-  reapOrphans(opts: { ids?: ReadonlySet<string>; owners?: Map<number, ReturnType<typeof processInfo>> } = {}): string[] {
+  reapOrphans(
+    opts: {
+      ids?: ReadonlySet<string>;
+      owners?: Map<number, ReturnType<typeof processInfo>>;
+      /** Per record id, whether its pid is still its own recorder, read ahead
+       * without blocking (#603); read synchronously when missing. */
+      ownRecorders?: ReadonlyMap<string, boolean>;
+    } = {},
+  ): string[] {
     this.refresh();
     const reaped: string[] = [];
     const owners = opts.owners ?? new Map<number, ReturnType<typeof processInfo>>();
@@ -703,7 +711,7 @@ export class SessionStore {
       const alive = isAlive(record.pid);
       const verdict = classifyOrphan(record, alive);
       if (verdict.reaped && record.pid !== null) {
-        if (isOwnRecorder(record)) killPid(record.pid);
+        if (opts.ownRecorders?.get(record.id) ?? isOwnRecorder(record)) killPid(record.pid);
         reaped.push(record.id);
       }
       const patch: Partial<SessionRecord> = {
@@ -759,6 +767,10 @@ export class SessionStore {
       if ((ids.has(r.id) || strandedJoin(r)) && pid !== undefined && pid !== process.pid && isAlive(pid)) pids.add(pid);
     }
     const owners = new Map(await Promise.all([...pids].map(async (pid) => [pid, await processInfoAsync(pid)] as const)));
-    return this.reapOrphans({ ids, owners });
+    // Which orphaned pids are still our recorder, decided off the event loop
+    // in parallel instead of one tasklist and PowerShell run each (#603).
+    const candidates = this.list().filter((r) => ids.has(r.id) && isLive(r.status) && r.pid !== null && isAlive(r.pid));
+    const ownRecorders = new Map(await Promise.all(candidates.map(async (r) => [r.id, await isOwnRecorderAsync(r)] as const)));
+    return this.reapOrphans({ ids, owners, ownRecorders });
   }
 }

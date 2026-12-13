@@ -31,6 +31,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `doctor` reports `SCREENCAST_OCR_LANGUAGE` as the OCR language when it is set, and names it as a problem when it is not a language tag or not an installed OCR language, instead of passing while every OCR call would fail (#587).
 - Retention (`SCREENCAST_RETENTION_DAYS`, `SCREENCAST_EDITS_RETENTION_DAYS`) logs the old files it could not delete, and `delete_recording` by age names an output folder it could not read, instead of leaving them silently (#593).
 - On Windows on ARM, `setup` points at BtbN's native FFmpeg 8 build instead of installing winget's x64 one, and the Action's `install-ffmpeg` downloads the same SHA-256-pinned BtbN arm64 build CI uses; the Action is now also run on `windows-11-arm` (#596).
+- A hung `tasklist`, `taskkill` or `ffmpeg -version` can no longer freeze the server: those synchronous checks now time out after 10 s (a timed-out check never leads to a kill), and boot reaping decides which orphaned pids are its own recorders off the event loop, in parallel (#603).
 
 ## [0.71.2] - 2026-12-13
 

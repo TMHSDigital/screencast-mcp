@@ -41,14 +41,20 @@ export function ffmpegBinaries(): { ffmpeg: string | null; ffprobe: string | nul
   return { ffmpeg: resolveBinary("FFMPEG_PATH", "ffmpeg"), ffprobe: resolveBinary("FFPROBE_PATH", "ffprobe") };
 }
 
+/** How long `bin -version` may take before the binary counts as not working. */
+const BINARY_CHECK_TIMEOUT_MS = 10_000;
+
 /** Return true if `bin -version` runs and exits 0. */
 export function binaryWorks(bin: string): boolean {
   try {
+    // A binary that hangs would block the server's one thread (#603).
     const res = spawnSync(bin, ["-version"], {
       stdio: "ignore",
       windowsHide: true,
+      timeout: BINARY_CHECK_TIMEOUT_MS,
+      killSignal: "SIGKILL",
     });
-    return res.status === 0;
+    return !res.error && res.status === 0;
   } catch {
     return false;
   }

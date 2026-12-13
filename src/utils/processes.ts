@@ -79,9 +79,11 @@ export function isRecorderProcess(pid: number | null, image: string): boolean {
   const res = spawnSync(
     systemProgram("tasklist"),
     ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
-    { encoding: "utf8", windowsHide: true },
+    // Bounded: the server has one thread, and a hung tasklist would stall
+    // every request (#603). A timeout reads as "not verified": never kill.
+    { encoding: "utf8", windowsHide: true, timeout: PROCESS_INFO_TIMEOUT_MS, killSignal: "SIGKILL" },
   );
-  if (res.status !== 0 || !res.stdout) return false;
+  if (res.error || res.status !== 0 || !res.stdout) return false;
   return tasklistHasImage(res.stdout, image);
 }
 
@@ -102,6 +104,8 @@ export function killPid(pid: number): void {
     spawnSync(systemProgram("taskkill"), ["/PID", String(pid), "/T", "/F"], {
       stdio: "ignore",
       windowsHide: true,
+      timeout: PROCESS_INFO_TIMEOUT_MS,
+      killSignal: "SIGKILL",
     });
   } else {
     try {
