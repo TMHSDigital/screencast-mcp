@@ -655,7 +655,7 @@ Export an animated GIF or WebP that fits a size budget (for PRs, issues, READMEs
 Parameters:
 
 - `input` (string; required): Source video path.
-- `format` ("gif" | "webp"): gif (default) or webp (usually much smaller).
+- `format` ("gif" | "webp"): gif or webp (usually much smaller). Default: the output's extension, else gif.
 - `maxBytes` (integer; ≥ 10000): Size budget in bytes (default 10000000, under GitHub's 10 MB image limit).
 - `fps` (number; > 0, ≤ 30): Starting frame rate (default 12).
 - `width` (integer; ≥ 64, ≤ 1920): Starting width in px (default 960).

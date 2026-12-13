@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `trim` with only `end`, `duration` or `endMarker` now cuts from the start of the video, as `export_gif` does, instead of failing with "trim needs start or startMarker" (#641).
+- `extract_audio`, `export_gif` and `convert` refuse an `output` whose extension does not fit the chosen format (for example `format: "wav"` into `a.mp3`, or a stream copy of Opus audio into `.m4a`) with a clear message, instead of failing inside ffmpeg or writing a broken file. `export_gif` without `format` now writes WebP when the output ends in `.webp` (#640).
 
 ## [0.71.2] - 2026-12-13
 

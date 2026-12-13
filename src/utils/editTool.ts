@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { z } from "zod";
 import { ScreencastError } from "./errors.js";
 import { assertEditContainer } from "./container.js";
@@ -68,11 +68,22 @@ interface EditOutputOptions {
   /** Skip the H.264/AAC container check, for tools that write something else
    * (audio, GIF, subtitles, stream copies, stills). */
   anyContainer?: boolean;
+  /** With anyContainer: the extensions a caller's output may end in (lower
+   * case, with the dot), and the format that needs them, for the error (#640). */
+  exts?: { allowed: string[]; format: string };
 }
 
 /** The output path for an edit: `output` when given (after the container
  * check), else `<dir>/<tag>-<stamp>-<rand><ext>`. */
 export function editOutput(output: string | undefined, tag: string, ext: string, opts: EditOutputOptions = {}): string {
   if (!opts.anyContainer) assertEditContainer(output);
+  if (output !== undefined && opts.exts) {
+    const got = extname(output).toLowerCase();
+    if (!opts.exts.allowed.includes(got)) {
+      throw new ScreencastError(
+        `${opts.exts.format} writes ${opts.exts.allowed.join(" or ")}; the output ends in ${got || "no extension"}. Change the output name or the format.`,
+      );
+    }
+  }
   return resolveOutput(output, subdir(opts.dir ?? "edits"), `${tag}-${stamp()}-${rand()}${ext}`, opts.overwrite);
 }

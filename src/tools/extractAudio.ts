@@ -50,7 +50,15 @@ export function register(server: McpServer): void {
       const info = await probeMedia(args.input);
       requireAudio(info, args.input);
       const ext = format === "copy" ? copyAudioExtension(info.audioCodec) : EXTENSION[format];
-      const output = editOutput(args.output, "audio", `.${ext}`, { overwrite: args.overwrite, anyContainer: true });
+      // A caller's name must fit what the codec can be written to; ffmpeg picks
+      // the muxer from it (#640). Matroska audio takes any codec.
+      const allowed = [...new Set([`.${ext}`, ...(format === "aac" ? [".aac", ".mp4"] : []), ...(ext === "ogg" ? [".opus", ".oga"] : []), ".mka"])];
+      const what = format === "copy" ? `format copy of ${info.audioCodec ?? "this"} audio` : `format ${format}`;
+      const output = editOutput(args.output, "audio", `.${ext}`, {
+        overwrite: args.overwrite,
+        anyContainer: true,
+        exts: { allowed, format: what },
+      });
       await runEditJob(buildExtractAudioArgs(args.input, output, format), { output, durationSec: info.durationSec, extra });
       return okResponse({
         outputPath: output,

@@ -22,6 +22,16 @@ const inputSchema = {
   overwrite: overwriteField,
 };
 
+/** The names each format or container can be written under; ffmpeg picks the
+ * muxer from the extension (#640). */
+const OUTPUT_EXTS: Record<string, string[]> = {
+  mp4: [".mp4", ".m4v", ".mov"],
+  mov: [".mov", ".mp4", ".m4v"],
+  webm: [".webm", ".mkv"],
+  mkv: [".mkv"],
+  gif: [".gif"],
+};
+
 export function register(server: McpServer): void {
   server.registerTool(
     "convert",
@@ -49,7 +59,11 @@ export function register(server: McpServer): void {
         const info = await probeMedia(args.input);
         const pick = await resolveExportEncoder(spec);
         const container = spec.container ?? defaultContainer(spec.codec ?? "h264");
-        const output = editOutput(args.output, "convert", `.${container}`, { overwrite: args.overwrite, anyContainer: true });
+        const output = editOutput(args.output, "convert", `.${container}`, {
+          overwrite: args.overwrite,
+          anyContainer: true,
+          exts: { allowed: OUTPUT_EXTS[container] ?? [`.${container}`], format: `container ${container}` },
+        });
         // A two-pass encode keeps its pass log in a private folder (#500).
         return await withWorkDir("convert", async (work) => {
           const ex = exportArgs(spec, pick.encoder, "standard", info.durationSec, info.audioCodec !== null, join(work, "pass"));
@@ -67,7 +81,11 @@ export function register(server: McpServer): void {
         });
       }
       const format = args.format as ConvertFormat;
-      const output = editOutput(args.output, "convert", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+      const output = editOutput(args.output, "convert", `.${format}`, {
+        overwrite: args.overwrite,
+        anyContainer: true,
+        exts: { allowed: OUTPUT_EXTS[format] ?? [`.${format}`], format: `format ${format}` },
+      });
       const durationSec = await probeDuration(args.input);
       const encode = async (palette?: string) => {
         const ffArgs = buildConvertArgs(args.input, output, format, {

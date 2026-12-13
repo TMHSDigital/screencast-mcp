@@ -1674,7 +1674,7 @@
           "description": "Source video path."
         },
         "format": {
-          "description": "gif (default) or webp (usually much smaller).",
+          "description": "gif or webp (usually much smaller). Default: the output's extension, else gif.",
           "type": "string",
           "enum": [
             "gif",

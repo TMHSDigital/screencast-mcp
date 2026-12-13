@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
 import { okResponse, ScreencastError } from "../utils/errors.js";
@@ -11,7 +12,7 @@ import { exportGifFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  format: exportGifFields.format.describe("gif (default) or webp (usually much smaller)."),
+  format: exportGifFields.format.describe("gif or webp (usually much smaller). Default: the output's extension, else gif."),
   maxBytes: exportGifFields.maxBytes.describe(
       `Size budget in bytes (default ${DEFAULT_MAX_BYTES}, under GitHub's 10 MB image limit).`,
     ),
@@ -40,9 +41,14 @@ export function register(server: McpServer): void {
     async (args, extra) => {
       requireFfmpeg();
       requireInput(args.input);
-      const format: AnimFormat = args.format ?? "gif";
+      // Without format, an output ending in .webp asks for WebP (#640).
+      const format: AnimFormat = args.format ?? (args.output && extname(args.output).toLowerCase() === ".webp" ? "webp" : "gif");
       const maxBytes = args.maxBytes ?? DEFAULT_MAX_BYTES;
-      const output = editOutput(args.output, "anim", `.${format}`, { overwrite: args.overwrite, anyContainer: true });
+      const output = editOutput(args.output, "anim", `.${format}`, {
+        overwrite: args.overwrite,
+        anyContainer: true,
+        exts: { allowed: [`.${format}`], format: `format ${format}` },
+      });
       const marked = await markerSpan(args.input, args, extra.signal);
       const start = marked.start;
       if (start !== undefined && start > 0) {
