@@ -47,6 +47,7 @@ import { getStore } from "../context.js";
 import { mapPool } from "../utils/pool.js";
 import { ocrLanguage, ocrLanguageField } from "../utils/ocr.js";
 import { withWorkDir } from "../utils/editTool.js";
+import { frameAt } from "../utils/media.js";
 
 /** Keyframes per OCR run: the job checks for cancellation between batches. */
 const OCR_BATCH = 8;
@@ -126,6 +127,7 @@ export function register(server: McpServer): void {
           report?.(0.1 * scanShare);
           const spans = segmentsFrom(planKeyframes(parseSceneScan(scan.stdout), duration, maxFrames), duration);
           const texts: string[][] = spans.map(() => []);
+          let unreadable = 0;
           ocr = await ocrAvailable();
           if (ocr) {
             for (let b = 0; b < spans.length; b += OCR_BATCH) {
@@ -133,10 +135,12 @@ export function register(server: McpServer): void {
               const batch = spans.slice(b, b + OCR_BATCH);
               const grabbed = await mapPool(batch, async (span, i) => {
                 const out = join(work, `key_${b + i}.png`);
-                await runFfmpeg(buildSampleAtTimestampArgs(source.path, keyframeTime(span), out), 60_000, { signal: extra.signal });
+                // A last segment one frame long would grab past the last frame (#610).
+                await runFfmpeg(buildSampleAtTimestampArgs(source.path, frameAt(keyframeTime(span), info), out), 60_000, { signal: extra.signal });
                 return { at: b + i, path: out };
               });
               const frames = grabbed.filter((f) => existsSync(f.path));
+              unreadable += grabbed.length - frames.length;
               const read = frames.length > 0 ? await readFrames(frames.map((f) => f.path), work, extra.signal, { sameSize: true, language }) : [];
               read.forEach((f, i) => (texts[frames[i]!.at] = f.lines.map((l) => l.text)));
               framesRead += read.length;
@@ -145,6 +149,7 @@ export function register(server: McpServer): void {
           } else {
             notes.push("Windows OCR is not available, so the index holds no screen text; install an OCR language (doctor).");
           }
+          if (unreadable > 0) notes.push(`${unreadable} segment keyframe(s) could not be read, so those segments hold no screen text.`);
           const read = spans.map((s, i) => ({ ...s, ocr: texts[i] ?? [] }));
           // Without OCR every segment reads "", so keep the scene cuts as they are.
           segments = ocr ? mergeSegments(read) : read;
