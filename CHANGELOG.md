@@ -24,6 +24,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - Pipeline word-by-word captions from a subtitles file keep whisper's punctuation (`demo.`, `Next,`), as the `burn_subtitles` tool does (#624).
 - A `fade` dip closer to the start than half its duration darkens the picture and lowers the sound at the same moment, `at` (#625).
 - `save_replay` and `stop_recording` called together no longer lose the clip or leave the buffer on disk: the stop waits for a save already running, then discards the buffer, and a save asked for after the stop began is refused with a pointer to `stop_recording { saveReplay: true }` (#632).
+- A resumed recording that ends on its own (its cap, a closed window) is no longer left "still being joined" forever when the client closes during the join: shutdown waits up to 60 s for the join, and the next start marks a join that never finished as abandoned, naming the parts (#636).
 
 ## [0.71.2] - 2026-12-13
 

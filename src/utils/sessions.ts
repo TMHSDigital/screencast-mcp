@@ -151,6 +151,17 @@ export function classifyUnrequestedExit(opts: {
   return { status: "stopped", endReason: capReached ? "max_duration" : "stopped" };
 }
 
+/** An ended record whose parts another server process was still joining
+ * (#636): stopped, parts waiting, and not this process's own join. */
+function strandedJoin(record: SessionRecord): boolean {
+  const s = record.segments;
+  return (
+    !isLive(record.status) &&
+    !!s && s.parts.length > 0 && !s.joined && !s.abandoned &&
+    record.serverPid !== undefined && record.serverPid !== process.pid
+  );
+}
+
 /** Whether a session is live: a recording's capture process, or for a
  * paused one (no capture process) the server that holds it. get_session and
  * list_sessions both answer with this (#489). */
@@ -660,7 +671,19 @@ export class SessionStore {
     const reaped: string[] = [];
     const owners = opts.owners ?? new Map<number, ReturnType<typeof processInfo>>();
     for (const record of this.records.values()) {
-      if (!isLive(record.status)) continue;
+      if (!isLive(record.status)) {
+        // An ended recording whose server exited during its own join (a cap
+        // or a closed window after a resume): no join is coming (#636).
+        if (strandedJoin(record) && !ownerAlive(record, owners)) {
+          const patch: Partial<SessionRecord> = {
+            segments: { ...record.segments!, abandoned: true },
+            error: `The server exited while joining this recording's parts; ${record.outputPath} holds only the first one. The parts: ${record.segments!.parts.map((p) => p.path).join(", ")}.`,
+          };
+          this.records.set(record.id, { ...record, ...patch });
+          this.pending.set(record.id, { ...this.pending.get(record.id), ...patch });
+        }
+        continue;
+      }
       if (opts.ids && !opts.ids.has(record.id)) continue;
       // Never reap a recording owned by another still-live server instance:
       // that would kill its active capture. Leave the record untouched.
@@ -723,7 +746,7 @@ export class SessionStore {
     const pids = new Set<number>();
     for (const r of this.list()) {
       const pid = r.serverPid;
-      if (ids.has(r.id) && pid !== undefined && pid !== process.pid && isAlive(pid)) pids.add(pid);
+      if ((ids.has(r.id) || strandedJoin(r)) && pid !== undefined && pid !== process.pid && isAlive(pid)) pids.add(pid);
     }
     const owners = new Map(await Promise.all([...pids].map(async (pid) => [pid, await processInfoAsync(pid)] as const)));
     return this.reapOrphans({ ids, owners });

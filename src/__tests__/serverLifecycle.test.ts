@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { reconcileBoot, shutdown, START_SETTLE_MS, type ShutdownDeps } from "../serverLifecycle.js";
+import { JOIN_SETTLE_MS, reconcileBoot, shutdown, START_SETTLE_MS, type ShutdownDeps } from "../serverLifecycle.js";
 import type { SessionStore } from "../utils/sessions.js";
 
 /** Fakes that record the order they run in. */
@@ -23,6 +23,10 @@ function fakeShutdownDeps(overrides: Partial<ShutdownDeps> = {}, active = ["a"])
     disarmAll: vi.fn(() => {
       calls.push("disarmAll");
     }),
+    selfJoinsSettled: vi.fn(async () => {
+      calls.push("selfJoinsSettled");
+      return true;
+    }),
     getStore: () => ({ activeIds: () => active }) as unknown as SessionStore,
     stopAll: vi.fn(async (_store, probe) => {
       calls.push("stopAll");
@@ -44,9 +48,17 @@ describe("shutdown (#396)", () => {
   it("aborts edits, settles starts, disarms, stops recordings, then exits", async () => {
     const { deps, calls } = fakeShutdownDeps();
     await shutdown("test", 0, deps);
-    expect(calls).toEqual(["abortEditJobs", "startsSettled", "disarmAll", "stopAll", "exit:0"]);
+    expect(calls).toEqual(["abortEditJobs", "startsSettled", "disarmAll", "stopAll", "selfJoinsSettled", "exit:0"]);
     expect(deps.startsSettled).toHaveBeenCalledWith(START_SETTLE_MS);
     expect(deps.probe).toHaveBeenCalledWith("x.mp4", "ffprobe");
+  });
+
+  it("waits for a join a recording started on its own, and says when it timed out (#636)", async () => {
+    const { deps, calls } = fakeShutdownDeps({ selfJoinsSettled: vi.fn(async () => false) }, []);
+    await shutdown("test", 0, deps);
+    expect(deps.selfJoinsSettled).toHaveBeenCalledWith(JOIN_SETTLE_MS);
+    expect(vi.mocked(deps.log).mock.calls.join(" ")).toMatch(/still being joined/);
+    expect(calls.at(-1)).toBe("exit:0");
   });
 
   it("is idempotent: a second call does nothing", async () => {

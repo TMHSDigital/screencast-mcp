@@ -12,10 +12,13 @@ import { shutdownIds, stopAll } from "./utils/lifecycle.js";
 import { cleanupReplayDirs } from "./utils/replay.js";
 import { errorMessage } from "./utils/errors.js";
 import { disarmAll } from "./utils/triggers.js";
+import { selfJoinsSettled } from "./utils/recorder.js";
 import type { SessionStore } from "./utils/sessions.js";
 
 /** How long shutdown waits for in-flight start_recording calls (#285). */
 export const START_SETTLE_MS = 10_000;
+/** How long shutdown waits for joins a recording started on its own. */
+export const JOIN_SETTLE_MS = 60_000;
 
 export interface ShutdownDeps {
   isShuttingDown: () => boolean;
@@ -23,6 +26,8 @@ export interface ShutdownDeps {
   abortEditJobs: () => Promise<number>;
   startsSettled: (timeoutMs: number) => Promise<boolean>;
   disarmAll: () => void;
+  /** Joins of recordings that ended on their own (#636). */
+  selfJoinsSettled: (timeoutMs: number) => Promise<boolean>;
   getStore: () => SessionStore;
   stopAll: (store: SessionStore, probe: (path: string) => Promise<number | null>) => Promise<unknown[]>;
   /** ffprobe path, or a throw when ffmpeg is missing (duration stays unknown). */
@@ -38,6 +43,7 @@ const realShutdownDeps: ShutdownDeps = {
   abortEditJobs,
   startsSettled,
   disarmAll,
+  selfJoinsSettled,
   getStore,
   stopAll,
   ffprobe: () => requireFfmpeg().ffprobe,
@@ -75,6 +81,11 @@ export async function shutdown(reason: string, exitCode = 0, deps: Partial<Shutd
         ffprobe ? d.probe(path, ffprobe) : Promise.resolve(null),
       );
       d.log(`Shutdown (${reason}): stopped ${stopped.length} recording(s).\n`);
+    }
+    // A recording that hit its cap or lost its window after a resume is
+    // joining its parts with no stop to wait on it (#636).
+    if (!(await d.selfJoinsSettled(JOIN_SETTLE_MS))) {
+      d.log(`Shutdown (${reason}): a recording's parts were still being joined after ${JOIN_SETTLE_MS / 1000}s; the next start marks it unjoined.\n`);
     }
   } catch (err) {
     d.log(`Shutdown cleanup failed: ${errorMessage(err)}\n`);

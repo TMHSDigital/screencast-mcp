@@ -366,6 +366,24 @@ describe("SessionStore", () => {
     expect(b.get("plain")?.error).toBeUndefined();
   });
 
+  it("marks a stopped recording whose server died during its own join abandoned (#636)", () => {
+    const p = newPath();
+    const a = new SessionStore(p);
+    a.load();
+    const parts = (out: string) => ({ parts: [{ path: out, startMs: 1, durationSec: 3 }, { path: `${out}.parts/part-001.mp4`, startMs: 5, durationSec: 2 }] });
+    // The exit handler set "stopped" (cap reached) and began joining; the server then exited.
+    a.create(record({ id: "selfjoin", pid: 2_000_000_000, serverPid: 2_000_000_001, status: "stopped", endReason: "max_duration", outputPath: "C:/r/b.mp4", segments: parts("C:/r/b.mp4") }));
+    // This server's own join in progress is left alone.
+    a.create(record({ id: "mine", pid: 2_000_000_000, serverPid: process.pid, status: "stopped", outputPath: "C:/r/c.mp4", segments: parts("C:/r/c.mp4") }));
+    const b = new SessionStore(p);
+    b.load();
+    expect(b.liveIds().has("selfjoin")).toBe(false);
+    b.reapOrphans({ ids: b.liveIds() });
+    expect(segmentsPending(b.get("selfjoin")?.segments)).toBe(false);
+    expect(b.get("selfjoin")?.error).toMatch(/exited while joining[\s\S]*part-001\.mp4/);
+    expect(segmentsPending(b.get("mine")?.segments)).toBe(true);
+  });
+
   it("boot reaping touches only the records that existed at boot (#358)", async () => {
     const p = newPath();
     const a = new SessionStore(p);

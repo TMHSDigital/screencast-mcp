@@ -165,17 +165,43 @@ export function attachExitHandler(
         : {}),
     });
     if (cur.segments && (cur.segments.parts.length > 0 || cur.webcam)) {
-      void finalizeSegments(store, cur).catch((err: unknown) => {
-        process.stderr.write(`Joining ${id}'s segments failed: ${errorMessage(err)}\n`);
-      });
+      trackSelfJoin(
+        finalizeSegments(store, cur).catch((err: unknown) => {
+          process.stderr.write(`Joining ${id}'s segments failed: ${errorMessage(err)}\n`);
+        }),
+      );
     } else {
       // No stop_recording will probe it, so record the length here (#344):
       // stop_recording and the CLI's --last window read durationSec.
-      void probeEnded(store, cur).catch((err: unknown) => {
-        process.stderr.write(`Reading ${id}'s duration failed: ${errorMessage(err)}\n`);
-      });
+      trackSelfJoin(
+        probeEnded(store, cur).catch((err: unknown) => {
+          process.stderr.write(`Reading ${id}'s duration failed: ${errorMessage(err)}\n`);
+        }),
+      );
     }
   });
+}
+
+/** Joins and probes started when a recording ended on its own, which
+ * shutdown waits for (#636): no stop_recording is coming to finish them. */
+const selfJoins = new Set<Promise<void>>();
+
+function trackSelfJoin(work: Promise<void>): void {
+  selfJoins.add(work);
+  void work.finally(() => selfJoins.delete(work));
+}
+
+/** Resolves true once every self-started join has finished, or false after
+ * `timeoutMs` with some still running. */
+export async function selfJoinsSettled(timeoutMs: number): Promise<boolean> {
+  if (selfJoins.size === 0) return true;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<boolean>((r) => (timer = setTimeout(() => r(false), timeoutMs)));
+  try {
+    return await Promise.race([Promise.allSettled([...selfJoins]).then(() => true), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function probeEnded(store: SessionStore, record: SessionRecord): Promise<void> {
