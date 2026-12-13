@@ -20,7 +20,7 @@ import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ListRootsRequestSchema, LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
-import { getClientRoots } from "./utils/paths.js";
+import { whenClientRoots } from "./utils/paths.js";
 
 import { createServer } from "./server.js";
 import { MAX_CLIP_SEC, MAX_ERROR_LINES } from "./utils/bugReport.js";
@@ -114,20 +114,40 @@ export function parseToolArgs(raw: string | undefined, readFile: (p: string) => 
  * server's own job timeout still stops a stuck ffmpeg. */
 export const CLI_CALL_OPTIONS = { timeout: 6 * 3600_000, resetTimeoutOnProgress: true, onprogress: () => {} };
 
-/** The server and an in-memory client connected to it: the tool handlers run
- * in this process, exactly as an MCP client would call them. */
-export async function connect(): Promise<ToolClient> {
+/** The server, in this process, behind an in-memory MCP client (#599): what
+ * record, call and review all connect through. `roots` confines its file
+ * access like a client's; `apps` declares MCP Apps (the review player). */
+export async function inProcessClient(o: { name: string; roots?: string[]; apps?: boolean }): Promise<Client> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   // Every toolset: SCREENCAST_TOOLSETS trims what an agent sees, not the CLI.
   await createServer({ toolsets: "all" }).connect(serverSide);
-  const client = new Client({ name: "screencast-mcp-cli", version: VERSION });
+  const client = new Client(
+    { name: o.name, version: VERSION },
+    {
+      capabilities: {
+        ...(o.roots ? { roots: { listChanged: false } } : {}),
+        ...(o.apps ? { experimental: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } : {}),
+      },
+    },
+  );
   // The server reports capture crashes, dropped frames and ffmpeg warnings
   // as log messages; without a handler the SDK drops them (#570).
   client.setNotificationHandler(LoggingMessageNotificationSchema, (n) => {
     const line = cliLogLine(n.params.level, n.params.data);
     if (line) process.stderr.write(line);
   });
+  const roots = o.roots;
+  if (roots) client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: roots.map((d) => ({ uri: pathToFileURL(d).href })) }));
   await client.connect(clientSide);
+  // The server asks for the roots once connected; wait until it has them.
+  if (roots) await whenClientRoots(5_000);
+  return client;
+}
+
+/** The server and an in-memory client connected to it: the tool handlers run
+ * in this process, exactly as an MCP client would call them. */
+export async function connect(): Promise<ToolClient> {
+  const client = await inProcessClient({ name: "screencast-mcp-cli" });
   return {
     async call(name, args) {
       const res = await client.callTool({ name, arguments: args }, undefined, CLI_CALL_OPTIONS);
@@ -723,21 +743,12 @@ function openInBrowser(url: string): void {
  * recording's folder and this folder as its roots, connected once the
  * server has read them. Exported for tests. */
 export async function connectReviewClient(target: string): Promise<{ client: Client; asSession: boolean }> {
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createServer({ toolsets: "all" }).connect(serverSide);
   // A path, or a session id when no file by that name exists.
   const asSession = /^rec-/.test(target) && !existsSync(target);
-  const client = new Client(
-    { name: "screencast-mcp-review", version: VERSION },
-    { capabilities: { roots: { listChanged: false }, experimental: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } },
-  );
   // The page relays tool calls, so they are confined like any client's: to
   // the recording's folder and this folder (SCREENCAST_HOME always counts).
-  const rootDirs = [...new Set([process.cwd(), ...(asSession ? [] : [dirname(resolve(target))])])];
-  client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: rootDirs.map((d) => ({ uri: pathToFileURL(d).href })) }));
-  await client.connect(clientSide);
-  // The server asks for the roots once connected; wait until it has them.
-  for (const deadline = Date.now() + 5_000; getClientRoots() === null && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 10));
+  const roots = [...new Set([process.cwd(), ...(asSession ? [] : [dirname(resolve(target))])])];
+  const client = await inProcessClient({ name: "screencast-mcp-review", roots, apps: true });
   return { client, asSession };
 }
 

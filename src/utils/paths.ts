@@ -101,6 +101,22 @@ let clientRoots: string[] | null | "pending" = null;
 /** Record the client's roots as directories (null: the client sent none). */
 export function setClientRoots(dirs: string[] | null | "pending"): void {
   clientRoots = dirs === null || dirs === "pending" ? dirs : dirs.map((d) => resolve(d));
+  if (Array.isArray(clientRoots)) for (const wake of rootWaiters.splice(0)) wake();
+}
+
+const rootWaiters: Array<() => void> = [];
+
+/** Resolves true once the client's roots are in effect, or false after
+ * `timeoutMs` (#599: the CLI's review client waited in a 10 ms loop). */
+export function whenClientRoots(timeoutMs: number): Promise<boolean> {
+  if (Array.isArray(clientRoots)) return Promise.resolve(true);
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(false), timeoutMs);
+    rootWaiters.push(() => {
+      clearTimeout(timer);
+      done(true);
+    });
+  });
 }
 
 /** The client's roots in effect, or null when it has not sent any. */
