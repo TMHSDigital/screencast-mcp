@@ -21,6 +21,15 @@ describe("action.yml ffmpeg pin (#491)", () => {
     expect(/\$ffSha256 = '([0-9a-f]{64})'/.exec(action)?.[1]).toBe(ciSha);
   });
 
+  it("on ARM64 runners, downloads the BtbN build CI's arm64 leg pins (#596)", () => {
+    for (const [ciKey, actionVar] of [["FFMPEG_ARM64_RELEASE", "armRelease"], ["FFMPEG_ARM64_ASSET", "armAsset"], ["FFMPEG_ARM64_SHA256", "armSha256"]]) {
+      const pinned = new RegExp(`${ciKey}:\\s*(\\S+)`).exec(ci)?.[1];
+      expect(pinned, ciKey).toBeTruthy();
+      expect(new RegExp(`\\$${actionVar} = '([^']+)'`).exec(action)?.[1], actionVar).toBe(pinned);
+    }
+    expect(action).toMatch(/\$env:RUNNER_ARCH -eq 'ARM64'/);
+  });
+
   it("no longer installs ffmpeg through Chocolatey", () => {
     expect(action).not.toMatch(/choco install/);
   });

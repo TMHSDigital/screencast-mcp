@@ -50,6 +50,7 @@ function fakeDeps(opts: {
   confirm?: boolean;
   /** What a download writes: its bytes and SHA-256, or an error. */
   download?: { bytes: number; sha256: string } | Error;
+  arch?: string;
 }) {
   const files = new Map(Object.entries(opts.files ?? {}));
   const dirs = new Set(opts.dirs ?? []);
@@ -64,6 +65,7 @@ function fakeDeps(opts: {
     err: (s) => void out.push(s),
     env: { APPDATA },
     platform: "win32",
+    arch: opts.arch ?? "x64",
     home: HOME,
     fs: {
       exists: (p) => files.has(p) || dirs.has(p),
@@ -236,6 +238,14 @@ describe("runSetup", () => {
     expect(f.text()).toMatch(/\[ok\] {3}FFmpeg 8\.0/);
     expect(f.text()).toMatch(/none found/);
     expect(f.text()).toMatch(/All checks passed/);
+  });
+
+  it("on Windows on ARM, points at BtbN's native FFmpeg instead of winget's x64 one (#596)", async () => {
+    const report: DoctorReport = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false } };
+    const arm = fakeDeps({ report, arch: "arm64", exec: () => ({ code: 0, stdout: "", stderr: "" }) });
+    await runSetup(opts(["--yes", "--clients", "none"]), arm.deps);
+    expect(arm.execs.some((e) => e.startsWith("winget"))).toBe(false);
+    expect(arm.text()).toMatch(/winarm64-gpl[\s\S]*BtbN\/FFmpeg-Builds/);
   });
 
   it("offers winget when FFmpeg 8 is missing, and runs it only with --yes", async () => {

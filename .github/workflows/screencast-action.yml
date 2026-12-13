@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os || 'windows-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -52,6 +52,11 @@ jobs:
             comment: "true"
           - leg: quoting
             command: node -e "if (process.argv[1] !== 'a & \"b\"') process.exit(7)" "a & \"b\""
+            comment: "false"
+          # Windows on ARM installs the native BtbN FFmpeg, not gyan.dev's x64 build (#596).
+          - leg: arm64
+            os: windows-11-arm
+            command: node -e "process.exit(0)"
             comment: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

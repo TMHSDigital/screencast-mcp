@@ -201,6 +201,27 @@ runs:
         }
         if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Test-FfmpegMajor 'ffmpeg'; exit 0 }
         if ($env:SC_INSTALL_FFMPEG -ne 'true') { throw "ffmpeg is not on PATH and install-ffmpeg is false." }
+        if ($env:RUNNER_ARCH -eq 'ARM64') {
+          # gyan.dev ships no arm64 build: the BtbN one CI's arm64 leg runs (#596).
+          # Keep these three in step with FFMPEG_ARM64_* in ci.yml; a unit test compares them.
+          $armRelease = 'autobuild-2026-11-30-12-45'
+          $armAsset = 'ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1'
+          $armSha256 = '2c33782b84f6f6693a6a850a0905cfe570cc49016514c72c4c20b71ae52bfdd8'
+          $dir = Join-Path $env:RUNNER_TEMP 'screencast-ffmpeg'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir "$armAsset.zip"
+          Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 3 -OutFile $zip `
+            -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/$armRelease/$armAsset.zip"
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $armSha256) { throw "ffmpeg download failed its SHA-256 check (got $actual)." }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          Remove-Item -LiteralPath $zip
+          $bin = Join-Path (Join-Path $dir $armAsset) 'bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe'))) { throw "The ffmpeg archive did not hold the expected folder." }
+          $bin >> $env:GITHUB_PATH
+          Test-FfmpegMajor (Join-Path $bin 'ffmpeg.exe')
+          exit 0
+        }
         # The same gyan.dev build CI tests against, checked by SHA-256 (#491).
         # Keep these two in step with FFMPEG_VERSION/FFMPEG_SHA256 in ci.yml;
         # a unit test compares them.

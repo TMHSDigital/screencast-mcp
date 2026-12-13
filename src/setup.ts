@@ -79,6 +79,8 @@ setup exits 0 when the doctor checks pass, 1 when something still needs fixing.
 const PACKAGE = "@tmhs/screencast-mcp";
 export const SERVER_NAME = "screencast";
 const NPX = { command: "npx", args: ["-y", PACKAGE] };
+/** Where Windows on ARM gets a native FFmpeg 8 (#596). */
+export const BTBN_RELEASES = "https://github.com/BtbN/FFmpeg-Builds/releases";
 export const WINGET_FFMPEG = ["install", "--id", "Gyan.FFmpeg", "-e", "--accept-source-agreements", "--accept-package-agreements"];
 
 export function parseSetupArgs(argv: readonly string[]): SetupOptions {
@@ -171,6 +173,8 @@ export interface SetupDeps {
   err: (s: string) => void;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
+  /** CPU architecture (process.arch when not given). */
+  arch?: string;
   home: string;
   fs: SetupFs;
   /** Runs a program and resolves with its exit code and output. */
@@ -475,7 +479,12 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
   // 2. FFmpeg 8 with winget.
   const ff = report.ffmpeg ?? {};
   const needsFfmpeg = !ff.found || ff.meetsFfmpeg8 === false;
-  if (needsFfmpeg && opts.install && deps.platform === "win32") {
+  if (needsFfmpeg && opts.install && deps.platform === "win32" && (deps.arch ?? process.arch) === "arm64") {
+    // winget's Gyan.FFmpeg is an x64 build that runs emulated here (#596).
+    say(`\nFFmpeg 8 ${ff.found ? "is not installed (found an older one)" : "is missing"}.\n`);
+    say(`  On Windows on ARM, install BtbN's native build instead of winget's x64 one: download the latest\n`);
+    say(`  ffmpeg-n8.*-winarm64-gpl-8.*.zip from ${BTBN_RELEASES}, unzip it, and add its bin folder to PATH.\n`);
+  } else if (needsFfmpeg && opts.install && deps.platform === "win32") {
     const line = `winget ${WINGET_FFMPEG.join(" ")}`;
     say(`\nFFmpeg 8 ${ff.found ? "is not installed (found an older one)" : "is missing"}.\n`);
     if (opts.dryRun) {
