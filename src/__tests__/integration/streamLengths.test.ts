@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, runCapture, runFfmpeg } from "../../utils/ffmpeg.js";
+import { readMarkers, writeMarkers } from "../../utils/chapters.js";
+import { copyFileSync } from "node:fs";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -71,5 +73,20 @@ describe.skipIf(!AVAILABLE)("stream lengths after time edits", { timeout: 240_00
     const res = await client.callTool({ name: "speed", arguments: { input: src10, factor: 2, output: out } });
     expect(res.isError).toBeFalsy();
     expect((await streams(out)).video).toBeLessThanOrEqual(5.05);
+  });
+
+  it("a timeline clip with steps keeps only its own markers (#623)", async () => {
+    const marked = p("marked.mp4");
+    copyFileSync(src, marked);
+    writeMarkers(marked, [{ t: 2, label: "Intro part" }, { t: 6, label: "Step two" }]);
+    const plain = p("tl-plain.mp4");
+    const stepped = p("tl-steps.mp4");
+    for (const [output, steps] of [[plain, undefined], [stepped, [{ op: "fade", in: 0.5 }]]] as const) {
+      const res = await client.callTool({ name: "timeline", arguments: { clips: [{ file: marked, in: 4, out: 9, ...(steps ? { steps } : {}) }], output } });
+      expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    }
+    const labels = (f: string) => readMarkers(f).map((m) => [m.t, m.label]);
+    expect(labels(plain)).toEqual([[2, "Step two"]]);
+    expect(labels(stepped)).toEqual(labels(plain));
   });
 });

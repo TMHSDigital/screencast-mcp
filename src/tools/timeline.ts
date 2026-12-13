@@ -184,8 +184,16 @@ async function renderTimeline(raw: Args, extra: ToolExtra): Promise<Record<strin
             file = part;
             info = await probeMedia(file);
             len = info.videoDurationSec ?? info.durationSec ?? d;
+            const inPoint = start;
             start = 0;
-            markers.push(...readMarkers(part).map((m) => ({ ...m, clip: k })));
+            // The trim carries the last marker before the in-point to 0, as a
+            // chapter that is still running; a clip keeps only its own (#623).
+            const own = readMarkers(part);
+            const before = inPoint > 0 ? readMarkers(c.file).filter((m) => m.t < inPoint).at(-1) : undefined;
+            const opened = source.some((m) => m.t - inPoint < 0.001);
+            const carried = before && !opened ? own.findIndex((m) => m.t < 0.001 && m.label === before.label) : -1;
+            if (carried >= 0) own.splice(carried, 1);
+            markers.push(...own.map((m) => ({ ...m, clip: k })));
           }
           if (Array.isArray(res.value.warnings)) warnings.push(...(res.value.warnings as string[]).map((w) => `clip ${k + 1}: ${w}`));
         } else {
