@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { release, version as osVersion } from "node:os";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { packageVersion } from "../utils/packageRoot.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
@@ -319,7 +319,8 @@ export function register(server: McpServer): void {
         // Never leave half a package behind.
         if (createdDir) rmSync(createdDir, { recursive: true, force: true });
         else for (const p of written) rmSync(p, { force: true });
-        return errorResponse(error);
+        // The server's wrapper turns it into the error result (#500).
+        throw error;
       }
     },
   );

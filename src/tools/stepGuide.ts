@@ -2,7 +2,7 @@ import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, probeMedia, runFfmpeg } from "../utils/ffmpeg.js";
 import { progressReporter } from "../utils/jobs.js";
@@ -289,7 +289,8 @@ export function register(server: McpServer): void {
         // Never leave half a guide behind.
         if (createdDir) rmSync(createdDir, { recursive: true, force: true });
         else for (const p of written) rmSync(p, { force: true });
-        return errorResponse(error);
+        // The server's wrapper turns it into the error result (#500).
+        throw error;
       }
     },
   );

@@ -5,7 +5,7 @@ import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/proto
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { buildSessionRecord, checkStartChoices, consentPrompt, startResult, CAPTURE_BACKENDS, type CaptureBackend } from "../utils/startPlan.js";
 import { MinimizedWindowError, NoWindowMatch, type WindowBounds } from "../utils/windows.js";
-import { errorMessage, errorResponse, okResponse, ScreencastError } from "../utils/errors.js";
+import { errorMessage, okResponse, ScreencastError } from "../utils/errors.js";
 import { WRITES_FILE, alwaysOnTopField, looseOutput } from "../utils/toolSpec.js";
 import { requireFfmpeg, wgcAvailable } from "../utils/ffmpeg.js";
 import {
@@ -347,82 +347,78 @@ async function launchCapture(c: CapturePlan, p: EncoderPick) {
  * through the tool's own handler. Consent is asked here, describing the
  * trigger, and not again when it fires. */
 async function armRecording(server: McpServer, args: StartArgs, extra: Extra): Promise<CallToolResult> {
-  try {
-    const when = args.startWhen!;
-    if (!when.window && !when.text) throw new ScreencastError("startWhen needs window and/or text.");
-    const timeoutSec = when.timeoutSec ?? DEFAULT_ARM_TIMEOUT_SEC;
-    const conditions = { ...(when.window ? { window: when.window } : {}), ...(when.text ? { text: when.text } : {}) };
-    // A minimized window is fine here: the start restores it, as it does
-    // without startWhen (#404). A window that is not open yet is fine too:
-    // the start resolves it again when it fires, and the window waited for
-    // may be the target itself (#485). Any other problem fails now.
-    const minimized = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend }).then(
-      () => false,
-      (err: unknown) => {
-        if (err instanceof MinimizedWindowError) return true;
-        if (err instanceof NoWindowMatch) return false;
-        throw err;
-      },
+  const when = args.startWhen!;
+  if (!when.window && !when.text) throw new ScreencastError("startWhen needs window and/or text.");
+  const timeoutSec = when.timeoutSec ?? DEFAULT_ARM_TIMEOUT_SEC;
+  const conditions = { ...(when.window ? { window: when.window } : {}), ...(when.text ? { text: when.text } : {}) };
+  // A minimized window is fine here: the start restores it, as it does
+  // without startWhen (#404). A window that is not open yet is fine too:
+  // the start resolves it again when it fires, and the window waited for
+  // may be the target itself (#485). Any other problem fails now.
+  const minimized = await resolveCaptureTarget(args.target, { exactTitle: args.exactTitle, backend: args.backend }).then(
+    () => false,
+    (err: unknown) => {
+      if (err instanceof MinimizedWindowError) return true;
+      if (err instanceof NoWindowMatch) return false;
+      throw err;
+    },
+  );
+  // Text is read from the target, and a minimized window shows none, so the
+  // arm would only time out (#485).
+  if (minimized && when.text) {
+    throw new ScreencastError(
+      `startWhen.text reads the target window, which is minimized, so the text could never show.`,
+      "Restore the window before arming, or wait for it with startWhen.window instead.",
     );
-    // Text is read from the target, and a minimized window shows none, so the
-    // arm would only time out (#485).
-    if (minimized && when.text) {
-      throw new ScreencastError(
-        `startWhen.text reads the target window, which is minimized, so the text could never show.`,
-        "Restore the window before arming, or wait for it with startWhen.window instead.",
-      );
-    }
-    const backend = armBackend(args);
-    // The start this arm fires is not asked again, so this question names
-    // everything it will capture, as a direct start's does (#222): what the
-    // other options imply, and the devices, resolved now and kept for the
-    // start so the ones approved are the ones used.
-    const full = withImpliedEvents(args);
-    const audioDevice = full.audio?.source === "system" ? await resolveLoopbackDevice(full.audio.device) : undefined;
-    const webcamDevice = full.webcam ? await resolveVideoDevice(full.webcam.device) : undefined;
-    const what = consentPrompt({
-      target: describeTarget(full.target),
-      replayBufferSec: full.replayBufferSec,
-      maxDurationSec: resolveMaxDuration(full.maxDurationSec),
-      audioDevice,
-      webcamDevice,
-      events: !!full.events,
-      focus: full.focus,
-      elements: full.elements,
-      hotkeys: full.hotkeys,
-      output: full.output ?? `a new file in ${subdir("recordings")}`,
-    });
-    await confirmCapture(server, `When ${describeConditions(conditions)} (within ${timeoutSec} s): ${what}`, extra.signal);
-    const startArgs: StartArgs = {
-      ...full,
-      startWhen: undefined,
-      ...(full.audio && audioDevice ? { audio: { ...full.audio, device: audioDevice } } : {}),
-      ...(full.webcam && webcamDevice ? { webcam: { ...full.webcam, device: webcamDevice } } : {}),
-    };
-    const arm = armStart({
-      conditions,
-      target: args.target,
-      timeoutSec,
-      checks: [
-        ...(when.window ? [() => windowExists(when.window!)] : []),
-        ...(when.text ? [textWatcher(args.target, args.exactTitle, when.text, backend)] : []),
-      ],
-      // Consent was asked above; the start it fires is not asked again. The
-      // arm outlives this request, so the start gets a signal of its own.
-      fire: async () => (await startSession(server, startArgs, { ...extra, signal: new AbortController().signal }, "granted")).sessionId,
-    });
-    return okResponse({
-      sessionId: arm.id,
-      status: "armed",
-      backend: args.backend ?? "auto",
-      outputPath: "",
-      waitingFor: describeConditions(conditions),
-      timeoutSec,
-      note: "Nothing is recorded yet. get_session with this id shows when it starts (and its recording's sessionId); stop_recording with it disarms.",
-    });
-  } catch (error) {
-    return errorResponse(error);
   }
+  const backend = armBackend(args);
+  // The start this arm fires is not asked again, so this question names
+  // everything it will capture, as a direct start's does (#222): what the
+  // other options imply, and the devices, resolved now and kept for the
+  // start so the ones approved are the ones used.
+  const full = withImpliedEvents(args);
+  const audioDevice = full.audio?.source === "system" ? await resolveLoopbackDevice(full.audio.device) : undefined;
+  const webcamDevice = full.webcam ? await resolveVideoDevice(full.webcam.device) : undefined;
+  const what = consentPrompt({
+    target: describeTarget(full.target),
+    replayBufferSec: full.replayBufferSec,
+    maxDurationSec: resolveMaxDuration(full.maxDurationSec),
+    audioDevice,
+    webcamDevice,
+    events: !!full.events,
+    focus: full.focus,
+    elements: full.elements,
+    hotkeys: full.hotkeys,
+    output: full.output ?? `a new file in ${subdir("recordings")}`,
+  });
+  await confirmCapture(server, `When ${describeConditions(conditions)} (within ${timeoutSec} s): ${what}`, extra.signal);
+  const startArgs: StartArgs = {
+    ...full,
+    startWhen: undefined,
+    ...(full.audio && audioDevice ? { audio: { ...full.audio, device: audioDevice } } : {}),
+    ...(full.webcam && webcamDevice ? { webcam: { ...full.webcam, device: webcamDevice } } : {}),
+  };
+  const arm = armStart({
+    conditions,
+    target: args.target,
+    timeoutSec,
+    checks: [
+      ...(when.window ? [() => windowExists(when.window!)] : []),
+      ...(when.text ? [textWatcher(args.target, args.exactTitle, when.text, backend)] : []),
+    ],
+    // Consent was asked above; the start it fires is not asked again. The
+    // arm outlives this request, so the start gets a signal of its own.
+    fire: async () => (await startSession(server, startArgs, { ...extra, signal: new AbortController().signal }, "granted")).sessionId,
+  });
+  return okResponse({
+    sessionId: arm.id,
+    status: "armed",
+    backend: args.backend ?? "auto",
+    outputPath: "",
+    waitingFor: describeConditions(conditions),
+    timeoutSec,
+    note: "Nothing is recorded yet. get_session with this id shows when it starts (and its recording's sessionId); stop_recording with it disarms.",
+  });
 }
 
 /** Everything decided before the first resource is taken: the target, the
@@ -776,11 +772,8 @@ export function register(server: McpServer): void {
     },
     async (args, extra): Promise<CallToolResult> => {
       if (args.startWhen) return armRecording(server, args, extra);
-      try {
-        return (await startSession(server, args, extra, "ask")).result;
-      } catch (error) {
-        return errorResponse(error);
-      }
+      // A throw becomes the error result in the server's wrapper (#500).
+      return (await startSession(server, args, extra, "ask")).result;
     },
   );
 }
