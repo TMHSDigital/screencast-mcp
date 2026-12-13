@@ -18,6 +18,7 @@ import {
 } from "../utils/idle.js";
 import { editOutputExt } from "../utils/container.js";
 import { cutIdleFields } from "../utils/stepFields.js";
+import { carrySidecars } from "../utils/sidecarRetime.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -96,7 +97,9 @@ export function register(server: McpServer): void {
         inputDurationSec: duration,
         extra,
       });
-      return okResponse({ outputPath: output, ...summary });
+      // The recording's events, logs, perf and markers, on the output's clock (#577).
+      const carried = carrySidecars(args.input, output, [{ op: "cut", spans: speedUp ? ranges : cuts }], { width: info.width, height: info.height, durationSec: duration - removedSec });
+      return okResponse({ outputPath: output, ...summary, ...carried });
     },
   );
 }

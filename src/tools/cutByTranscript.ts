@@ -12,6 +12,7 @@ import { planTranscriptCuts, retimeCues } from "../utils/transcriptCut.js";
 import { editOutputExt } from "../utils/container.js";
 import { sidecarPath } from "../utils/sidecars.js";
 import { assertReplaceAllowed } from "../utils/paths.js";
+import { carrySidecars } from "../utils/sidecarRetime.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -79,7 +80,10 @@ export function register(server: McpServer): void {
         extra,
       });
       writeFileSync(srtPath, formatSrt(retimed));
-      return okResponse({ outputPath: output, srtPath, ...summary });
+      // The recording's events, logs, perf and markers, on the output's clock (#577).
+      const carried = carrySidecars(args.input, output, [{ op: "cut", spans: cuts }], { width: info.width, height: info.height, durationSec: duration - removedSec });
+      const note = [summary.note, carried.note].filter(Boolean).join(" ");
+      return okResponse({ outputPath: output, srtPath, ...summary, ...carried, ...(note ? { note } : {}) });
     },
   );
 }

@@ -10,6 +10,8 @@ import { buildTrimArgs, trimSpan } from "../utils/media.js";
 import { editOutputExt } from "../utils/container.js";
 import { markerSpan } from "../utils/chapters.js";
 import { trimFields } from "../utils/stepFields.js";
+import { carrySidecars } from "../utils/sidecarRetime.js";
+import { probeMedia } from "../utils/ffmpeg.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -58,7 +60,14 @@ export function register(server: McpServer): void {
       const ffArgs = buildTrimArgs(args.input, output, { ...span, exact: args.exact });
       // Length of the trimmed clip, which sizes the job's timeout and progress.
       await runEditJob(ffArgs, { output, durationSec: span.end - span.start, extra });
-      return okResponse({ outputPath: output });
+      // The recording's events, logs, perf and markers, on the clip's clock (#577).
+      const info = await probeMedia(output).catch(() => null);
+      const carried = carrySidecars(args.input, output, [{ op: "trim", start: span.start, end: span.end }], {
+        width: info?.width ?? null,
+        height: info?.height ?? null,
+        durationSec: info?.durationSec ?? span.end - span.start,
+      });
+      return okResponse({ outputPath: output, ...carried });
     },
   );
 }

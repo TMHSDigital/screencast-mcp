@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { samePath } from "./paths.js";
-import type { TimeOp } from "./chapters.js";
+import { readMarkers, retimeMarkers, writeMarkers, type TimeOp } from "./chapters.js";
 import { errorMessage } from "./errors.js";
 import { eventPaths, formatEventsJsonl, parseEventsJsonl, type InputEvent } from "./events.js";
 import { logsPath } from "./logTail.js";
@@ -117,5 +117,34 @@ export function writeRetimedSidecars(
     }
   }
   if (notes.length > 0) res.note = notes.join(" ");
+  return res;
+}
+
+/** What a single-edit tool's output carries over from its input (#577): the
+ * event log, app log and perf sidecars and the markers, moved through `ops`
+ * onto the output's clock, as the same edit in a pipeline does. Best effort:
+ * a file that cannot be written becomes a note. */
+export function carrySidecars(
+  input: string,
+  output: string,
+  ops: readonly TimeOp[],
+  frame: { width: number | null; height: number | null; durationSec: number | null },
+): { eventsPath?: string; logsPath?: string; perfPath?: string; markersPath?: string; note?: string } {
+  const res: { eventsPath?: string; logsPath?: string; perfPath?: string; markersPath?: string; note?: string } = writeRetimedSidecars(input, output, {
+    timeOps: ops,
+    geometry: { sx: 1, sy: 1, ox: 0, oy: 0 },
+    width: frame.width ?? 0,
+    height: frame.height ?? 0,
+    durationSec: frame.durationSec,
+  });
+  const markers = readMarkers(input);
+  if (markers.length > 0) {
+    try {
+      const kept = retimeMarkers(markers, ops).filter((m) => m.t < (frame.durationSec ?? Infinity));
+      if (kept.length > 0) res.markersPath = writeMarkers(output, kept, undefined, sidecarPath(output, "markers.json"));
+    } catch (err) {
+      res.note = [res.note, `The markers were not carried over: ${errorMessage(err)}`].filter(Boolean).join(" ");
+    }
+  }
   return res;
 }

@@ -10,6 +10,7 @@ import { editOutputExt } from "../utils/container.js";
 import { buildSpeedRangesArgs, checkSpeedRanges, rangesSavedSec } from "../utils/idle.js";
 import { speedFields } from "../utils/stepFields.js";
 import { fpsFilter } from "../utils/effects.js";
+import { carrySidecars } from "../utils/sidecarRetime.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
@@ -55,7 +56,9 @@ export function register(server: McpServer): void {
           inputDurationSec: durationSec,
           extra,
         });
-        return okResponse({ outputPath: output, segments: ranges, savedSec: Number(saved.toFixed(2)), audio: hasAudio });
+        // The recording's events, logs, perf and markers, on the output's clock (#577).
+        const carried = carrySidecars(args.input, output, [{ op: "cut", spans: ranges }], { width: null, height: null, durationSec: durationSec !== null ? durationSec - saved : null });
+        return okResponse({ outputPath: output, segments: ranges, savedSec: Number(saved.toFixed(2)), audio: hasAudio, ...carried });
       }
       const factor = args.factor!;
       if (args.interpolate && factor >= 1) throw new ScreencastError("interpolate is for slow motion (factor below 1).");
@@ -75,7 +78,8 @@ export function register(server: McpServer): void {
         inputDurationSec: durationSec,
         extra,
       });
-      return okResponse({ outputPath: output, factor, audio: hasAudio });
+      const carried = carrySidecars(args.input, output, [{ op: "speed", factor }], { width: null, height: null, durationSec: durationSec !== null ? durationSec / factor : null });
+      return okResponse({ outputPath: output, factor, audio: hasAudio, ...carried });
     },
   );
 }

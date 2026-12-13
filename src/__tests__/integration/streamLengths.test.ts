@@ -111,5 +111,27 @@ describe.skipIf(!AVAILABLE)("stream lengths after time edits", { timeout: 240_00
     const { statSync } = await import("node:fs");
     expect(statSync(gif).size).toBeGreaterThan(0);
   });
+
+  it("trim and speed carry the recording's events, logs and markers onto the output's clock (#577)", async () => {
+    const rec = p("withsidecars.mp4");
+    copyFileSync(src, rec);
+    const { writeFileSync, readFileSync, existsSync } = await import("node:fs");
+    writeFileSync(`${rec}.events.jsonl`, ['{"t":1,"type":"down","x":10,"y":10}', '{"t":5,"type":"down","x":20,"y":20}', '{"t":8,"type":"down","x":30,"y":30}'].join("\n") + "\n");
+    writeFileSync(`${rec}.logs.jsonl`, ['{"t":5.5,"source":"app","level":"error","text":"boom"}'].join("\n") + "\n");
+    writeMarkers(rec, [{ t: 6, label: "Crash" }]);
+    const ts = (f: string) => readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l).t as number);
+    const trimmed = p("withsidecars-trim.mp4");
+    const tr = await client.callTool({ name: "trim", arguments: { input: rec, start: 4, end: 9, output: trimmed } });
+    expect(tr.isError, JSON.stringify(tr.content)).toBeFalsy();
+    expect(ts(`${trimmed}.events.jsonl`)).toEqual([1, 4]);
+    expect(ts(`${trimmed}.logs.jsonl`)).toEqual([1.5]);
+    expect(readMarkers(trimmed).map((m) => [m.t, m.label])).toEqual([[2, "Crash"]]);
+    const fast = p("withsidecars-fast.mp4");
+    const sp = await client.callTool({ name: "speed", arguments: { input: rec, factor: 2, output: fast } });
+    expect(sp.isError, JSON.stringify(sp.content)).toBeFalsy();
+    expect(ts(`${fast}.events.jsonl`)).toEqual([0.5, 2.5, 4]);
+    expect(readMarkers(fast).map((m) => m.t)).toEqual([3]);
+    expect(existsSync(`${fast}.logs.jsonl`)).toBe(true);
+  });
 });
 

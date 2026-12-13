@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `trim`, `speed`, `cut_idle` and `cut_by_transcript` carry the recording's event log, app log, perf samples and markers onto the output's clock, as the same edit in `pipeline` does, so `read_events`, `zoom { follow }`, `step_guide` and `bug_report` keep working on the result (#577, in part).
+
 ## [0.72.0] - 2026-12-13
 
 ### Upgrade notes
