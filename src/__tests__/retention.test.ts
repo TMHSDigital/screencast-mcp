@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   EDITS_RETENTION_ENV,
   editsRetentionDays,
+  cleanOutputFolder,
   pruneCaptures,
   pruneEdits,
   retentionDays,
@@ -202,3 +203,20 @@ describe("edits retention (#413)", () => {
     }
   });
 });
+
+describe("prune failures are reported (#593)", () => {
+  it("names a folder that could not be read instead of skipping it silently", async () => {
+    const home = mkdtempSync(join(tmpdir(), "sc-prune-fail-"));
+    try {
+      // A file where the folder should be: readdir fails with ENOTDIR.
+      writeFileSync(join(home, "screenshots"), "x");
+      const r = await cleanOutputFolder("screenshots", 0, { dryRun: true, root: home });
+      expect(r.failed).toEqual([`${join(home, "screenshots")}: ENOTDIR`]);
+      // A folder that does not exist yet is not a failure.
+      expect((await cleanOutputFolder("frames", 0, { dryRun: true, root: home })).failed).toBeUndefined();
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+

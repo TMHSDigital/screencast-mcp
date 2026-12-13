@@ -52,9 +52,17 @@ const INDEX_FILE = /\.index\.json(\.\d+\.tmp)?$/;
 
 interface PruneResult {
   removed: number;
+  /** Paths that could not be read or deleted, with the error code (#593). */
+  failed?: string[];
   bytes: number;
   /** With dryRun: what would go, and nothing is deleted (#465). */
   paths?: string[];
+}
+
+function noteFailure(result: PruneResult, path: string, err: unknown): void {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === "ENOENT") return;
+  (result.failed ??= []).push(`${path}: ${code ?? errorMessage(err)}`);
 }
 
 /** Delete files under `dir` older than `cutoff` unless `keep` says otherwise;
@@ -71,8 +79,10 @@ async function pruneDir(
     // not SCREENCAST_HOME's to prune.
     if ((await lstat(dir)).isSymbolicLink()) return;
     names = await readdir(dir);
-  } catch {
-    return; // not created yet
+  } catch (err) {
+    // Not created yet is normal; anything else is a folder left unpruned (#593).
+    noteFailure(result, dir, err);
+    return;
   }
   for (const name of names) {
     const path = join(dir, name);
@@ -96,8 +106,9 @@ async function pruneDir(
         result.removed++;
         result.bytes += st.size;
       }
-    } catch {
-      // Locked or already gone: try again next time.
+    } catch (err) {
+      // Gone already is fine; locked or denied is tried again next time, and said (#593).
+      noteFailure(result, path, err);
     }
   }
 }
@@ -217,6 +228,7 @@ async function runRetention(opts: RetentionOptions = {}): Promise<void> {
     try {
       const pruned = await pruneCaptures(days, Date.now(), root());
       if (pruned.removed > 0) log(`Deleted ${pruned.removed} capture file(s) older than ${days} day(s) (${RETENTION_ENV}).`);
+      if (pruned.failed?.length) log(`Could not delete ${pruned.failed.length} old capture file(s) (${RETENTION_ENV}): ${pruned.failed.slice(0, 5).join("; ")}.`);
     } catch (err) {
       log(`Retention prune failed: ${errorMessage(err)}`);
     }
@@ -226,6 +238,7 @@ async function runRetention(opts: RetentionOptions = {}): Promise<void> {
     try {
       const pruned = await pruneEdits(editDays, Date.now(), root());
       if (pruned.removed > 0) log(`Deleted ${pruned.removed} edit file(s) older than ${editDays} day(s) (${EDITS_RETENTION_ENV}).`);
+      if (pruned.failed?.length) log(`Could not delete ${pruned.failed.length} old edit file(s) (${EDITS_RETENTION_ENV}): ${pruned.failed.slice(0, 5).join("; ")}.`);
     } catch (err) {
       log(`Edits retention prune failed: ${errorMessage(err)}`);
     }

@@ -211,6 +211,8 @@ async function bulkCleanup(
   };
   for (const f of folders) {
     const res = await cleanOutputFolder(f as OutputFolder, args.olderThanDays!, { dryRun: true });
+    // What could not even be read is named, not left out silently (#593).
+    skipped.push(...(res.failed ?? []).map((p) => `${p} (could not be read)`));
     const seen = new Map<string, string>();
     for (const p of res.paths ?? []) {
       try {
