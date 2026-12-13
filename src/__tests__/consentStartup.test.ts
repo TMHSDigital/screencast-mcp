@@ -19,7 +19,7 @@ describe("SCREENCAST_CONFIRM_CAPTURE at startup", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     process.env.SCREENCAST_CONFIRM_CAPTURE = "required";
     createServer();
-    expect(spy.mock.calls.flat().join("\n")).toMatch(/SCREENCAST_CONFIRM_CAPTURE="required".*every capture will ask first/);
+    expect(spy.mock.calls.flat().join("\n")).toMatch(/SCREENCAST_CONFIRM_CAPTURE="required".*every capture asks first/);
     spy.mockClear();
     process.env.SCREENCAST_CONFIRM_CAPTURE = "Always";
     createServer();

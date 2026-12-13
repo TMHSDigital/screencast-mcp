@@ -37,6 +37,7 @@ import { startReviewServer, type ToolResult as McpToolResult } from "./review.js
 import { mustCall, type ToolClient, type ToolInfo } from "./utils/toolClient.js";
 import { systemProgram } from "./utils/programs.js";
 import { parseJsonText } from "./utils/jsonText.js";
+import { envFlagOn } from "./utils/envFlag.js";
 
 export { mustCall, type ToolClient, type ToolInfo, type ToolResult } from "./utils/toolClient.js";
 
@@ -737,7 +738,7 @@ const LOG_RANK: Record<string, number> = { debug: 0, info: 1, notice: 2, warning
  * or every level with SCREENCAST_CLI_VERBOSE=1; null when it is below that
  * (#570). Pure but for the environment. */
 export function cliLogLine(level: string, data: unknown, env: NodeJS.ProcessEnv = process.env): string | null {
-  const verbose = /^(1|true|yes|on)$/i.test(env.SCREENCAST_CLI_VERBOSE?.trim() ?? "");
+  const verbose = envFlagOn(env.SCREENCAST_CLI_VERBOSE);
   if (!verbose && (LOG_RANK[level] ?? 0) < LOG_RANK.warning!) return null;
   const message =
     typeof data === "string" ? data : data && typeof data === "object" && "message" in data ? String((data as { message: unknown }).message) : JSON.stringify(data);

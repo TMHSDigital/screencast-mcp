@@ -12,6 +12,7 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { hasFilter } from "./ffmpeg.js";
 import { systemProgram } from "./programs.js";
 import { OCR_LANGUAGE_PATTERN } from "./ocr.js";
+import { envFlagInvalid } from "./envFlag.js";
 
 /** FFmpeg major version that transcribe (whisper) and backend "wgc" (gfxcapture) need. */
 export const FFMPEG_FEATURE_MAJOR = 8;
@@ -154,6 +155,9 @@ export function settingProblems(env: NodeJS.ProcessEnv = process.env): string[] 
     const raw = env[s.name];
     if (raw === undefined || raw.trim() === "") continue;
     if (!s.ok(Number(raw.trim()))) out.push(`${s.name}="${raw}" is not ${s.want}, so ${s.otherwise}.`);
+  }
+  if (envFlagInvalid(env.SCREENCAST_DEBUG_JOBS)) {
+    out.push(`SCREENCAST_DEBUG_JOBS="${env.SCREENCAST_DEBUG_JOBS}" is not 1/true/yes/on or 0/false/no/off, so edit jobs are not traced.`);
   }
   const confirm = env.SCREENCAST_CONFIRM_CAPTURE;
   if (confirm !== undefined && confirm.trim() !== "" && !CONFIRM_VALUES.includes(confirm.trim().toLowerCase())) {

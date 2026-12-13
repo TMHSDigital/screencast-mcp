@@ -108,16 +108,16 @@ export function buildManifest(p, toolList) {
       retention_days: {
         type: "number",
         title: "Capture retention (days)",
-        description: "At startup and daily, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this. Never recordings or edits. Leave empty to keep everything.",
+        description: "At startup and daily, delete screenshots, frames, leftover raw event logs, and index_recording indexes older than this. Never recordings or edits. Leave empty (or 0) to keep everything.",
         required: false,
-        min: 1,
+        min: 0,
       },
       edits_retention_days: {
         type: "number",
         title: "Edits retention (days)",
-        description: "At startup and daily, delete files in edits/ older than this, keeping any whose .edit.json or markers were touched since. Never recordings. Leave empty to keep every edit.",
+        description: "At startup and daily, delete files in edits/ older than this, keeping any whose .edit.json or markers were touched since. Never recordings. Leave empty (or 0) to keep every edit.",
         required: false,
-        min: 1,
+        min: 0,
       },
       ps_timeout_ms: {
         type: "number",

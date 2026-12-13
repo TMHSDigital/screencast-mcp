@@ -12,7 +12,8 @@ import { delimiter, isAbsolute, join } from "node:path";
 
 export type SystemProgram = "powershell" | "tasklist" | "taskkill" | "explorer" | "rundll32" | "where";
 
-function systemRoot(): string {
+/** The Windows folder (%SystemRoot%), one reading for every caller (#588). */
+export function systemRoot(): string {
   const root = process.env.SystemRoot?.trim() || process.env.windir?.trim() || "C:\\Windows";
   return isAbsolute(root) ? root : "C:\\Windows";
 }

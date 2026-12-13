@@ -18,6 +18,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { assetPath } from "./packageRoot.js";
 import { missingChars, parseCoverage, parseFamilyName, type ByteReader, type Coverage } from "./fontCoverage.js";
+import { systemRoot } from "./programs.js";
 
 type FontWeight = "regular" | "bold";
 
@@ -123,7 +124,7 @@ export function chooseFont(text: string, candidates: FontCandidate[]): FontChoic
 
 /** The Windows font directory (%WINDIR%\Fonts). */
 export function systemFontsDir(): string {
-  return join(process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows", "Fonts");
+  return join(systemRoot(), "Fonts");
 }
 
 const coverageCache = new Map<string, Coverage | null>();

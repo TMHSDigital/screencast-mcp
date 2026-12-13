@@ -150,3 +150,14 @@ describe("ocrLanguageProblem (#587)", () => {
     expect(ocrLanguageProblem({ SCREENCAST_OCR_LANGUAGE: "fr-FR" }, installed)).toMatch(/not an installed OCR language \(installed: en-US, de-DE\)/);
   });
 });
+
+describe("boolean settings (#588)", () => {
+  it("reads 1/true/yes/on alike and names anything else", async () => {
+    const { envFlagOn } = await import("../utils/envFlag.js");
+    for (const v of ["1", "true", " ON ", "Yes"]) expect(envFlagOn(v), v).toBe(true);
+    for (const v of [undefined, "", "0", "off", "2"]) expect(envFlagOn(v), String(v)).toBe(false);
+    expect(settingProblems({ SCREENCAST_DEBUG_JOBS: "true" })).toEqual([]);
+    expect(settingProblems({ SCREENCAST_DEBUG_JOBS: "verbose" })[0]).toMatch(/SCREENCAST_DEBUG_JOBS="verbose" is not/);
+  });
+});
+

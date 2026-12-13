@@ -26,6 +26,7 @@ import { assertOverwriteAllowed, takeOutputGrant } from "./paths.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetryAsync } from "./fileLock.js";
 import { runFfmpeg, StallError } from "./ffmpeg.js";
 import { evenVideoArgs } from "./encode.js";
+import { envFlagOn } from "./envFlag.js";
 
 /** The `extra` argument the SDK passes to every tool callback. */
 export type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
@@ -346,7 +347,7 @@ const DEBUG_JOBS_ENV = "SCREENCAST_DEBUG_JOBS";
 
 /** A job tracer, or undefined when tracing is off. */
 function traceJob(output: string) {
-  if (process.env[DEBUG_JOBS_ENV] !== "1") return undefined;
+  if (!envFlagOn(process.env[DEBUG_JOBS_ENV])) return undefined;
   const name = basename(output);
   const started = Date.now();
   let bytes = 0;
