@@ -269,9 +269,9 @@ export class SettleTracker {
 
 /** Grab args that decode one frame of a still or video file to a raw gray
  * bitmap at the analysis size on stdout. */
-export function buildRawFrameArgs(input: string, size: { width: number; height: number }): string[] {
+export function buildRawFrameArgs(input: string, size: { width: number; height: number }, atSec?: number): string[] {
   return [
-    "-v", "error", "-i", input, "-frames:v", "1",
+    "-v", "error", ...seek(atSec), "-i", input, "-frames:v", "1",
     "-vf", `scale=${size.width}:${size.height}:flags=area,format=gray`,
     "-f", "rawvideo", "-",
   ];
@@ -301,15 +301,20 @@ export function buildRawStreamArgs(
 }
 
 /** SSIM between two images, both scaled to `size`; score printed to stderr. */
-export function buildSsimArgs(a: string, b: string, size: { width: number; height: number }): string[] {
+export function buildSsimArgs(a: string, b: string, size: { width: number; height: number }, aAt?: number, bAt?: number): string[] {
   const s = `scale=${size.width}:${size.height}:flags=area,format=gray`;
-  return ["-v", "info", "-i", a, "-i", b, "-lavfi", `[0]${s}[x];[1]${s}[y];[x][y]ssim`, "-frames:v", "1", "-f", "null", "-"];
+  return ["-v", "info", ...seek(aAt), "-i", a, ...seek(bAt), "-i", b, "-lavfi", `[0]${s}[x];[1]${s}[y];[x][y]ssim`, "-frames:v", "1", "-f", "null", "-"];
+}
+
+/** An input seek to one moment of a video (#561), or nothing. */
+function seek(atSec: number | undefined): string[] {
+  return atSec !== undefined && atSec > 0 ? ["-ss", String(atSec)] : [];
 }
 
 /** Draw each changed region as a red outline on `input`, for a quick visual. */
-export function buildHighlightArgs(input: string, regions: Rect[], output: string): string[] {
+export function buildHighlightArgs(input: string, regions: Rect[], output: string, atSec?: number): string[] {
   const boxes = regions.map((r) => `drawbox=x=${r.x}:y=${r.y}:w=${r.width}:h=${r.height}:color=red@0.9:t=3`);
-  return ["-y", "-v", "error", "-i", input, "-frames:v", "1", ...(boxes.length ? ["-vf", boxes.join(",")] : []), ...stillOutput(output)];
+  return ["-y", "-v", "error", ...seek(atSec), "-i", input, "-frames:v", "1", ...(boxes.length ? ["-vf", boxes.join(",")] : []), ...stillOutput(output)];
 }
 
 /** Parse the `All:` score from ffmpeg's ssim filter output, or null. */

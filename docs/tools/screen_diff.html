@@ -55,8 +55,10 @@
       <table class="params">
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
         <tbody>
-          <tr id="p-a"><td><a class="param-link" href="#p-a"><code>a</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Before image (or video: first frame).</td></tr>
-          <tr id="p-b"><td><a class="param-link" href="#p-b"><code>b</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>After image (or video); scaled to a's size.</td></tr>
+          <tr id="p-a"><td><a class="param-link" href="#p-a"><code>a</code></a> <span class="req">required</span></td><td><code class="type">string</code></td><td>Before image or video.</td></tr>
+          <tr id="p-b"><td><a class="param-link" href="#p-b"><code>b</code></a></td><td><code class="type">string</code></td><td>After image or video (default a); scaled to a's size.</td></tr>
+          <tr id="p-aAt"><td><a class="param-link" href="#p-aAt"><code>aAt</code></a></td><td><code class="type">number | string</code></td><td>Video: seconds or a marker label for a (default 0).</td></tr>
+          <tr id="p-bAt"><td><a class="param-link" href="#p-bAt"><code>bAt</code></a></td><td><code class="type">number | string</code></td><td>Video: the same for b.</td></tr>
           <tr id="p-pixelThreshold"><td><a class="param-link" href="#p-pixelThreshold"><code>pixelThreshold</code></a></td><td><code class="type">number</code></td><td>Mean 0-255 difference for a ~32x32 cell to count as changed (default 12). <span class="bounds">≥ 0, ≤ 255</span></td></tr>
           <tr id="p-returnImage"><td><a class="param-link" href="#p-returnImage"><code>returnImage</code></a></td><td><code class="type">boolean</code></td><td>Return b inline with changes outlined (default true).</td></tr>
           <tr id="p-ignoreRegions"><td><a class="param-link" href="#p-ignoreRegions"><code>ignoreRegions</code></a></td><td><code class="type">object[]</code></td><td>Rects in b's pixels (a clock) to leave out. <span class="bounds">at most 8 items</span></td></tr>
@@ -71,7 +73,7 @@
 
     <section class="chapter">
       <div class="tc-mark"><span class="tc">00:05</span><span>A MINIMAL CALL</span></div>
-      <pre class="copyable"><code>screen_diff { &quot;a&quot;: &quot;before.png&quot;, &quot;b&quot;: &quot;after.png&quot; }</code></pre>
+      <pre class="copyable"><code>screen_diff { &quot;a&quot;: &quot;before.png&quot; }</code></pre>
       <p>The arguments a call needs, with placeholder values. Everything else takes its default.</p>
     </section>
 

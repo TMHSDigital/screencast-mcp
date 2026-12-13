@@ -447,8 +447,10 @@ Compare two screenshots or frames: SSIM score, changed share, and changed boxes 
 
 Parameters:
 
-- `a` (string; required): Before image (or video: first frame).
-- `b` (string; required): After image (or video); scaled to a's size.
+- `a` (string; required): Before image or video.
+- `b` (string): After image or video (default a); scaled to a's size.
+- `aAt` (number | string): Video: seconds or a marker label for a (default 0).
+- `bAt` (number | string): Video: the same for b.
 - `pixelThreshold` (number; ≥ 0, ≤ 255): Mean 0-255 difference for a ~32x32 cell to count as changed (default 12).
 - `returnImage` (boolean): Return b inline with changes outlined (default true).
 - `ignoreRegions` (object[]; at most 8 items): Rects in b's pixels (a clock) to leave out.
@@ -460,7 +462,7 @@ Parameters:
 Minimal call:
 
 ```json
-{"a":"before.png","b":"after.png"}
+{"a":"before.png"}
 ```
 
 ## wait_for_change

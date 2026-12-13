@@ -80,4 +80,15 @@ describe.skipIf(!AVAILABLE)("frames at and after the last frame", { timeout: 180
     expect(sampled.skippedTimestamps).toBeUndefined();
     expect(sampled.frameCount).toBe(2);
   });
+
+  it("screen_diff compares two moments of one video (#561)", async () => {
+    const v = p("diffmoments.mp4");
+    await oneBlack(v, 32);
+    const same = await call("screen_diff", { a: v, aAt: 0.2, bAt: 0.5, returnImage: false });
+    expect(same).toMatchObject({ identical: true, aAt: 0.2, bAt: 0.5 });
+    const changed = await call("screen_diff", { a: v, aAt: 0.5, bAt: 32 / 30, returnImage: false });
+    expect(changed.identical).toBe(false);
+    await expect(call("screen_diff", { a: v })).rejects.toThrow(/give aAt and\/or bAt/);
+  });
 });
+

@@ -1042,12 +1042,38 @@
         "a": {
           "type": "string",
           "minLength": 1,
-          "description": "Before image (or video: first frame)."
+          "description": "Before image or video."
         },
         "b": {
+          "description": "After image or video (default a); scaled to a's size.",
           "type": "string",
-          "minLength": 1,
-          "description": "After image (or video); scaled to a's size."
+          "minLength": 1
+        },
+        "aAt": {
+          "description": "Video: seconds or a marker label for a (default 0).",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "bAt": {
+          "description": "Video: the same for b.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
         },
         "pixelThreshold": {
           "description": "Mean 0-255 difference for a ~32x32 cell to count as changed (default 12).",
@@ -1093,8 +1119,7 @@
         }
       },
       "required": [
-        "a",
-        "b"
+        "a"
       ]
     }
   },

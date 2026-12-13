@@ -45,6 +45,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `compose { alignClock: true }` takes paused recordings: a paused input holds its last frame (with silence) through each pause so it keeps time with the others, and the result lists the filled pauses as `filledPauses` (#591).
+- `screen_diff` compares two moments of a video: `aAt` and `bAt` take seconds or a marker label, and `b` defaults to `a`, so `screen_diff { a: "rec.mp4", aAt: 3.2, bAt: "Saved" }` diffs before and after a click inside one recording (#561).
 
 ## [0.71.2] - 2026-12-13
 
