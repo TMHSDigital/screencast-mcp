@@ -15,6 +15,8 @@ import { windowMatchReport } from "../utils/windows.js";
 import { describeTarget } from "../utils/consent.js";
 import { subdir, stamp, rand, stillOutput } from "../utils/paths.js";
 import { encodeInlineImages, DEFAULT_MAX_IMAGE_WIDTH } from "../utils/images.js";
+import { lookMarkerTime } from "../utils/lookMarker.js";
+import { getStore } from "../context.js";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff"]);
 const MAX_LINES = 300;
@@ -26,6 +28,7 @@ const inputSchema = {
     .describe("Live screen target (full | monitor:<i> | window:... | region:...), or pass input."),
   input: z.string().optional().describe("Image or video file to read instead of a live target."),
   timestamp: z.number().nonnegative().optional().describe("Video input: second to read (default 0)."),
+  marker: z.string().min(1).optional().describe("Video input: read the frame at this marker instead."),
   scanEverySec: z
     .number()
     .positive()
@@ -128,7 +131,9 @@ export function register(server: McpServer): void {
           requireInput(args.input!);
           const isImage = IMAGE_EXTENSIONS.has(extname(args.input!).toLowerCase());
           source = join(work, "frame.png");
-          let at = args.timestamp ?? 0;
+          // A marker names the second to read (#590).
+          if (args.marker !== undefined && args.timestamp !== undefined) throw new ScreencastError("Give timestamp or marker, not both.");
+          let at = args.timestamp ?? (await lookMarkerTime(getStore(), { input: args.input, marker: args.marker }, extra.signal)) ?? 0;
           if (!isImage && at > 0) {
             // A seek past the end writes nothing; one after the last frame's start gets that frame (#550).
             // Best effort: an unreadable length leaves the seek as asked.

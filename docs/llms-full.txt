@@ -235,6 +235,9 @@ Parameters:
 - `input` (string): Or a recording path, or its .events.jsonl.
 - `from` (number; ≥ 0): Earliest video second.
 - `to` (number; ≥ 0): Latest video second.
+- `marker` (string): Look around this marker instead of start/end.
+- `before` (number; ≥ 0): With marker: seconds before it (default 20).
+- `after` (number; ≥ 0): With marker: seconds after it (default 10).
 - `types` (("down" | "up" | "move" | "wheel" | "key" | "typing" | "gap" | "focus")[]): down/up (mouse buttons; clicks are down), move (sampled cursor), wheel, key (shortcut), typing (burst), gap (events may be missing).
 - `inFrameOnly` (boolean): Drop events whose cursor was outside the recorded area.
 - `limit` (integer; ≥ 1, ≤ 5000): Most events to return (default 200).
@@ -386,6 +389,9 @@ Parameters:
 - `sceneThreshold` (number; > 0, < 1): Mode scenes: change needed to count, 0-1 (default 0.1).
 - `start` (number; ≥ 0): fps/scenes: from this second.
 - `end` (number; > 0): fps/scenes: up to this second.
+- `marker` (string): Look around this marker instead of start/end.
+- `before` (number; ≥ 0): With marker: seconds before it (default 20).
+- `after` (number; ≥ 0): With marker: seconds after it (default 10).
 - `dedupe` (boolean): Mode fps: drop near-duplicate frames (default false).
 - `outputDir` (string): Optional folder for the frames (a relative path resolves under SCREENCAST_HOME/frames). Defaults to SCREENCAST_HOME/frames/<id>.
 - `maxFrames` (integer; ≥ 1, ≤ 1000): Frame cap (default 100); fps is lowered to fit while still spanning the video.
@@ -414,6 +420,9 @@ Parameters:
 - `sceneThreshold` (number; > 0, < 1): Mode scenes: change needed, 0-1 (default 0.1).
 - `start` (number; ≥ 0): From this second (e.g. a search_recording hit).
 - `end` (number; > 0): Up to this second.
+- `marker` (string): Look around this marker instead of start/end.
+- `before` (number; ≥ 0): With marker: seconds before it (default 20).
+- `after` (number; ≥ 0): With marker: seconds after it (default 10).
 - `columns` (integer; ≥ 1, ≤ 12): Tiles per row (default: roughly square).
 - `tileWidth` (integer; ≥ 64, ≤ 1920): Tile width in px (default 320).
 - `poster` (boolean): Write one representative poster frame instead of a sheet.
@@ -510,6 +519,7 @@ Parameters:
 - `target` (string): Live screen target (full | monitor:<i> | window:... | region:...), or pass input.
 - `input` (string): Image or video file to read instead of a live target.
 - `timestamp` (number; ≥ 0): Video input: second to read (default 0).
+- `marker` (string): Video input: read the frame at this marker instead.
 - `scanEverySec` (number; > 0): Video input: scan a frame every N s across the clip (e.g. for secrets before sharing); matches and redactRegions get times. Widens to stay within maxFrames.
 - `maxFrames` (integer; ≥ 1, ≤ 120): scanEverySec frame cap (default 30; ~1 s each).
 - `exactTitle` (boolean): window: targets match the whole title only (default false).

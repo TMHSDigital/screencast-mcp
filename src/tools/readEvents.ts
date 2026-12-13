@@ -16,6 +16,7 @@ import { resolveSession } from "../utils/sessionSource.js";
 import { getStore } from "../context.js";
 import { isRunning, liveEvents } from "../utils/liveSource.js";
 import { assertInputAllowed } from "../utils/paths.js";
+import { lookMarkerFields, lookWindowArgs } from "../utils/lookMarker.js";
 
 /** Events returned per call unless the caller asks for more. */
 const DEFAULT_EVENT_LIMIT = 200;
@@ -29,6 +30,7 @@ const inputSchema = {
     .describe("Or a recording path, or its .events.jsonl."),
   from: z.number().min(0).optional().describe("Earliest video second."),
   to: z.number().min(0).optional().describe("Latest video second."),
+  ...lookMarkerFields,
   types: z
     .array(z.enum(EVENT_TYPES))
     .optional()
@@ -64,7 +66,9 @@ export function register(server: McpServer): void {
       }),
       annotations: READ_ONLY,
     },
-    async (args) => {
+    async (asked) => {
+      // A marker names the window instead of seconds (#590).
+      const args = await lookWindowArgs(getStore(), asked, { start: "from", end: "to" });
       let path: string;
       let all: readonly InputEvent[] | null = null;
       const running = args.sessionId ? getStore().get(args.sessionId) : undefined;

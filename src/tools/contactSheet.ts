@@ -25,6 +25,7 @@ import { bundledFontPath } from "../utils/fonts.js";
 import { dirname, join } from "node:path";
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import type { MediaInfo } from "../utils/probe.js";
+import { lookMarkerFields, lookWindowArgs } from "../utils/lookMarker.js";
 
 /** A titled thumbnail (#429): the given second, or the best-scoring of
  * candidates across the video (or the start-end window); under 2 MB. */
@@ -110,6 +111,7 @@ const inputSchema = {
     .describe(`Mode scenes: change needed, 0-1 (default ${DEFAULT_SCENE_THRESHOLD}).`),
   start: z.number().nonnegative().optional().describe("From this second (e.g. a search_recording hit)."),
   end: z.number().positive().optional().describe("Up to this second."),
+  ...lookMarkerFields,
   columns: z.number().int().min(1).max(12).optional().describe("Tiles per row (default: roughly square)."),
   tileWidth: z
     .number()
@@ -149,8 +151,10 @@ export function register(server: McpServer): void {
       outputSchema: looseOutput({ outputPath: z.string(), inlineImages: z.number().int() }),
       annotations: WRITES_FILE,
     },
-    async (given, extra) => {
+    async (asked, extra) => {
       const { ffmpeg } = requireFfmpeg();
+      // A marker names the window instead of seconds (#590).
+      const given = await lookWindowArgs(getStore(), asked, { start: "start", end: "end" }, extra.signal);
       // A running session is read from a copy of what it has written (#527).
       const src = await lookSource(getStore(), given, { whole: !!(given.poster || given.thumbnail) });
       try {

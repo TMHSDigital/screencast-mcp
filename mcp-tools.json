@@ -571,6 +571,21 @@
           "type": "number",
           "minimum": 0
         },
+        "marker": {
+          "description": "Look around this marker instead of start/end.",
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "description": "With marker: seconds before it (default 20).",
+          "type": "number",
+          "minimum": 0
+        },
+        "after": {
+          "description": "With marker: seconds after it (default 10).",
+          "type": "number",
+          "minimum": 0
+        },
         "types": {
           "description": "down/up (mouse buttons; clicks are down), move (sampled cursor), wheel, key (shortcut), typing (burst), gap (events may be missing).",
           "type": "array",
@@ -839,6 +854,21 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "marker": {
+          "description": "Look around this marker instead of start/end.",
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "description": "With marker: seconds before it (default 20).",
+          "type": "number",
+          "minimum": 0
+        },
+        "after": {
+          "description": "With marker: seconds after it (default 10).",
+          "type": "number",
+          "minimum": 0
+        },
         "dedupe": {
           "description": "Mode fps: drop near-duplicate frames (default false).",
           "type": "boolean"
@@ -925,6 +955,21 @@
           "description": "Up to this second.",
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "marker": {
+          "description": "Look around this marker instead of start/end.",
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "description": "With marker: seconds before it (default 20).",
+          "type": "number",
+          "minimum": 0
+        },
+        "after": {
+          "description": "With marker: seconds after it (default 10).",
+          "type": "number",
+          "minimum": 0
         },
         "columns": {
           "description": "Tiles per row (default: roughly square).",
@@ -1277,6 +1322,11 @@
           "description": "Video input: second to read (default 0).",
           "type": "number",
           "minimum": 0
+        },
+        "marker": {
+          "description": "Video input: read the frame at this marker instead.",
+          "type": "string",
+          "minLength": 1
         },
         "scanEverySec": {
           "description": "Video input: scan a frame every N s across the clip (e.g. for secrets before sharing); matches and redactRegions get times. Widens to stay within maxFrames.",

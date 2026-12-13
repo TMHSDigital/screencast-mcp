@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { binaryWorks, runFfmpeg, runFfmpegBuffer } from "../../utils/ffmpeg.js";
+import { writeMarkers } from "../../utils/chapters.js";
+import { writeFileSync } from "node:fs";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -89,6 +91,21 @@ describe.skipIf(!AVAILABLE)("frames at and after the last frame", { timeout: 180
     const changed = await call("screen_diff", { a: v, aAt: 0.5, bAt: 32 / 30, returnImage: false });
     expect(changed.identical).toBe(false);
     await expect(call("screen_diff", { a: v })).rejects.toThrow(/give aAt and\/or bAt/);
+  });
+
+  it("sample_frames, contact_sheet and read_events look around a marker (#590)", async () => {
+    const v = p("marked590.mp4");
+    await oneBlack(v, 32);
+    writeMarkers(v, [{ t: 1.2, label: "Checkout failed" }]);
+    const frames = await call("sample_frames", { input: v, marker: "checkout failed", before: 0.4, after: 0.4, fps: 5, returnImages: false });
+    expect(frames.window).toEqual({ start: 0.8, end: 1.6 });
+    const sheet = await call("contact_sheet", { input: v, marker: "Checkout failed", before: 0.5, after: 0.5, count: 2, returnImage: false });
+    expect(sheet.window).toEqual({ start: 0.7, end: 1.7 });
+    await expect(call("sample_frames", { input: v, marker: "nope", fps: 1, returnImages: false })).rejects.toThrow(/No marker "nope"\. Markers: "Checkout failed"/);
+    await expect(call("contact_sheet", { input: v, marker: "Checkout failed", start: 1, returnImage: false })).rejects.toThrow(/Give marker or start\/end/);
+    writeFileSync(`${v}.events.jsonl`, ['{"t":0.5,"type":"down","x":1,"y":1}', '{"t":1.1,"type":"down","x":2,"y":2}', '{"t":1.9,"type":"down","x":3,"y":3}'].join("\n") + "\n");
+    const ev = await call("read_events", { input: v, marker: "Checkout failed", before: 0.2, after: 0.2 });
+    expect((ev.events as Array<{ t: number }>).map((e) => e.t)).toEqual([1.1]);
   });
 });
 

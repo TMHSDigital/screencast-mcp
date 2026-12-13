@@ -21,6 +21,7 @@ import { mapPool } from "../utils/pool.js";
 import { getStore } from "../context.js";
 import { lookSource, LIVE_LAST_SEC } from "../utils/liveSource.js";
 import { SEEK_MIN_STEP_SEC, seekTimes } from "../utils/ocrScan.js";
+import { lookMarkerFields, lookWindowArgs } from "../utils/lookMarker.js";
 
 const inputSchema = {
   input: z.string().min(1).optional().describe("Path to the source video file."),
@@ -51,6 +52,7 @@ const inputSchema = {
     ),
   start: z.number().nonnegative().optional().describe("fps/scenes: from this second."),
   end: z.number().positive().optional().describe("fps/scenes: up to this second."),
+  ...lookMarkerFields,
   dedupe: z
     .boolean()
     .optional()
@@ -110,8 +112,10 @@ export function register(server: McpServer): void {
       // replaced (#489).
       annotations: WRITES_FILE,
     },
-    async (given, extra) => {
+    async (asked, extra) => {
       requireFfmpeg();
+      // A marker names the window instead of seconds (#590).
+      const given = await lookWindowArgs(getStore(), asked, { start: "start", end: "end" }, extra.signal);
       // A running session is read from a copy of what it has written (#527).
       // Explicit timestamps can point anywhere, so they need the whole recording.
       const src = await lookSource(getStore(), given, { whole: given.timestamps !== undefined && given.timestamps.length > 0 });
