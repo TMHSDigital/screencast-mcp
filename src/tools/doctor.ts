@@ -6,7 +6,7 @@ import { activeGrants, confirmCaptureMode } from "../utils/consent.js";
 import { errorResponse, okResponse } from "../utils/errors.js";
 import { packageVersion } from "../utils/packageRoot.js";
 import { READ_ONLY, looseOutput } from "../utils/toolSpec.js";
-import { detectFfmpeg, ffmpegBinaries, hasFilter, wgcAvailable, type FfmpegTools } from "../utils/ffmpeg.js";
+import { detectFfmpeg, ffmpegBinaries, hasFilter, wgcAvailable, windowsBuild, WGC_MIN_BUILD, type FfmpegTools } from "../utils/ffmpeg.js";
 import { allowedOutputDirs, envAllowedDirs, homeRoot } from "../utils/paths.js";
 import {
   FFMPEG_FEATURE_MAJOR,
@@ -41,7 +41,7 @@ const binary = z.looseObject({
 const outputSchema = looseOutput({
   ok: z.boolean(),
   problems: z.array(z.string()),
-  server: z.looseObject({ version: z.string(), node: z.string(), platform: z.string(), arch: z.string() }),
+  server: z.looseObject({ version: z.string(), node: z.string(), platform: z.string(), arch: z.string(), windowsBuild: z.number().nullable().optional() }),
   ffmpeg: binary.extend({ meetsFfmpeg8: z.boolean().nullable() }),
   ffprobe: binary,
   filters: z.record(z.string(), z.boolean()),
@@ -139,6 +139,11 @@ export function register(server: McpServer): void {
           }
         : null;
 
+      // Window capture through WGC needs Windows 10 2004 or later (#597).
+      const build = windowsBuild();
+      if (build !== null && build < WGC_MIN_BUILD) {
+        problems.push(`Windows build ${build} is older than ${WGC_MIN_BUILD} (Windows 10 2004): window: targets use gdigrab instead of Windows Graphics Capture, so a covered window is captured with what covers it.`);
+      }
       const [ocr, tts] = await Promise.all([ocrStatus(), ttsStatus()]);
       if (process.platform === "win32" && !ocr.available) {
         problems.push(`Windows OCR unavailable: find_text cannot read the screen. ${ocr.error ?? "Install an OCR language (Settings > Time & language > Language)."}`);
@@ -185,7 +190,7 @@ export function register(server: McpServer): void {
       return okResponse({
         ok: problems.length === 0,
         problems,
-        server: { version: serverVersion, node: process.version, platform: process.platform, arch: process.arch },
+        server: { version: serverVersion, node: process.version, platform: process.platform, arch: process.arch, windowsBuild: windowsBuild() },
         ffmpeg: { ...ffmpeg, meetsFfmpeg8 },
         ffprobe,
         filters,

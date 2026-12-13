@@ -75,7 +75,7 @@ Or let one `pipeline` call do the whole edit: redact, trim, callout and export, 
 
 ## Quick start
 
-**You need** Windows 10 or 11, [Node.js](https://nodejs.org) 22+, and FFmpeg on `PATH`: the full build, version 8 (`winget install Gyan.FFmpeg`). Capture, OCR, and `narrate` are Windows-only; the edit and produce tools, frame sampling, and diffing work anywhere ffmpeg runs.
+**You need** Windows 11, or Windows 10 version 2004 (build 19041) or later, [Node.js](https://nodejs.org) 22+, and FFmpeg on `PATH`: the full build, version 8 (`winget install Gyan.FFmpeg`). Capture, OCR, and `narrate` are Windows-only; the edit and produce tools, frame sampling, and diffing work anywhere ffmpeg runs.
 
 **1. Run setup.** It checks FFmpeg, OCR, and speech, offers to install FFmpeg when it is missing, and asks before adding the server to each client it finds (Claude Desktop, Claude Code, Cursor, VS Code), backing up each config:
 

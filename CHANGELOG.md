@@ -41,6 +41,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `read_events` keeps the parsed event log of a finished recording while the file is unchanged, so paging through a long log no longer re-reads and re-parses all of it on every call; converting a running log skips a second pass when it has no element lines (#594).
+- The stated minimum is now Windows 11 or Windows 10 version 2004 (build 19041). On an older build, `window:` targets use gdigrab instead of Windows Graphics Capture (rather than failing in ffmpeg), and `doctor` reports `server.windowsBuild` and names the older build as a problem. CI now also tests Windows on ARM with Node 24 (#597).
 
 ### Added
 

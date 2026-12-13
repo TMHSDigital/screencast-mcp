@@ -161,3 +161,12 @@ describe("boolean settings (#588)", () => {
   });
 });
 
+
+describe("windowsBuild (#597)", () => {
+  it.runIf(process.platform === "win32")("reads the build from os.release()", async () => {
+    const { windowsBuild, WGC_MIN_BUILD } = await import("../utils/ffmpeg.js");
+    expect(windowsBuild("10.0.26100")).toBe(26100);
+    expect(windowsBuild("10.0.18363")! < WGC_MIN_BUILD).toBe(true);
+    expect(windowsBuild("garbage")).toBeNull();
+  });
+});

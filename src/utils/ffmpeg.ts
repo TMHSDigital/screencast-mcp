@@ -8,7 +8,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { release as osRelease, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ScreencastError } from "./errors.js";
 import { buildProbeArgs, parseMediaInfo, type MediaInfo } from "./probe.js";
@@ -89,11 +89,26 @@ export function requireFfmpeg(): FfmpegTools {
 
 let wgc: boolean | null = null;
 
+/** The oldest Windows build whose Windows Graphics Capture gfxcapture uses
+ * (capture by window handle, cursor toggle): Windows 10 2004 (#597). */
+export const WGC_MIN_BUILD = 19041;
+
+/** The Windows build number (10.0.<build>), or null elsewhere or unreadable. */
+export function windowsBuild(release: string = osRelease()): number | null {
+  if (process.platform !== "win32") return null;
+  const n = Number(release.split(".")[2]);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /** True when this ffmpeg has the gfxcapture source (Windows Graphics Capture,
- * FFmpeg 8+ on Windows). Probed once. */
+ * FFmpeg 8+ on Windows). Probed once; false below WGC_MIN_BUILD. */
 export function wgcAvailable(): boolean {
   if (wgc !== null) return wgc;
   if (process.platform !== "win32") return (wgc = false);
+  // Window capture by handle without the cursor needs Windows 10 2004 (#597);
+  // older builds fall back to gdigrab instead of an ffmpeg error.
+  const build = windowsBuild();
+  if (build !== null && build < WGC_MIN_BUILD) return (wgc = false);
   try {
     const res = spawnSync(requireFfmpeg().ffmpeg, ["-hide_banner", "-h", "filter=gfxcapture"], {
       encoding: "utf8",

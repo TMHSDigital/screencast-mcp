@@ -187,8 +187,14 @@ jobs:
   # needs either must skip without them. Required like the other legs.
   # Lint and typecheck are arch-independent and run above.
   windows-arm64:
+    # Node 22 keeps the job's old name; Node 24 is the second leg (#597).
+    name: windows-arm64${{ matrix.node != 22 && format(' (node {0})', matrix.node) || '' }}
     runs-on: windows-11-arm
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
     env:
       FFMPEG_ARM64_RELEASE: autobuild-2026-11-30-12-45
       FFMPEG_ARM64_ASSET: ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1
@@ -197,10 +203,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Use Node.js 22
+      - name: Use Node.js ${{ matrix.node }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - name: Cache FFmpeg (arm64)
         id: armcache

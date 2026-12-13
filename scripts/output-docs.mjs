@@ -196,6 +196,7 @@ export const OUTPUT_DOCS = {
     "server.node": "Node.js version, e.g. `v22.11.0`.",
     "server.platform": "Operating system as Node names it, e.g. `win32`.",
     "server.arch": "CPU architecture, e.g. `x64`.",
+    "server.windowsBuild": "Windows build number (null elsewhere); below 19041 window targets use gdigrab instead of WGC.",
     ffmpeg: "The ffmpeg binary the server uses.",
     "ffmpeg.found": "Whether ffmpeg ran.",
     "ffmpeg.path": "Where the binary is; null when it was not found.",
