@@ -11,7 +11,7 @@ A stdio MCP server (TypeScript, Node 22+) that records the Windows screen,
 returns frames the model can see, and edits media with ffmpeg.
 
 - **`src/index.ts`** -- entry point: connects the server over stdio, or hands a subcommand (`setup`, `record`, `call`, `review`, `tools`, `doctor`) to `src/cli.ts` (`setup` lives in `src/setup.ts`)
-- **`src/cli.ts`** -- the headless CLI: drives the same tool handlers through an in-memory client (used by `action.yml`)
+- **`src/cli.ts`** -- the headless CLI: drives the same tool handlers through an in-memory client (used by `action.yml`); its argument parsing is in `src/cli/args.ts` and command quoting and masking in `src/cli/command.ts`
 - **`src/server.ts`** -- builds the `McpServer` and wires every tool, prompt, and resource (no transport, so tests connect it in memory)
 - **`src/tools/`** -- one MCP tool per file; each exports `register(server)`, listed in `src/tools/index.ts`, which `src/server.ts` registers in order
 - **`src/utils/`** -- pure helpers: ffmpeg argument builders (input in, args out), target resolution, sessions, jobs, OCR, and so on. Keep logic here so it is unit-testable without ffmpeg
