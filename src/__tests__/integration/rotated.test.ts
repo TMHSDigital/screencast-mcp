@@ -1,6 +1,6 @@
 /** #613/#614: phone clips with a rotation flag through backdrop and concat. */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -69,5 +69,43 @@ describe.skipIf(!AVAILABLE)("rotated inputs", { timeout: 180_000 }, () => {
     const r = await call("concat", { inputs: [flat, turned], output: out });
     expect(r.mode).toBe("reencode");
     expect(String(r.reason)).toMatch(/rotation/);
+  });
+});
+
+describe.skipIf(!AVAILABLE)("odd-sized inputs (#615)", { timeout: 180_000 }, () => {
+  let client: Client;
+  const odd = p("odd.mp4");
+
+  beforeAll(async () => {
+    const { createServer } = await import("../../server.js");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(serverSide);
+    client = new Client({ name: "odd-it", version: "0.0.0" });
+    await client.connect(clientSide);
+    mkdirSync(home, { recursive: true });
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "color=c=gray:s=321x241:r=30:d=2", "-f", "lavfi", "-i", "sine=f=440:d=2:r=48000",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv444p", "-c:a", "aac", "-shortest", odd,
+    ]);
+  }, 120_000);
+
+  afterAll(async () => {
+    await client?.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["compress", {}],
+    ["speed", { factor: 2 }],
+    ["trim", { start: 0.5, end: 1.5, exact: true }],
+    ["redact_region", { regions: [{ x: 10, y: 10, width: 50, height: 40 }] }],
+    ["redact_region", { regions: [{ x: 10, y: 10, width: 50, height: 40 }], style: "blur" }],
+    ["callout", { items: [{ type: "box", x: 10, y: 10, width: 40, height: 40 }] }],
+  ])("%s writes an even-sized video", async (tool, extra) => {
+    const out = p(`odd-${tool}-${Object.keys(extra).join("")}.mp4`);
+    const res = await client.callTool({ name: tool, arguments: { input: odd, output: out, ...extra } });
+    expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    const info = await probeMedia(out);
+    expect([info.width, info.height]).toEqual([320, 240]);
   });
 });

@@ -24,6 +24,45 @@ export function resolveQuality(quality: Quality): string[] {
     "-pix_fmt", "yuv420p"];
 }
 
+/** Crops a frame to even dimensions, dropping at most the last column and
+ * row: 4:2:0 encoders refuse an odd width or height (#615). A no-op on an
+ * even frame. */
+export const EVEN_CROP = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+
+/** `args` with the video cropped to even dimensions when it encodes to
+ * yuv420p (#615): appended to its -vf / -filter:v chain, added as one, or,
+ * in a filter graph whose only mapped label is the video, appended to the
+ * chain that ends in that label. A stream copy, a run with no yuv420p output
+ * and a graph that maps several labels are returned unchanged. Pure. */
+export function evenVideoArgs(args: readonly string[]): string[] {
+  const out = [...args];
+  const pix = out.findIndex((a, i) => a === "-pix_fmt" && out[i + 1] === "yuv420p");
+  if (pix < 0 || out.includes("-vn")) return out;
+  if (out.some((a, i) => (a === "-c:v" || a === "-vcodec" || a === "-codec:v") && out[i + 1] === "copy")) return out;
+  const fc = out.indexOf("-filter_complex");
+  if (fc >= 0) {
+    const maps = out.flatMap((a, i) => (a === "-map" && out[i + 1] !== undefined ? [out[i + 1]!] : []));
+    const labels = maps.filter((m) => m.startsWith("["));
+    // One graph output and no video mapped straight from an input: it is the video.
+    if (labels.length !== 1 || maps.some((m) => /^\d+:v/.test(m)) || out[fc + 1] === undefined) return out;
+    const label = labels[0]!;
+    const chains = out[fc + 1]!.split(";");
+    const at = chains.findIndex((c) => c.endsWith(label));
+    if (at < 0 || chains[at]!.endsWith(`${EVEN_CROP}${label}`)) return out;
+    chains[at] = `${chains[at]!.slice(0, -label.length)},${EVEN_CROP}${label}`;
+    out[fc + 1] = chains.join(";");
+    return out;
+  }
+  const vf = out.findIndex((a) => a === "-vf" || a === "-filter:v");
+  if (vf >= 0 && out[vf + 1] !== undefined) {
+    if (!out[vf + 1]!.endsWith(EVEN_CROP)) out[vf + 1] = `${out[vf + 1]},${EVEN_CROP}`;
+    return out;
+  }
+  const codec = out.findIndex((a) => a === "-c:v" || a === "-vcodec" || a === "-codec:v");
+  out.splice(codec >= 0 ? codec : pix, 0, "-vf", EVEN_CROP);
+  return out;
+}
+
 /** Video args for a file the next stage reads once and deletes: a timeline
  * part, the mp4 before an export_gif (#498). Fast, at a low CRF so the
  * generation loss stays below what the final encode adds: on 60 s of

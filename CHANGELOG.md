@@ -16,6 +16,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `index_recording` reads the last screen when the final scene change is on the last frame, and notes keyframes it could not read (#610).
 - `backdrop` (and the pipeline backdrop step) works on videos with a rotation flag, such as phone clips, instead of failing with an odd-height encoder error (#613).
 - `concat` re-encodes clips that differ in rotation or sample aspect ratio instead of stream-copying them into a file that plays sideways or squeezed (#614).
+- Edits of odd-sized videos (an imported 321x241 clip, say) no longer fail with "Could not open encoder": `compress`, `speed`, `trim`, `redact_region`, `callout`, `overlay` and the other tools that write H.264 drop the last pixel column or row to reach the even size the encoder needs (#615).
 
 ## [0.71.2] - 2026-12-13
 

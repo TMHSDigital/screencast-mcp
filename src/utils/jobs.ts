@@ -25,6 +25,7 @@ import { errorMessage, ScreencastError } from "./errors.js";
 import { assertOverwriteAllowed, takeOutputGrant } from "./paths.js";
 import { MEDIA_RENAME_WAIT_MS, renameWithRetryAsync } from "./fileLock.js";
 import { runFfmpeg, StallError } from "./ffmpeg.js";
+import { evenVideoArgs } from "./encode.js";
 
 /** The `extra` argument the SDK passes to every tool callback. */
 export type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
@@ -193,7 +194,8 @@ export async function runEditJob(args: string[], job: EditJob): Promise<void> {
   // output it encodes (a slow-motion speed writes more than it reads).
   const input = job.inputDurationSec != null && job.inputDurationSec > 0 ? job.inputDurationSec : null;
   const decoded = input !== null && duration !== null ? Math.max(input, duration) : (input ?? duration);
-  const ffArgs = ["-progress", "pipe:1", "-nostats", ...retargetOutput(args, job.output, partial)];
+  // An odd-sized source would make a 4:2:0 encode fail (#615).
+  const ffArgs = ["-progress", "pipe:1", "-nostats", ...retargetOutput(evenVideoArgs(args), job.output, partial)];
   const controller = new AbortController();
   const signal = job.extra?.signal ? AbortSignal.any([job.extra.signal, controller.signal]) : controller.signal;
   let finish!: () => void;
