@@ -58,7 +58,10 @@ jobs:
           npm shrinkwrap --ignore-scripts
           mkdir -p pkg
           npm pack --pack-destination pkg
-          tar -tzf pkg/*.tgz | grep -qx 'package/npm-shrinkwrap.json' || { echo "::error::npm-shrinkwrap.json is not in the package"; exit 1; }
+          # Listed first: grep -q would close the pipe early, and pipefail
+          # would count tar's SIGPIPE as a failure.
+          listing="$(tar -tzf pkg/*.tgz)"
+          grep -qx 'package/npm-shrinkwrap.json' <<<"$listing" || { echo "::error::npm-shrinkwrap.json is not in the package"; exit 1; }
           ls -l pkg
       - if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
