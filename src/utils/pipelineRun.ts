@@ -728,7 +728,10 @@ export async function resolvePending(
       else {
         const text = readFileSync(s.subtitles, "utf8");
         const ass = /\.(ass|ssa)$/i.test(s.subtitles);
-        const moved = ass ? retimeAss(text, p.ops) : formatSrt(retimeCues(normalizeCues(parseSrt(text)), p.ops));
+        // Word styles fold punctuation cues into their words first, as the
+        // burn_subtitles tool does; normalizing alone drops them (#624).
+        const cues = isWordStyle(s.style) ? wordCues(parseSrt(text)) : normalizeCues(parseSrt(text));
+        const moved = ass ? retimeAss(text, p.ops) : formatSrt(retimeCues(cues, p.ops));
         const file = join(work, `s${p.step}${ass ? ".ass" : ".srt"}`);
         writeFileSync(file, moved);
         out.subtitles[p.step] = ass || moved.trim() ? file : "";
@@ -740,7 +743,7 @@ export async function resolvePending(
     const done = out.subtitles[p.step];
     if (s?.op === "burn_subtitles" && isWordStyle(s.style) && done && (p.kind === "transcribe" || p.kind === "subtitles")) {
       out.words = out.words ?? {};
-      out.words[p.step] = { cues: normalizeCues(parseSrt(readFileSync(done, "utf8"))), assPath: join(work, `s${p.step}_words.ass`) };
+      out.words[p.step] = { cues: wordCues(parseSrt(readFileSync(done, "utf8"))), assPath: join(work, `s${p.step}_words.ass`) };
     }
     current = plan();
   }
