@@ -2,7 +2,7 @@ import { z } from "zod";
 import { extname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField } from "../utils/editTool.js";
-import { okResponse, ScreencastError } from "../utils/errors.js";
+import { okResponse } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
 import { requireFfmpeg } from "../utils/ffmpeg.js";
 import { runEditJob, probeDuration } from "../utils/jobs.js";
@@ -13,7 +13,7 @@ import { trimFields } from "../utils/stepFields.js";
 
 const inputSchema = {
   input: z.string().min(1).describe("Source video path."),
-  start: trimFields.start.optional().describe("Start time in seconds."),
+  start: trimFields.start.optional().describe("Start time in seconds (default 0)."),
   end: trimFields.end.describe("End time in seconds. Use end OR duration."),
   duration: trimFields.duration.describe("Clip length in seconds. Use end OR duration."),
   startMarker: z.string().min(1).optional().describe("Or a marker label."),
@@ -52,8 +52,9 @@ export function register(server: McpServer): void {
       // clamped to it, as a pipeline trim step does (#360).
       const length = await probeDuration(args.input);
       const marked = await markerSpan(args.input, args, extra.signal);
-      if (marked.start === undefined) throw new ScreencastError("trim needs start or startMarker.");
-      const span = trimSpan({ start: marked.start, end: marked.end, duration: args.duration }, length);
+      // No start and no startMarker means from the beginning, as export_gif
+      // and bug_report read it (#641).
+      const span = trimSpan({ start: marked.start ?? 0, end: marked.end, duration: args.duration }, length);
       const ffArgs = buildTrimArgs(args.input, output, { ...span, exact: args.exact });
       // Length of the trimmed clip, which sizes the job's timeout and progress.
       await runEditJob(ffArgs, { output, durationSec: span.end - span.start, extra });

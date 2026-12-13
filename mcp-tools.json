@@ -1452,7 +1452,7 @@
           "description": "Source video path."
         },
         "start": {
-          "description": "Start time in seconds.",
+          "description": "Start time in seconds (default 0).",
           "type": "number",
           "minimum": 0
         },

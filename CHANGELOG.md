@@ -5,6 +5,12 @@ All notable changes to Screencast MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- `trim` with only `end`, `duration` or `endMarker` now cuts from the start of the video, as `export_gif` does, instead of failing with "trim needs start or startMarker" (#641).
+
 ## [0.71.2] - 2026-12-13
 
 ### Upgrade notes

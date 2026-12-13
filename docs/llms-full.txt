@@ -582,7 +582,7 @@ Cut a video down to one sub-clip by start + (end or duration), or between marker
 Parameters:
 
 - `input` (string; required): Source video path.
-- `start` (number; ≥ 0): Start time in seconds.
+- `start` (number; ≥ 0): Start time in seconds (default 0).
 - `end` (number; > 0): End time in seconds. Use end OR duration.
 - `duration` (number; > 0): Clip length in seconds. Use end OR duration.
 - `startMarker` (string): Or a marker label.

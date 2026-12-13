@@ -150,7 +150,10 @@ describe.skipIf(!AVAILABLE)("editing ops against real ffmpeg", { timeout: 300_00
     await call("trim", { input: marked, startMarker: "open menu", endMarker: "Crash", output: out });
     expect((await streams(out)).video).toBeCloseTo(2.5, 0);
     await expect(call("trim", { input: marked, startMarker: "nope", output: p("n.mp4") })).rejects.toThrow(/Markers: "Open menu", "Crash"/);
-    await expect(call("trim", { input: marked, end: 2, output: p("n.mp4") })).rejects.toThrow(/start or startMarker/);
+    // No start means from the beginning (#641).
+    const head = p("head.mp4");
+    await call("trim", { input: marked, endMarker: "Open menu", output: head });
+    expect((await streams(head)).video).toBeCloseTo(1.5, 0);
     const gif = p("between.gif");
     await call("export_gif", { input: marked, startMarker: "Open menu", endMarker: "Crash", output: gif });
     expect(statSync(gif).size).toBeGreaterThan(0);
