@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { parseCliArgs } from "../cli.js";
+import type { DoctorReport } from "../utils/doctorReport.js";
 import {
   backupPath,
   checklist,
@@ -17,7 +18,6 @@ import {
   WINGET_FFMPEG,
   WHISPER_MODELS,
   whisperModelUrl,
-  type DoctorReport,
   type ExecResult,
   type SetupDeps,
   type SetupOptions,
@@ -29,23 +29,23 @@ const DESKTOP = join(APPDATA, "Claude", "claude_desktop_config.json");
 const CURSOR = join(HOME, ".cursor", "mcp.json");
 const VSCODE = join(APPDATA, "Code", "User", "mcp.json");
 
-const healthy: DoctorReport = {
+const healthy: Partial<DoctorReport> = {
   ok: true,
   problems: [],
-  server: { version: "1.0.0", node: "v22.10.0" },
-  ffmpeg: { found: true, path: "C:/ffmpeg/bin/ffmpeg.exe", version: "8.0", meetsFfmpeg8: true },
-  ffprobe: { found: true, version: "8.0" },
+  server: { version: "1.0.0", node: "v22.10.0", platform: "win32", arch: "x64" },
+  ffmpeg: { found: true, path: "C:/ffmpeg/bin/ffmpeg.exe", version: "8.0", major: 8, meetsFfmpeg8: true },
+  ffprobe: { found: true, path: "C:/ffmpeg/bin/ffprobe.exe", version: "8.0", major: 8 },
   devices: { gdigrab: true, dshow: true },
   wgc: { available: true },
-  ocr: { available: true, language: "en-US" },
-  tts: { available: true },
+  ocr: { available: true, language: "en-US", languages: ["en-US"] },
+  tts: { available: true, voices: ["Microsoft David (en-US)"] },
   env: {},
 };
 
 function fakeDeps(opts: {
   files?: Record<string, string>;
   dirs?: string[];
-  report?: DoctorReport;
+  report?: Partial<DoctorReport>;
   exec?: (cmd: string, args: readonly string[]) => ExecResult;
   confirm?: boolean;
   /** What a download writes: its bytes and SHA-256, or an error. */
@@ -224,7 +224,7 @@ describe("helpers", () => {
     expect(claudeCodeArgs("linux").slice(-3)).toEqual(["npx", "-y", "@tmhs/screencast-mcp"]);
   });
   it("checklist reports FFmpeg, OCR, and the Whisper hint", () => {
-    const lines = checklist({ ...healthy, ffmpeg: { found: true, version: "7.1", meetsFfmpeg8: false }, ocr: { available: false } }, {}, "win32");
+    const lines = checklist({ ...healthy, ffmpeg: { found: true, path: null, version: "7.1", major: 7, meetsFfmpeg8: false }, ocr: { available: false, language: null, languages: [] } }, {}, "win32");
     expect(lines.find((l) => /FFmpeg 7.1/.test(l.text))?.state).toBe("warn");
     expect(lines.find((l) => /OCR/.test(l.text))?.state).toBe("warn");
     expect(lines.find((l) => /Whisper/.test(l.text))?.state).toBe("info");
@@ -241,7 +241,7 @@ describe("runSetup", () => {
   });
 
   it("on Windows on ARM, points at BtbN's native FFmpeg instead of winget's x64 one (#596)", async () => {
-    const report: DoctorReport = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false } };
+    const report: Partial<DoctorReport> = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false, path: null, version: null, major: null, meetsFfmpeg8: null } };
     const arm = fakeDeps({ report, arch: "arm64", exec: () => ({ code: 0, stdout: "", stderr: "" }) });
     await runSetup(opts(["--yes", "--clients", "none"]), arm.deps);
     expect(arm.execs.some((e) => e.startsWith("winget"))).toBe(false);
@@ -249,7 +249,7 @@ describe("runSetup", () => {
   });
 
   it("offers winget when FFmpeg 8 is missing, and runs it only with --yes", async () => {
-    const report: DoctorReport = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false } };
+    const report: Partial<DoctorReport> = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false, path: null, version: null, major: null, meetsFfmpeg8: null } };
     const ask = fakeDeps({ report });
     expect(await runSetup(opts(["--clients", "none"]), ask.deps)).toBe(1);
     expect(ask.execs.some((e) => e.startsWith("winget"))).toBe(false);

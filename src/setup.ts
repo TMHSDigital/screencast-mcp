@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { errorMessage } from "./utils/errors.js";
 import { whisperModelDir } from "./utils/captions.js";
+import type { DoctorReport } from "./utils/doctorReport.js";
 import { mustCall, type ToolClient } from "./utils/toolClient.js";
 import { findOnPath, systemProgram } from "./utils/programs.js";
 
@@ -139,21 +140,6 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions {
   return options;
 }
 
-/** The parts of the doctor tool's report setup reads. */
-export interface DoctorReport {
-  ok?: boolean;
-  problems?: string[];
-  server?: { version?: string; node?: string };
-  ffmpeg?: { found?: boolean; path?: string | null; version?: string | null; meetsFfmpeg8?: boolean | null };
-  ffprobe?: { found?: boolean; version?: string | null };
-  devices?: { gdigrab?: boolean; dshow?: boolean };
-  wgc?: { available?: boolean };
-  ocr?: { available?: boolean; language?: string | null };
-  tts?: { available?: boolean };
-  whisper?: { model?: string | null; source?: string | null; modelsFolder?: string };
-  env?: Record<string, string | null>;
-}
-
 export interface ExecResult {
   code: number;
   stdout: string;
@@ -180,7 +166,7 @@ export interface SetupDeps {
   /** Runs a program and resolves with its exit code and output. */
   exec: (cmd: string, args: readonly string[]) => Promise<ExecResult>;
   /** The doctor tool's structured result. */
-  doctor: () => Promise<DoctorReport>;
+  doctor: () => Promise<Partial<DoctorReport>>;
   /** Asks a yes/no question; false when there is no one to ask. */
   confirm: (question: string) => Promise<boolean>;
   /** Records a short clip and exports a GIF; resolves with the GIF's path. */
@@ -357,12 +343,12 @@ interface CheckLine {
 }
 
 /** The doctor report as a checklist. */
-export function checklist(report: DoctorReport, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): CheckLine[] {
+export function checklist(report: Partial<DoctorReport>, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): CheckLine[] {
   const lines: CheckLine[] = [];
   const nodeMajor = Number((report.server?.node ?? process.version).replace(/^v/, "").split(".")[0]);
   lines.push({ state: nodeMajor >= 22 ? "ok" : "fail", text: `Node.js ${report.server?.node ?? process.version}${nodeMajor >= 22 ? "" : " (needs 22+)"}` });
-  const ff = report.ffmpeg ?? {};
-  if (!ff.found) lines.push({ state: "fail", text: "FFmpeg not found on PATH (or FFMPEG_PATH)" });
+  const ff = report.ffmpeg;
+  if (!ff?.found) lines.push({ state: "fail", text: "FFmpeg not found on PATH (or FFMPEG_PATH)" });
   else if (ff.meetsFfmpeg8 === false) lines.push({ state: "warn", text: `FFmpeg ${ff.version ?? "?"}: works, but transcribe and backend "wgc" need FFmpeg 8+` });
   else lines.push({ state: "ok", text: `FFmpeg ${ff.version ?? "?"}${ff.path ? ` (${ff.path})` : ""}` });
   lines.push(report.ffprobe?.found ? { state: "ok", text: `ffprobe ${report.ffprobe.version ?? ""}`.trim() } : { state: "fail", text: "ffprobe not found" });
@@ -480,7 +466,7 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
   say(`screencast-mcp setup${opts.dryRun ? " (dry run: nothing is installed or written)" : ""}\n\n`);
 
   // 1. The doctor checks.
-  let report: DoctorReport;
+  let report: Partial<DoctorReport>;
   try {
     report = await deps.doctor();
   } catch (err) {
@@ -495,16 +481,16 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
   }
 
   // 2. FFmpeg 8 with winget.
-  const ff = report.ffmpeg ?? {};
-  const needsFfmpeg = !ff.found || ff.meetsFfmpeg8 === false;
+  const ff = report.ffmpeg;
+  const needsFfmpeg = !ff?.found || ff.meetsFfmpeg8 === false;
   if (needsFfmpeg && opts.install && deps.platform === "win32" && (deps.arch ?? process.arch) === "arm64") {
     // winget's Gyan.FFmpeg is an x64 build that runs emulated here (#596).
-    say(`\nFFmpeg 8 ${ff.found ? "is not installed (found an older one)" : "is missing"}.\n`);
+    say(`\nFFmpeg 8 ${ff?.found ? "is not installed (found an older one)" : "is missing"}.\n`);
     say(`  On Windows on ARM, install BtbN's native build instead of winget's x64 one: download the latest\n`);
     say(`  ffmpeg-n8.*-winarm64-gpl-8.*.zip from ${BTBN_RELEASES}, unzip it, and add its bin folder to PATH.\n`);
   } else if (needsFfmpeg && opts.install && deps.platform === "win32") {
     const line = `winget ${WINGET_FFMPEG.join(" ")}`;
-    say(`\nFFmpeg 8 ${ff.found ? "is not installed (found an older one)" : "is missing"}.\n`);
+    say(`\nFFmpeg 8 ${ff?.found ? "is not installed (found an older one)" : "is missing"}.\n`);
     if (opts.dryRun) {
       say(`  would run: ${line}\n`);
     } else if (opts.yes || (await deps.confirm("Install FFmpeg 8 with winget now?"))) {
@@ -690,7 +676,7 @@ export function defaultSetupDeps(base: {
     home: homedir(),
     fs: realFs,
     exec,
-    doctor: () => withClient(async (c) => (await mustCall(c, "doctor", {})) as DoctorReport),
+    doctor: () => withClient(async (c) => (await mustCall(c, "doctor", {})) as Partial<DoctorReport>),
     confirm: async (question) => {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
       const rl = createInterface({ input: process.stdin, output: process.stdout });
