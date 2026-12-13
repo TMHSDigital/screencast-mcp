@@ -343,6 +343,25 @@ export interface RecordDeps {
 
 const defaultRecordDeps: RecordDeps = { connect, run: runCommand, now: () => Date.now() };
 
+/** What every phase of a record run shares (#599). */
+interface RecordRun {
+  opts: RecordOptions;
+  outDir: string;
+  evidence: Evidence;
+  client: ToolClient;
+  warn: (msg: string) => void;
+}
+
+/** Run `fn`; a throw becomes a warning that names `what` (#599). */
+async function soft<T>(warn: (msg: string) => void, what: string, fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (err) {
+    warn(`${what}: ${errorMessage(err)}`);
+    return undefined;
+  }
+}
+
 export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps: RecordDeps = defaultRecordDeps): Promise<number> {
   const outDir = resolve(opts.outDir);
   mkdirSync(outDir, { recursive: true });
@@ -375,204 +394,24 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
   };
 
   const client = await deps.connect();
+  const run: RecordRun = { opts, outDir, evidence, client, warn };
   try {
-    let sessionId: string | null = null;
-    try {
-      const started = await mustCall(client, "start_recording", {
-        target: opts.target,
-        fps: opts.fps,
-        output: join(outDir, "recording.mp4"),
-        overwrite: true,
-        // A replay buffer's disk use is bounded, so it runs uncapped unless a cap was asked for (#401).
-        ...(opts.replaySec !== undefined
-          ? { replayBufferSec: opts.replaySec, maxDurationSec: opts.maxDurationSec ?? 0 }
-          : opts.maxDurationSec !== undefined
-            ? { maxDurationSec: opts.maxDurationSec }
-            : {}),
-        ...(opts.backend ? { backend: opts.backend } : {}),
-        ...(opts.quality ? { quality: opts.quality } : {}),
-        ...(opts.audio ? { audio: { source: "system" } } : {}),
-        ...(opts.elements ? { elements: true } : {}),
-        ...(opts.events ? { events: true } : {}),
-        ...(opts.perf ? { perf: true } : {}),
-        ...(opts.logs?.length ? { logs: opts.logs.map((path) => ({ path })) } : {}),
-      });
-      sessionId = String(started.sessionId);
-      io.err(`screencast-mcp: recording ${opts.target} to ${String(started.outputPath)}\n`);
-    } catch (err) {
-      // No evidence is better than a blocked test run: run the command anyway.
-      warn(`recording did not start, running the command without it: ${errorMessage(err)}`);
-    }
-
-    // --mark (#523): each matching output line becomes a live marker, stamped
-    // by the server on the recording's own clock; calls run one at a time.
-    const marks: Array<{ t: number; label: string }> = [];
-    let marking: Promise<void> = Promise.resolve();
-    let matched = 0;
-    let markFailed = false;
-    const re = opts.mark !== undefined && sessionId ? markRegex(opts.mark) : null;
-    const onLine = re
-      ? (raw: string) => {
-          const line = raw.replace(ANSI, "");
-          if (matched >= MAX_MARKS || !re.test(line)) return;
-          matched++;
-          // Masked like the OCR'd error lines: the label lands in the recording's
-          // markers and in evidence.json, which are shared.
-          const label = maskText(line.trim(), opts.secretPattern).slice(0, 200);
-          marking = marking.then(async () => {
-            try {
-              const added = await mustCall(client, "add_marker", { sessionId, label });
-              const t = (added.marker as { t?: unknown } | undefined)?.t;
-              if (typeof t === "number") marks.push({ t, label });
-            } catch (err) {
-              // Once: a server that refuses one marker refuses them all (#547).
-              if (!markFailed) warn(`add_marker failed for --mark: ${errorMessage(err)}`);
-              markFailed = true;
-            }
-          });
-        }
-      : undefined;
-
-    const began = deps.now();
+    const sessionId = await startCapture(run, io);
     ran = true;
-    evidence.exitCode = await deps.run(opts.command, onLine);
-    evidence.commandSec = Math.round(deps.now() - began) / 1000;
-    await marking;
-    if (opts.mark !== undefined) evidence.marks = marks;
-
+    const marks = await runWithMarks(run, sessionId, deps);
     const failed = evidence.exitCode !== 0;
-    const replay = opts.replaySec !== undefined;
-    if (sessionId && replay && (failed || opts.artifacts === "always")) {
-      // Saved while the buffer still runs, so the clip reaches the moment the
-      // command ended; stop_recording below then discards the buffer (#401).
-      try {
-        const saved = await mustCall(client, "save_replay", {
-          sessionId,
-          lastSec: opts.replaySec,
-          output: join(outDir, "recording.mp4"),
-          overwrite: true,
-        });
-        evidence.recording = String(saved.outputPath);
-        evidence.durationSec = typeof saved.durationSec === "number" ? saved.durationSec : null;
-      } catch (err) {
-        warn(`save_replay failed, so there is no recording of this run: ${errorMessage(err)}`);
-      }
-    }
-    if (sessionId) {
-      try {
-        const stopped = await mustCall(client, "stop_recording", { sessionId });
-        if (!replay) {
-          evidence.recording = String(stopped.outputPath);
-          evidence.durationSec = typeof stopped.durationSec === "number" ? stopped.durationSec : null;
-        }
-        evidence.status = typeof stopped.status === "string" ? stopped.status : null;
-        // stop_recording reports endReason only for a session that had
-        // already ended; one it stopped itself ended because we stopped it.
-        evidence.endReason =
-          typeof stopped.endReason === "string" ? stopped.endReason : evidence.status === "stopped" ? "stopped" : null;
-        // A saved buffer's length is not when the capture ended, so no "at N s".
-        const early = earlyEndWarning(evidence.status, evidence.endReason, replay ? null : evidence.durationSec);
-        // The capture's own reason, so CI says why and not only "crashed" (#570).
-        const cause = typeof stopped.error === "string" && stopped.error.trim() ? ` Cause: ${maskText(captureCause(stopped.error), opts.secretPattern)}` : "";
-        if (early) warn(`${early}${cause}`);
-      } catch (err) {
-        warn(`stop_recording failed: ${errorMessage(err)}`);
-      }
-    }
+    await finishCapture(run, sessionId, failed);
 
     const first = marks[0];
     if (failed && first && evidence.durationSec !== null && evidence.durationSec > 0) {
       evidence.focus = { ...first, ...failureWindow(evidence.durationSec, first.t, opts.lastSec) };
     }
     const window = evidence.focus ? { start: evidence.focus.start, duration: evidence.focus.duration } : tailWindow(evidence.durationSec, opts.lastSec);
-    const wanted = opts.artifacts === "always" || (opts.artifacts === "failure" && failed);
-    // --redact-secrets covers everything in the evidence folder (#322): the
-    // recording is replaced by its redacted render and the log and event
-    // sidecars are masked, so no unredacted copy is left to upload. If the
-    // scan fails, the recording is removed and the GIF and sheet skipped.
-    let scanFailed = false;
     const kept = !(!failed && opts.discardOnSuccess);
-    if (evidence.recording && opts.redactSecrets && kept) {
-      try {
-        const redacted = await redactCopy(client, evidence.recording, evidence.durationSec, opts.secretPattern, outDir, warn);
-        evidence.redactions = redacted?.regions ?? 0;
-        if (redacted) renameSync(redacted.path, evidence.recording);
-      } catch (err) {
-        warn(`secret scan failed, so the recording, GIF and contact sheet are left out: ${errorMessage(err)}`);
-        scanFailed = true;
-      }
-      for (const kind of ["logs.jsonl", "events.jsonl"] as const) maskSidecar(sidecarPath(evidence.recording, kind), opts.secretPattern, warn);
-    }
-    if (evidence.recording && wanted) {
-      const input: string | null = scanFailed ? null : evidence.recording;
-      if (input && opts.gif) {
-        try {
-          const gif = await mustCall(client, "export_gif", {
-            input,
-            ...window,
-            output: join(outDir, "evidence.gif"),
-            overwrite: true,
-          });
-          evidence.gif = String(gif.outputPath);
-        } catch (err) {
-          warn(`export_gif failed: ${errorMessage(err)}`);
-        }
-      }
-      if (input && opts.contactSheet) {
-        try {
-          const sheet = await mustCall(client, "contact_sheet", {
-            input,
-            output: join(outDir, "contact-sheet.png"),
-            overwrite: true,
-            returnImage: false,
-          });
-          evidence.contactSheet = String(sheet.outputPath);
-        } catch (err) {
-          warn(`contact_sheet failed: ${errorMessage(err)}`);
-        }
-      }
-    }
-    // After a failed scan the recording is unredacted: nothing more is made from it.
-    if (evidence.recording && failed && opts.ocrErrors && !scanFailed) {
-      evidence.errors = await ocrErrors(client, evidence.recording, window, outDir, warn, opts.secretPattern);
-    }
-    if (evidence.recording && failed && opts.bugReport && !scanFailed) {
-      // The redacted repro package (#355). bug_report refuses to package
-      // media it could not scan for secrets, so a missing OCR is a warning.
-      evidence.bugReport = null;
-      try {
-        const pkg = await mustCall(client, "bug_report", {
-          input: evidence.recording,
-          title: `${evidence.command} failed`,
-          actual: `Exited with code ${evidence.exitCode}.`,
-          // bug_report's clip is at most MAX_CLIP_SEC; a longer --last would
-          // fail its schema and lose the package (#489).
-          ...(evidence.focus
-            ? { start: evidence.focus.start, end: Math.round((evidence.focus.start + Math.min(evidence.focus.duration, MAX_CLIP_SEC)) * 1000) / 1000 }
-            : { clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined }),
-          outputDir: join(outDir, "bug-report"),
-          overwrite: true,
-          secretPattern: secretQuery(opts.secretPattern),
-        });
-        evidence.bugReport = join(String(pkg.outputDir), "report.md");
-      } catch (err) {
-        warn(`bug_report failed: ${errorMessage(err)}`);
-      }
-    }
-    if (evidence.recording && (scanFailed || (!failed && opts.discardOnSuccess))) {
-      try {
-        // A scanner can hold the fresh mp4 for a moment (EBUSY/EPERM).
-        rmSync(evidence.recording, { force: true, maxRetries: 5, retryDelay: 200 });
-        if (!scanFailed) {
-          // Discarded on success: its log, event and perf sidecars go too.
-          const side = recordingSidecars(evidence.recording, readdirSync(dirname(evidence.recording)), outDir);
-          for (const f of [...side.files, ...side.dirs]) rmSync(f, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-        }
-        evidence.recording = null;
-      } catch (err) {
-        warn(`could not delete ${evidence.recording}${scanFailed ? " (not redacted)" : ""}: ${errorMessage(err)}`);
-      }
-    }
+    const scanFailed = kept ? await redactEvidence(run) : false;
+    if (opts.artifacts === "always" || (opts.artifacts === "failure" && failed)) await makeArtifacts(run, window, scanFailed);
+    if (failed && !scanFailed) await packageFailure(run, window);
+    if (scanFailed || (!failed && opts.discardOnSuccess)) tidyRecording(run, scanFailed);
   } finally {
     await client.close();
     // Written whatever went wrong above, so the exit code and what was made
@@ -586,6 +425,190 @@ export async function runRecord(opts: RecordOptions, io: CliIo = defaultIo, deps
       "\n",
   );
   return evidence.exitCode;
+}
+
+/** Start the capture; null (with a warning) when it could not start, since
+ * no evidence is better than a blocked test run. */
+async function startCapture({ opts, outDir, client, warn }: RecordRun, io: CliIo): Promise<string | null> {
+  const started = await soft(warn, "recording did not start, running the command without it", () =>
+    mustCall(client, "start_recording", {
+      target: opts.target,
+      fps: opts.fps,
+      output: join(outDir, "recording.mp4"),
+      overwrite: true,
+      // A replay buffer's disk use is bounded, so it runs uncapped unless a cap was asked for (#401).
+      ...(opts.replaySec !== undefined
+        ? { replayBufferSec: opts.replaySec, maxDurationSec: opts.maxDurationSec ?? 0 }
+        : opts.maxDurationSec !== undefined
+          ? { maxDurationSec: opts.maxDurationSec }
+          : {}),
+      ...(opts.backend ? { backend: opts.backend } : {}),
+      ...(opts.quality ? { quality: opts.quality } : {}),
+      ...(opts.audio ? { audio: { source: "system" } } : {}),
+      ...(opts.elements ? { elements: true } : {}),
+      ...(opts.events ? { events: true } : {}),
+      ...(opts.perf ? { perf: true } : {}),
+      ...(opts.logs?.length ? { logs: opts.logs.map((path) => ({ path })) } : {}),
+    }),
+  );
+  if (!started) return null;
+  io.err(`screencast-mcp: recording ${opts.target} to ${String(started.outputPath)}\n`);
+  return String(started.sessionId);
+}
+
+/** Run the command; with --mark (#523) each matching output line becomes a
+ * live marker, stamped by the server on the recording's own clock, the
+ * calls one at a time. Returns the marks. */
+async function runWithMarks({ opts, evidence, client, warn }: RecordRun, sessionId: string | null, deps: RecordDeps): Promise<Array<{ t: number; label: string }>> {
+  const marks: Array<{ t: number; label: string }> = [];
+  let marking: Promise<void> = Promise.resolve();
+  let matched = 0;
+  let markFailed = false;
+  const re = opts.mark !== undefined && sessionId ? markRegex(opts.mark) : null;
+  const onLine = re
+    ? (raw: string) => {
+        const line = raw.replace(ANSI, "");
+        if (matched >= MAX_MARKS || !re.test(line)) return;
+        matched++;
+        // Masked like the OCR'd error lines: the label lands in the recording's
+        // markers and in evidence.json, which are shared.
+        const label = maskText(line.trim(), opts.secretPattern).slice(0, 200);
+        marking = marking.then(async () => {
+          try {
+            const added = await mustCall(client, "add_marker", { sessionId, label });
+            const t = (added.marker as { t?: unknown } | undefined)?.t;
+            if (typeof t === "number") marks.push({ t, label });
+          } catch (err) {
+            // Once: a server that refuses one marker refuses them all (#547).
+            if (!markFailed) warn(`add_marker failed for --mark: ${errorMessage(err)}`);
+            markFailed = true;
+          }
+        });
+      }
+    : undefined;
+  const began = deps.now();
+  evidence.exitCode = await deps.run(opts.command, onLine);
+  evidence.commandSec = Math.round(deps.now() - began) / 1000;
+  await marking;
+  if (opts.mark !== undefined) evidence.marks = marks;
+  return marks;
+}
+
+/** Save a replay buffer's clip when it is wanted, then stop the capture and
+ * note how it ended. */
+async function finishCapture({ opts, outDir, evidence, client, warn }: RecordRun, sessionId: string | null, failed: boolean): Promise<void> {
+  if (!sessionId) return;
+  const replay = opts.replaySec !== undefined;
+  if (replay && (failed || opts.artifacts === "always")) {
+    // Saved while the buffer still runs, so the clip reaches the moment the
+    // command ended; stop_recording below then discards the buffer (#401).
+    const saved = await soft(warn, "save_replay failed, so there is no recording of this run", () =>
+      mustCall(client, "save_replay", { sessionId, lastSec: opts.replaySec, output: join(outDir, "recording.mp4"), overwrite: true }),
+    );
+    if (saved) {
+      evidence.recording = String(saved.outputPath);
+      evidence.durationSec = typeof saved.durationSec === "number" ? saved.durationSec : null;
+    }
+  }
+  const stopped = await soft(warn, "stop_recording failed", () => mustCall(client, "stop_recording", { sessionId }));
+  if (!stopped) return;
+  if (!replay) {
+    evidence.recording = String(stopped.outputPath);
+    evidence.durationSec = typeof stopped.durationSec === "number" ? stopped.durationSec : null;
+  }
+  evidence.status = typeof stopped.status === "string" ? stopped.status : null;
+  // stop_recording reports endReason only for a session that had
+  // already ended; one it stopped itself ended because we stopped it.
+  evidence.endReason = typeof stopped.endReason === "string" ? stopped.endReason : evidence.status === "stopped" ? "stopped" : null;
+  // A saved buffer's length is not when the capture ended, so no "at N s".
+  const early = earlyEndWarning(evidence.status, evidence.endReason, replay ? null : evidence.durationSec);
+  // The capture's own reason, so CI says why and not only "crashed" (#570).
+  const cause = typeof stopped.error === "string" && stopped.error.trim() ? ` Cause: ${maskText(captureCause(stopped.error), opts.secretPattern)}` : "";
+  if (early) warn(`${early}${cause}`);
+}
+
+/** --redact-secrets covers everything in the evidence folder (#322): the
+ * recording is replaced by its redacted render and the log and event
+ * sidecars are masked, so no unredacted copy is left to upload. Returns true
+ * when the scan failed (the recording is then removed, nothing made from it). */
+async function redactEvidence({ opts, outDir, evidence, client, warn }: RecordRun): Promise<boolean> {
+  const recording = evidence.recording;
+  if (!recording || !opts.redactSecrets) return false;
+  let scanFailed = false;
+  try {
+    const redacted = await redactCopy(client, recording, evidence.durationSec, opts.secretPattern, outDir, warn);
+    evidence.redactions = redacted?.regions ?? 0;
+    if (redacted) renameSync(redacted.path, recording);
+  } catch (err) {
+    warn(`secret scan failed, so the recording, GIF and contact sheet are left out: ${errorMessage(err)}`);
+    scanFailed = true;
+  }
+  for (const kind of ["logs.jsonl", "events.jsonl"] as const) maskSidecar(sidecarPath(recording, kind), opts.secretPattern, warn);
+  return scanFailed;
+}
+
+/** The GIF and contact sheet, unless a failed scan left the recording unredacted. */
+async function makeArtifacts({ opts, outDir, evidence, client, warn }: RecordRun, window: { start?: number; duration?: number }, scanFailed: boolean): Promise<void> {
+  const input = evidence.recording;
+  if (!input || scanFailed) return;
+  if (opts.gif) {
+    const gif = await soft(warn, "export_gif failed", () =>
+      mustCall(client, "export_gif", { input, ...window, output: join(outDir, "evidence.gif"), overwrite: true }),
+    );
+    if (gif) evidence.gif = String(gif.outputPath);
+  }
+  if (opts.contactSheet) {
+    const sheet = await soft(warn, "contact_sheet failed", () =>
+      mustCall(client, "contact_sheet", { input, output: join(outDir, "contact-sheet.png"), overwrite: true, returnImage: false }),
+    );
+    if (sheet) evidence.contactSheet = String(sheet.outputPath);
+  }
+}
+
+/** On a failing run: the OCR'd error lines and the redacted repro package (#355). */
+async function packageFailure({ opts, outDir, evidence, client, warn }: RecordRun, window: { start?: number; duration?: number }): Promise<void> {
+  const recording = evidence.recording;
+  if (!recording) return;
+  if (opts.ocrErrors) evidence.errors = await ocrErrors(client, recording, window, outDir, warn, opts.secretPattern);
+  if (!opts.bugReport) return;
+  // bug_report refuses to package media it could not scan for secrets, so a
+  // missing OCR is a warning.
+  evidence.bugReport = null;
+  const pkg = await soft(warn, "bug_report failed", () =>
+    mustCall(client, "bug_report", {
+      input: recording,
+      title: `${evidence.command} failed`,
+      actual: `Exited with code ${evidence.exitCode}.`,
+      // bug_report's clip is at most MAX_CLIP_SEC; a longer --last would
+      // fail its schema and lose the package (#489).
+      ...(evidence.focus
+        ? { start: evidence.focus.start, end: Math.round((evidence.focus.start + Math.min(evidence.focus.duration, MAX_CLIP_SEC)) * 1000) / 1000 }
+        : { clipSec: opts.lastSec > 0 ? Math.min(opts.lastSec, MAX_CLIP_SEC) : undefined }),
+      outputDir: join(outDir, "bug-report"),
+      overwrite: true,
+      secretPattern: secretQuery(opts.secretPattern),
+    }),
+  );
+  if (pkg) evidence.bugReport = join(String(pkg.outputDir), "report.md");
+}
+
+/** Remove the recording: unredacted after a failed scan, or discarded on
+ * success (with its sidecars). */
+function tidyRecording({ outDir, evidence, warn }: RecordRun, scanFailed: boolean): void {
+  const recording = evidence.recording;
+  if (!recording) return;
+  try {
+    // A scanner can hold the fresh mp4 for a moment (EBUSY/EPERM).
+    rmSync(recording, { force: true, maxRetries: 5, retryDelay: 200 });
+    if (!scanFailed) {
+      // Discarded on success: its log, event and perf sidecars go too.
+      const side = recordingSidecars(recording, readdirSync(dirname(recording)), outDir);
+      for (const f of [...side.files, ...side.dirs]) rmSync(f, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+    evidence.recording = null;
+  } catch (err) {
+    warn(`could not delete ${recording}${scanFailed ? " (not redacted)" : ""}: ${errorMessage(err)}`);
+  }
 }
 
 /** Most frames the secret scan reads, spread over the recording. */
