@@ -20,6 +20,7 @@ cd screencast-mcp
 npm install
 npm run build      # tsc -> dist/, then bundles dist/index.js and dist/wgcRecorder.js (scripts/bundle.mjs)
 npm test           # vitest: unit tests, plus the ffmpeg integration suite when ffmpeg is on PATH
+npm run test:package  # the suite with ffmpeg hidden, as the package and publish jobs run it; run it before pushing
 npm run dev        # tsx watch
 npm run docs       # regenerate mcp-tools.json, the tool tables, docs/tools/, llms.txt
 ```
@@ -91,6 +92,7 @@ Capture is Windows-only (three backends: gdigrab, ddagrab on the GPU, and Window
 ### Tests
 
 - `npm test` runs the unit tests, plus the ffmpeg integration suite when ffmpeg is on PATH (it skips otherwise; set `REQUIRE_FFMPEG=1` to make a missing ffmpeg fail, as CI does)
+- `npm run test:package` runs the suite with every ffmpeg and ffprobe hidden from PATH, as CI's package job and the publish job do: a test that needs ffmpeg without saying so fails there. Run it before pushing
 - `src/__tests__/server.test.ts` drives the tool handlers through an in-memory MCP client, with monitors and windows faked; add a case there for a tool that resolves a capture target
 - `RUN_CAPTURE_SMOKE=1 npm test` (Windows) takes a real screenshot and a 2 s recording through the handlers; CI's Windows leg sets it
 - `RUN_LOCAL_CAPTURE_TESTS=1 npm test` (after `npm run build`) drives the built server through real gdigrab capture; Windows with a display only

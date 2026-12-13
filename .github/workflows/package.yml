@@ -47,7 +47,8 @@ jobs:
         continue-on-error: ${{ !inputs.audit-blocking }}
         run: npm audit --omit=dev --audit-level=high
       - run: npm run build
-      - run: npm test
+      # The same script contributors run before pushing (#558).
+      - run: npm run test:package
       - name: Pack
         run: |
           set -euo pipefail

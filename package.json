@@ -30,6 +30,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:package": "node scripts/test-no-ffmpeg.mjs",
     "eval": "tsx evals/run.ts",
     "typecheck:evals": "tsc -p evals/tsconfig.json",
     "docs": "tsc && node scripts/build-tool-docs.mjs",

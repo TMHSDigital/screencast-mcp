@@ -48,6 +48,7 @@ npm run lint        # eslint .
 npm run build       # tsc, then bundle the published entry points (scripts/bundle.mjs)
 npm run typecheck   # tsc over src/, src/__tests__/ and evals/
 npm test            # vitest; the ffmpeg integration suite skips without ffmpeg on PATH
+npm run test:package  # the suite with ffmpeg hidden, as the package/publish jobs run it: run before pushing
 ```
 
 `REQUIRE_FFMPEG=1` makes a missing ffmpeg fail instead of skip. `RUN_CAPTURE_SMOKE=1`
