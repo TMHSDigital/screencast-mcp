@@ -39,7 +39,6 @@ export function checkStartChoices(c: StartChoices, facts: { windowHwnd: boolean;
     throw new ScreencastError("webcam works with backend gdigrab or ddagrab, without replayBufferSec.");
   }
   if (c.saveWhen && !c.replay) throw new ScreencastError("saveWhen saves from a replay buffer: add replayBufferSec.");
-  if ((c.logs || c.perf) && c.replay) throw new ScreencastError("logs and perf are not supported with replayBufferSec yet.");
 }
 
 /** What the person is asked to approve (#222): target, length, audio, camera,

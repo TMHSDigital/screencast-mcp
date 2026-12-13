@@ -29,7 +29,7 @@ inputs:
     description: Stop recording after this many seconds, an integer up to 604800 (0 = no cap). Empty uses SCREENCAST_MAX_RECORDING_SEC, else 3600. A run longer than the cap gets a warning, since the GIF then shows the end of the recording, not of the run.
     default: ""
   replay-seconds:
-    description: "Keep only the last this-many seconds (an integer 4-3600, at least last-seconds) in a rolling buffer with no cap, and save them as recording.mp4 when the command fails (or on every run with artifacts: always). Bounded disk for multi-hour runs. Needs backend gdigrab or ddagrab, not wgc; not with perf or logs. Empty records the whole run."
+    description: "Keep only the last this-many seconds (an integer 4-3600, at least last-seconds) in a rolling buffer with no cap, and save them as recording.mp4 when the command fails (or on every run with artifacts: always). Bounded disk for multi-hour runs. Needs backend gdigrab or ddagrab, not wgc; perf and logs cover the saved seconds. Empty records the whole run."
     default: ""
   backend:
     description: "Capture backend: auto (wgc for a window, else gdigrab), gdigrab, ddagrab (one display on the GPU), or wgc (a window even when covered; FFmpeg 8+)."

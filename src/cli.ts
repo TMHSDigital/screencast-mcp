@@ -467,9 +467,6 @@ function parseRecord(argv: readonly string[], env: NodeJS.ProcessEnv): RecordOpt
     if (options.mark !== undefined) {
       throw new CliUsageError("--replay cannot be combined with --mark: the saved buffer's clock does not start with the run.");
     }
-    if (options.perf || options.logs?.length) {
-      throw new CliUsageError("--replay cannot be combined with --perf or --log: start_recording keeps no perf or log sidecars for a replay buffer.");
-    }
   }
   const { commandEnv } = state;
   if (commandEnv !== undefined) {

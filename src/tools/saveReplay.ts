@@ -8,6 +8,7 @@ import { eventPaths, prepareEventPaths } from "../utils/events.js";
 import { logMessage } from "../utils/logging.js";
 import { MAX_REPLAY_SEC, replayDiskBytes, saveReplay } from "../utils/replay.js";
 import { getStore } from "../context.js";
+import { saveReplayExtras } from "../utils/replayExtras.js";
 
 const inputSchema = {
   sessionId: z.string().min(1).describe("Session id of a replay buffer."),
@@ -65,6 +66,8 @@ export function register(server: McpServer): void {
         live: record.status === "recording",
         signal: extra.signal,
       });
+      // Its app logs and perf samples, timed from the clip's start (#563).
+      const extras = saveReplayExtras(record.id, output, result.fromSec, result.toSec);
       const elapsedMs = Date.now() - started;
       logMessage("info", `Saved ${result.durationSec}s of replay ${record.id} to ${output}.`, {
         sessionId: record.id,
@@ -75,6 +78,7 @@ export function register(server: McpServer): void {
       return okResponse({
         sessionId: record.id,
         ...result,
+        ...extras,
         requestedSec: args.lastSec ?? null,
         bufferSec: buf.bufferSec,
         bufferRunning: record.status === "recording",

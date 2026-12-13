@@ -113,8 +113,6 @@ describe("parseCliArgs record", () => {
     [["record", "--replay", "20", "--", "x"], /--replay \(20\) must be at least --last \(30\)/],
     [["record", "--last", "90", "--replay", "60", "--", "x"], /--replay \(60\) must be at least --last \(90\)/],
     [["record", "--replay", "60", "--backend", "wgc", "--", "x"], /--replay needs --backend gdigrab or ddagrab/],
-    [["record", "--replay", "60", "--perf", "--", "x"], /--replay cannot be combined with --perf or --log/],
-    [["record", "--log", "app.log", "--replay", "60", "--", "x"], /--replay cannot be combined with --perf or --log/],
     [["record", "--backend", "x11grab", "--", "x"], /--backend must be auto, gdigrab, ddagrab, or wgc, got "x11grab"/],
     [["record", "--quality", "ultra", "--", "x"], /--quality must be draft, standard, or high, got "ultra"/],
   ])("rejects %j", (argv, message) => {

@@ -26,7 +26,8 @@ import { LogTailer, convertLogLines, formatLogsJsonl, logsPath } from "./logTail
 import { PerfSampler, convertPerfSamples, formatPerfJsonl, perfPath, summarizePerf } from "./perf.js";
 import { eventClock } from "./pause.js";
 import { basename, join } from "node:path";
-import { saveReplay } from "./replay.js";
+import { REPLAY_EVENT_SLACK_SEC, saveReplay } from "./replay.js";
+import { registerReplayExtras } from "./replayExtras.js";
 import { editOutput } from "./editTool.js";
 import { logMessage } from "./logging.js";
 import { MAX_LABEL } from "./chapters.js";
@@ -134,9 +135,17 @@ export function markRestores(store: SessionStore, id: string, child: ChildProces
 
 /** Performance track (#335): from now until the session ends. Exported for
  * tests (#484). */
-export function trackPerf(store: SessionStore, id: string, o: { output: string; startMs: number; window?: WindowBounds }): void {
+export function trackPerf(store: SessionStore, id: string, o: { output: string; startMs: number; window?: WindowBounds; replaySec?: number }): void {
   const sampler = new PerfSampler(o.window?.pid);
   sampler.start();
+  // A replay buffer keeps only its window, and save_replay reads it (#563).
+  if (o.replaySec !== undefined) {
+    sampler.keepFor((o.replaySec + REPLAY_EVENT_SLACK_SEC) * 1000);
+    registerReplayExtras(id, { startMs: o.startMs, perf: () => sampler.snapshot() });
+    // stop_recording writes the saved clip's samples; this only stops the sampler.
+    store.trackFinalizer(id, store.sessionEnded(id).then(() => void sampler.stop()));
+    return;
+  }
   const path = perfPath(o.output);
   store.tryUpdate(id, { perf: { path } });
   store.trackFinalizer(
@@ -157,8 +166,20 @@ export function trackPerf(store: SessionStore, id: string, o: { output: string; 
 
 /** App logs (#334): follow from the marks until the session ends. Exported
  * for tests (#484). */
-export function trackLogs(store: SessionStore, id: string, o: { tailer: Pick<LogTailer, "follow" | "stop">; logs: Array<{ path: string; label?: string }>; output: string; startMs: number }): void {
+export function trackLogs(
+  store: SessionStore,
+  id: string,
+  o: { tailer: Pick<LogTailer, "follow" | "stop"> & Partial<Pick<LogTailer, "snapshot">>; logs: Array<{ path: string; label?: string }>; output: string; startMs: number; replay?: boolean },
+): void {
   o.tailer.follow();
+  const snapshot = o.tailer.snapshot?.bind(o.tailer);
+  if (o.replay && snapshot) {
+    registerReplayExtras(id, { startMs: o.startMs, logs: () => snapshot() });
+    store.tryUpdate(id, { logs: { path: logsPath(o.output), sources: o.logs.map((l) => l.label ?? basename(l.path)) } });
+    // stop_recording writes the saved clip's lines; this only stops the tailer.
+    store.trackFinalizer(id, store.sessionEnded(id).then(async () => void (await o.tailer.stop())));
+    return;
+  }
   const path = logsPath(o.output);
   const sources = o.logs.map((l) => l.label ?? basename(l.path));
   store.tryUpdate(id, { logs: { path, sources } });

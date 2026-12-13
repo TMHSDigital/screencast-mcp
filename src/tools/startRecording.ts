@@ -690,8 +690,10 @@ async function startOnce(
   // crash is "failed" with the stderr tail, a clean exit the cap or the
   // window closing (#240).
   attachExitHandler(store, id, child, { backend, maxDurationSec, spawnedAt, watch });
-  if (args.perf) trackPerf(store, id, { output, startMs, window });
-  if (tailer && args.logs) trackLogs(store, id, { tailer, logs: args.logs, output, startMs });
+  // On a replay buffer they keep only the buffer's window, for save_replay (#563).
+  const replaySec = replay ? args.replayBufferSec : undefined;
+  if (args.perf) trackPerf(store, id, { output, startMs, window, ...(replaySec !== undefined && { replaySec }) });
+  if (tailer && args.logs) trackLogs(store, id, { tailer, logs: args.logs, output, startMs, replay: replaySec !== undefined });
   if (args.hotkeys) onHotkey = hotkeyHandler(store, id);
   if (args.stopWhen) watchStopWhen(store, id, { target: args.target, exactTitle: args.exactTitle, text: args.stopWhen.text, backend });
   if (args.saveWhen) watchSaveWhen(store, id, { target: args.target, exactTitle: args.exactTitle, when: args.saveWhen });

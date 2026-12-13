@@ -33,7 +33,7 @@ interface LogSource {
   label?: string;
 }
 
-interface RawLogLine {
+export interface RawLogLine {
   epochMs: number;
   source: string;
   line: string;
@@ -153,6 +153,11 @@ export class LogTailer {
         /* not there yet */
       }
     }
+  }
+
+  /** The lines read so far, without stopping (#563). */
+  snapshot(): RawLogLine[] {
+    return [...this.lines];
   }
 
   /** Start polling (after mark: lines written since are read first). */

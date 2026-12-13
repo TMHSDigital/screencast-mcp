@@ -54,6 +54,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - `sample_frames`, `contact_sheet` and `read_events` take `marker` (with optional `before`/`after`, default 20 s and 10 s as in `bug_report`) to look around a marker instead of computing seconds, on a running recording too; `find_text` takes `marker` to read the frame at one (#590).
 - `get_session { outputs: true }` lists what was made from the recording (edits, GIFs, reports, and what was made from those), newest first, each with the tool, when, and its `.edit.json` when it has one, so a saved edit can be found again and re-rendered with `pipeline { fromEdit }` (#565).
 - The pipeline's `redact { secrets }` also reads every scene change, not only 30 evenly spaced frames, says how densely it read (`every 4s plus 3 scene change(s)`), and with `verify: true` OCRs the finished output between the scan's samples and returns `residual` (masked) with a warning when a secret is still readable (#564).
+- A replay buffer can carry app logs and perf samples: `start_recording { replayBufferSec, logs, perf }` (and `record --replay` with `--log`/`--perf`) is no longer refused, and `save_replay` and `stop_recording { saveReplay: true }` write `<clip>.logs.jsonl` and `<clip>.perf.jsonl` for the clip's window, timed from its start. Perf samples are kept only for the buffer's length (#563).
 
 ### Deprecated
 

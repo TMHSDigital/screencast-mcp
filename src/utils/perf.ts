@@ -195,6 +195,7 @@ export function freshProc(reading: ProcReading | null, nowMs: number, intervalMs
 /** Samples the machine (and optionally one process) until stopped. */
 export class PerfSampler {
   private samples: RawPerfSample[] = [];
+  private keepMs: number | null = null;
   private timer: NodeJS.Timeout | null = null;
   private child: ChildProcess | null = null;
   private proc: ProcReading | null = null;
@@ -239,8 +240,23 @@ export class PerfSampler {
         ...freshProc(this.proc, Date.now(), this.intervalMs),
       });
       prev = now;
+      if (this.keepMs !== null) {
+        const since = Date.now() - this.keepMs;
+        const first = this.samples.findIndex((s) => s.epochMs >= since);
+        if (first > 0) this.samples.splice(0, first);
+      }
     }, this.intervalMs);
     this.timer.unref();
+  }
+
+  /** Keep only the last `ms` of samples, as a replay buffer does (#563). */
+  keepFor(ms: number): void {
+    this.keepMs = ms;
+  }
+
+  /** The samples so far, without stopping (#563). */
+  snapshot(): RawPerfSample[] {
+    return [...this.samples];
   }
 
   stop(): RawPerfSample[] {

@@ -18,7 +18,8 @@ describe("checkStartChoices (#307)", () => {
     expect(() => checkStartChoices({ ...base, backend: "wgc" }, { ...facts, wgcAvailable: false })).toThrow(/FFmpeg 8/);
     expect(() => checkStartChoices({ ...base, backend: "wgc", replay: true }, facts)).toThrow(/replayBufferSec/);
     expect(() => checkStartChoices({ ...base, replay: true, webcam: true }, facts)).toThrow(/webcam works with/);
-    expect(() => checkStartChoices({ ...base, replay: true, logs: true }, facts)).toThrow(/logs and perf/);
+    // Logs and perf now ride along with a replay buffer (#563).
+    expect(() => checkStartChoices({ ...base, replay: true, logs: true, perf: true }, facts)).not.toThrow();
     expect(() => checkStartChoices({ ...base, backend: "ddagrab", webcam: true }, facts)).not.toThrow();
   });
 });

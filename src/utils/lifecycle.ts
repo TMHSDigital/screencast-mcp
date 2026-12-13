@@ -30,6 +30,7 @@ import {
   type SessionRecord,
   type SessionStore,
 } from "./sessions.js";
+import { forgetReplayExtras, saveReplayExtras } from "./replayExtras.js";
 
 /** Poll until a pid is gone (process fully exited, file handles released). */
 async function waitForPidExit(pid: number, ms: number): Promise<void> {
@@ -403,11 +404,16 @@ async function runStop(
           tools: requireFfmpeg,
         })
       : undefined;
+    // The saved clip's app logs and perf samples, on its own clock (#563).
+    const extras = replay?.save ? saveReplayExtras(record.id, record.outputPath, replay.save.fromSec, replay.save.toSec) : {};
+    if (record.replay) forgetReplayExtras(record.id);
 
     const durationSec = await opts.probe(record.outputPath);
     const updated = store.update(record.id, {
       ...segmentPatch,
       ...(record.replay ? replayEventsPatch(record.replay, replay) : {}),
+      ...(extras.logsPath ? { logs: { path: extras.logsPath, sources: record.logs?.sources ?? [] } } : {}),
+      ...(extras.perfPath ? { perf: { path: extras.perfPath } } : {}),
       status: "stopped",
       stoppedAt: new Date().toISOString(),
       durationSec: durationSec ?? undefined,
