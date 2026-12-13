@@ -521,10 +521,14 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     const ok = await compose({ inputs: [{ sessionId: "clock-a" }, { path: b }], alignClock: true });
     expect(ok.isError, ok.text).toBe(false);
     expect(ok.data).toMatchObject({ alignedOn: "clock", skipSec: [0.75, 0] });
-    // A file no session recorded, a paused session, and both alignments are refused.
+    // A file no session recorded, and both alignments, are refused.
     expect((await compose({ inputs: [{ path: a }, { path: fx.av2 }], alignClock: true })).text).toMatch(/Input 1: alignClock needs a recording this server made/);
-    getStore().update("clock-b", { segments: { parts: [{ path: "p1.mp4", durationSec: 1 }, { path: "p2.mp4", durationSec: 1 }], joined: true } } as never);
-    expect((await compose({ inputs: [{ path: a }, { sessionId: "clock-b" }], alignClock: true })).text).toMatch(/Input 1: session clock-b was paused/);
+    // A paused session holds its last frame through the 2 s pause and lines up by its first part (#591).
+    getStore().update("clock-b", { segments: { parts: [{ path: b, startMs: 1_750, durationSec: 1.5 }, { path: `${b}.parts/part-001.mp4`, startMs: 5_250, durationSec: 1.5 }], joined: true } } as never);
+    const paused = await compose({ inputs: [{ path: a }, { sessionId: "clock-b" }], alignClock: true });
+    expect(paused.isError, paused.text).toBe(false);
+    expect(paused.data).toMatchObject({ alignedOn: "clock", skipSec: [0.75, 0], filledPauses: [{ input: 1, pauses: [{ atSec: 1.5, sec: 2 }] }] });
+    expect(Number(paused.data.durationSec)).toBeCloseTo(5, 0);
     expect((await compose({ inputs: [{ path: a }, { path: b }], alignClock: true, alignMarker: "x" })).text).toContain("Use alignMarker or alignClock, not both.");
     expect((await compose({ inputs: [{ path: a }, { path: b, sessionId: "clock-b" }] })).text).toContain("Input 1: give exactly one of path or sessionId.");
   });

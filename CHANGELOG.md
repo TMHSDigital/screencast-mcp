@@ -41,6 +41,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - `read_events` keeps the parsed event log of a finished recording while the file is unchanged, so paging through a long log no longer re-reads and re-parses all of it on every call; converting a running log skips a second pass when it has no element lines (#594).
 
+### Added
+
+- `compose { alignClock: true }` takes paused recordings: a paused input holds its last frame (with silence) through each pause so it keeps time with the others, and the result lists the filled pauses as `filledPauses` (#591).
+
 ## [0.71.2] - 2026-12-13
 
 ### Upgrade notes

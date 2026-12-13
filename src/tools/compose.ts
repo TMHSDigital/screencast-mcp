@@ -5,8 +5,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { editOutput, requireInput, overwriteField, editOutputField, withWorkDir } from "../utils/editTool.js";
 import { errorMessage, okResponse, ScreencastError } from "../utils/errors.js";
 import { OUTPUT_PATH, WRITES_FILE } from "../utils/toolSpec.js";
-import { requireFfmpeg, probeMedia } from "../utils/ffmpeg.js";
-import { runEditJob } from "../utils/jobs.js";
+import { requireFfmpeg, probeMedia, runFfmpeg } from "../utils/ffmpeg.js";
+import { INTERMEDIATE_VIDEO } from "../utils/encode.js";
+import { jobTimeoutMs, runEditJob } from "../utils/jobs.js";
 import { markersOrChapters, markerTime } from "../utils/chapters.js";
 import { resolveTextFont } from "../utils/fonts.js";
 import { getStore } from "../context.js";
@@ -51,18 +52,60 @@ function recordedTo(records: SessionRecord[], path: string): SessionRecord | und
 }
 
 /** Epoch ms of a recording's first frame, for alignClock (#525). A paused
- * recording's clock skips the paused gaps, so it cannot be lined up. */
+ * recording starts with its first part; its gaps are filled by pauseFill. */
 function recordingStart(i: number, record: SessionRecord | undefined): number {
   if (!record) {
     throw new ScreencastError(`Input ${i}: alignClock needs a recording this server made; no session recorded this file.`, "Pass its sessionId, or use alignMarker.");
   }
-  if ((record.segments?.parts.length ?? 0) > 1) {
-    throw new ScreencastError(`Input ${i}: session ${record.id} was paused, so its clock has gaps and cannot be lined up.`, "Use alignMarker instead.");
-  }
+  const parts = record.segments?.parts ?? [];
+  if (parts.length > 1) return parts[0]!.startMs;
   if (record.videoStartMs === undefined) {
     throw new ScreencastError(`Input ${i}: session ${record.id} has no recorded start time.`, "Use alignMarker instead.");
   }
   return record.videoStartMs;
+}
+
+/** The paused spans of a recording made in parts (#591): where each pause
+ * falls on its video clock and how long the wall clock ran meanwhile. Pure. */
+export function pauseGaps(parts: ReadonlyArray<{ startMs: number; durationSec: number }>): Array<{ atSec: number; sec: number }> {
+  const out: Array<{ atSec: number; sec: number }> = [];
+  let at = 0;
+  for (const [k, p] of parts.entries()) {
+    at += p.durationSec;
+    const next = parts[k + 1];
+    if (!next) break;
+    const sec = (next.startMs - (p.startMs + p.durationSec * 1000)) / 1000;
+    if (sec > 0.001) out.push({ atSec: Math.round(at * 1000) / 1000, sec: Math.round(sec * 1000) / 1000 });
+  }
+  return out;
+}
+
+/** ffmpeg args that hold the last frame (and add silence) through each pause,
+ * so a paused recording runs on the wall clock like the others (#591). Pure. */
+export function pauseFillArgs(input: string, output: string, gaps: ReadonlyArray<{ atSec: number; sec: number }>, hasAudio: boolean): string[] {
+  const cuts = [0, ...gaps.map((g) => g.atSec)];
+  const n = cuts.length;
+  const steps: string[] = [`[0:v]split=${n}${cuts.map((_, k) => `[vi${k}]`).join("")}`];
+  if (hasAudio) steps.push(`[0:a]asplit=${n}${cuts.map((_, k) => `[ai${k}]`).join("")}`);
+  const outs: string[] = [];
+  for (const [k, from] of cuts.entries()) {
+    const to = cuts[k + 1];
+    const span = `start=${from}${to !== undefined ? `:end=${to}` : ""}`;
+    const hold = gaps[k] ? `,tpad=stop_mode=clone:stop_duration=${gaps[k]!.sec}` : "";
+    steps.push(`[vi${k}]trim=${span},setpts=PTS-STARTPTS${hold}[v${k}]`);
+    outs.push(`[v${k}]`);
+    if (hasAudio) {
+      const pad = gaps[k] ? `,apad=pad_dur=${gaps[k]!.sec}` : "";
+      steps.push(`[ai${k}]atrim=${span},asetpts=PTS-STARTPTS${pad}[a${k}]`);
+      outs.push(`[a${k}]`);
+    }
+  }
+  steps.push(`${outs.join("")}concat=n=${n}:v=1:a=${hasAudio ? 1 : 0}[v]${hasAudio ? "[a]" : ""}`);
+  return [
+    "-y", "-i", input, "-filter_complex", steps.join(";"),
+    "-map", "[v]", ...(hasAudio ? ["-map", "[a]"] : []),
+    ...INTERMEDIATE_VIDEO, ...(hasAudio ? ["-c:a", "aac"] : []), output,
+  ];
 }
 
 export function register(server: McpServer): void {
@@ -85,6 +128,7 @@ export function register(server: McpServer): void {
         if (args.alignMarker && args.alignClock) throw new ScreencastError("Use alignMarker or alignClock, not both.");
         const store = getStore();
         const starts: number[] = [];
+        const filled: Array<{ input: number; pauses: Array<{ atSec: number; sec: number }> }> = [];
         for (const [i, inp] of args.inputs.entries()) {
           if ((inp.path === undefined) === (inp.sessionId === undefined)) {
             throw new ScreencastError(`Input ${i}: give exactly one of path or sessionId.`);
@@ -94,8 +138,18 @@ export function register(server: McpServer): void {
           // A session's path comes from the registry, not the call: check it as an input.
           if (record) assertInputAllowed(path, `Input ${i}`);
           requireInput(path, `Input ${i}`);
-          if (args.alignClock) starts.push(recordingStart(i, record ?? recordedTo(store.list(), path)));
-          const info = await probeMedia(path);
+          const made = args.alignClock ? (record ?? recordedTo(store.list(), path)) : undefined;
+          if (args.alignClock) starts.push(recordingStart(i, made));
+          let info = await probeMedia(path);
+          // A paused recording: hold its last frame through each pause first (#591).
+          const gaps = args.alignClock ? pauseGaps(made?.segments?.parts ?? []) : [];
+          let source = path;
+          if (gaps.length > 0) {
+            source = join(work, `filled${i}.mp4`);
+            await runFfmpeg(pauseFillArgs(path, source, gaps, info.audioCodec !== null), jobTimeoutMs(info.durationSec), { signal: extra.signal });
+            info = await probeMedia(source);
+            filled.push({ input: i, pauses: gaps.map((g) => ({ atSec: g.atSec, sec: g.sec })) });
+          }
           if (!info.width || !info.height || info.durationSec === null) throw new ScreencastError(`Input ${i} has no readable video: ${path}`);
           let skipSec = 0;
           if (args.alignMarker) {
@@ -117,7 +171,7 @@ export function register(server: McpServer): void {
             label = { textFile, fontFile: font.fontFile };
           }
           if (i === 0) firstFps = info.fps;
-          sources.push({ path, width: info.width, height: info.height, durationSec: info.durationSec, hasAudio: info.audioCodec !== null, skipSec, label });
+          sources.push({ path: source, width: info.width, height: info.height, durationSec: info.durationSec, hasAudio: info.audioCodec !== null, skipSec, label });
         }
         // Lined up on the marker: each input starts that far before it.
         if (args.alignMarker) {
@@ -149,6 +203,8 @@ export function register(server: McpServer): void {
           layout: args.layout ?? "side_by_side",
           ...(args.alignMarker ? { alignedOn: args.alignMarker, skipSec: sources.map((s) => Number(s.skipSec.toFixed(3))) } : {}),
           ...(args.alignClock ? { alignedOn: "clock", skipSec: sources.map((s) => Number(s.skipSec.toFixed(3))) } : {}),
+          // Where a paused input held its last frame to keep time (#591).
+          ...(filled.length ? { filledPauses: filled } : {}),
           ...(warnings.length ? { warnings } : {}),
         });
       });
