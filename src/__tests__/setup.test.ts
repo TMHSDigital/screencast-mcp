@@ -14,6 +14,7 @@ import {
   mergeServerConfig,
   parseSetupArgs,
   runSetup,
+  SETUP_USAGE,
   shellLine,
   WINGET_FFMPEG,
   WHISPER_MODELS,
@@ -55,6 +56,7 @@ function fakeDeps(opts: {
   const files = new Map(Object.entries(opts.files ?? {}));
   const dirs = new Set(opts.dirs ?? []);
   const execs: string[] = [];
+  const prompts: string[] = [];
   const out: string[] = [];
   const opened: string[] = [];
   let clips = 0;
@@ -83,7 +85,10 @@ function fakeDeps(opts: {
       return opts.exec?.(cmd, args) ?? { code: 1, stdout: "", stderr: "not found" };
     },
     doctor: async () => opts.report ?? healthy,
-    confirm: async () => opts.confirm ?? false,
+    confirm: async (question) => {
+      prompts.push(question);
+      return opts.confirm ?? false;
+    },
     testClip: async () => {
       clips++;
       return "C:/rec/test.gif";
@@ -105,7 +110,7 @@ function fakeDeps(opts: {
     remove: (p) => void sizes.delete(p),
     fileSize: (p) => sizes.get(p) ?? null,
   };
-  return { deps, files, dirs, execs, text: () => out.join(""), opened, clips: () => clips, downloads, sizes };
+  return { deps, files, dirs, execs, prompts, text: () => out.join(""), opened, clips: () => clips, downloads, sizes };
 }
 
 const opts = (argv: string[] = []): SetupOptions => parseSetupArgs(argv);
@@ -248,22 +253,42 @@ describe("runSetup", () => {
     expect(arm.text()).toMatch(/winarm64-gpl[\s\S]*BtbN\/FFmpeg-Builds/);
   });
 
-  it("offers winget when FFmpeg 8 is missing, and runs it only with --yes", async () => {
+  it("offers winget when FFmpeg 8 is missing, asks about agreements interactively, and runs with exact args", async () => {
     const report: Partial<DoctorReport> = { ...healthy, ok: false, problems: ["ffmpeg not found"], ffmpeg: { found: false, path: null, version: null, major: null, meetsFfmpeg8: null } };
-    const ask = fakeDeps({ report });
+    const expectedLine = "winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements";
+    const expectedPrompt =
+      "Install FFmpeg 8 (GPL build by gyan.dev) with winget and accept its source and package agreements?";
+    expect(`winget ${WINGET_FFMPEG.join(" ")}`).toBe(expectedLine);
+    expect(SETUP_USAGE).toMatch(/--yes, -y[\s\S]*accepts winget source and package agreements/);
+
+    const ask = fakeDeps({ report, confirm: false });
     expect(await runSetup(opts(["--clients", "none"]), ask.deps)).toBe(1);
+    expect(ask.prompts).toEqual([expectedPrompt]);
     expect(ask.execs.some((e) => e.startsWith("winget"))).toBe(false);
-    expect(ask.text()).toMatch(/skipped\. Install it yourself: winget install --id Gyan\.FFmpeg/);
+    expect(ask.text()).toContain(`skipped. Install it yourself: ${expectedLine}`);
+
+    const accepted = fakeDeps({
+      report,
+      confirm: true,
+      exec: (cmd) => (cmd === "winget" ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "" }),
+    });
+    await runSetup(opts(["--clients", "none"]), accepted.deps);
+    expect(accepted.prompts).toEqual([expectedPrompt]);
+    expect(accepted.execs).toContain(expectedLine);
+    expect(accepted.text()).toContain(`running: ${expectedLine}`);
+    expect(accepted.text()).toMatch(/FFmpeg installed/);
 
     const yes = fakeDeps({ report, exec: (cmd) => (cmd === "winget" ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "" }) });
     await runSetup(opts(["--yes", "--clients", "none"]), yes.deps);
-    expect(yes.execs).toContain(`winget ${WINGET_FFMPEG.join(" ")}`);
+    expect(yes.prompts).toEqual([]);
+    expect(yes.execs).toContain(expectedLine);
+    expect(yes.text()).toContain(`running: ${expectedLine}`);
     expect(yes.text()).toMatch(/FFmpeg installed/);
 
     const dry = fakeDeps({ report });
     await runSetup(opts(["--yes", "--dry-run", "--clients", "none"]), dry.deps);
     expect(dry.execs).toEqual([]);
-    expect(dry.text()).toMatch(/would run: winget install/);
+    expect(dry.text()).toContain(`would run: ${expectedLine}`);
   });
 
   it("--dry-run prints a diff for each detected client and writes nothing", async () => {

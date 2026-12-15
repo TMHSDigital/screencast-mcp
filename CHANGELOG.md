@@ -29,6 +29,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `doctor`'s declared output schema now lists every field it returns (`whisper`, `tts`, `stabilizer`, `gpu`, `exportEncoders`), so MCP clients see them, and setup's checklist is typed from that schema instead of a hand-written copy that could drift from it silently (#600).
+- `setup` now states explicitly in its interactive confirmation prompt and `--yes` help text that installing FFmpeg 8 via winget accepts winget's source and package agreements (#592).
 - `trim` with only `end`, `duration` or `endMarker` now cuts from the start of the video, as `export_gif` does, instead of failing with "trim needs start or startMarker" (#641).
 - `extract_audio`, `export_gif` and `convert` refuse an `output` whose extension does not fit the chosen format (for example `format: "wav"` into `a.mp3`, or a stream copy of Opus audio into `.m4a`) with a clear message, instead of failing inside ffmpeg or writing a broken file. `export_gif` without `format` now writes WebP when the output ends in `.webp` (#640).
 - `sample_frames` and `contact_sheet` in `mode: "scenes"` return the frame where the screen changed, not the one after it; a change on the last frame is no longer reported as past the end (#608).

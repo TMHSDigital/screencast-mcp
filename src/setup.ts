@@ -62,7 +62,8 @@ const WHISPER_NAMES = Object.keys(WHISPER_MODELS) as WhisperModelName[];
 export const whisperModelUrl = (file: string) => `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${file}`;
 
 export const SETUP_USAGE = `setup options:
-  --yes, -y               answer yes: install FFmpeg and write client configs without asking
+  --yes, -y               answer yes: install FFmpeg and write client configs without asking;
+                          also accepts winget source and package agreements
   --dry-run               print the checks and the config changes; change nothing
   --clients <list>        (or --clients=<list>) detected (default) | none | a comma list of
                           ${CLIENT_IDS.join(", ")}
@@ -493,7 +494,12 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<num
     say(`\nFFmpeg 8 ${ff?.found ? "is not installed (found an older one)" : "is missing"}.\n`);
     if (opts.dryRun) {
       say(`  would run: ${line}\n`);
-    } else if (opts.yes || (await deps.confirm("Install FFmpeg 8 with winget now?"))) {
+    } else if (
+      opts.yes ||
+      (await deps.confirm(
+        "Install FFmpeg 8 (GPL build by gyan.dev) with winget and accept its source and package agreements?",
+      ))
+    ) {
       say(`  running: ${line}\n`);
       const res = await deps.exec("winget", WINGET_FFMPEG).catch((err: unknown) => ({
         code: 1,
