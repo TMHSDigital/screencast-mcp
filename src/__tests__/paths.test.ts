@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { existsSync, writeFileSync, rmSync } from "node:fs";
-import { homeRoot, tempPath, resolveOutput, sequencePattern, stillOutput } from "../utils/paths.js";
+import { homeRoot, stamp, tempPath, resolveOutput, sequencePattern, stillOutput } from "../utils/paths.js";
 
 describe("homeRoot (#488)", () => {
   it("trims SCREENCAST_HOME and makes it absolute", () => {
@@ -15,6 +15,12 @@ describe("homeRoot (#488)", () => {
       if (before === undefined) delete process.env.SCREENCAST_HOME;
       else process.env.SCREENCAST_HOME = before;
     }
+  });
+});
+
+describe("stamp", () => {
+  it("formats a compact UTC timestamp with an explicit Z marker", () => {
+    expect(stamp(new Date("2026-12-12T01:30:00.042Z"))).toBe("20261212-013000Z-042");
   });
 });
 

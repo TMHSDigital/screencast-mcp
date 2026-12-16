@@ -36,11 +36,11 @@ export function registryPath(): string {
   return join(dir, "sessions.json");
 }
 
-/** A compact UTC timestamp like 20260615-192430-880. */
+/** A compact UTC timestamp like 20260615-192430Z-880. */
 export function stamp(date = new Date()): string {
   const iso = date.toISOString().replace(/[-:T]/g, "").replace(/\..+/, "");
   const ms = String(date.getMilliseconds()).padStart(3, "0");
-  return `${iso.slice(0, 8)}-${iso.slice(8, 14)}-${ms}`;
+  return `${iso.slice(0, 8)}-${iso.slice(8, 14)}Z-${ms}`;
 }
 
 /** Short random suffix to make ids/filenames unique within the same ms. */
