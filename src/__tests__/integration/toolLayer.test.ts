@@ -11,7 +11,8 @@
  * Skipped without ffmpeg; REQUIRE_FFMPEG=1 (CI) makes that a failure through
  * the availability check in ffmpeg.test.ts.
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -338,6 +339,19 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     if (home) rmSync(home, { recursive: true, force: true });
   });
 
+  // Hash every input fixture before and after each test so any tool call that
+  // clobbers or mutates a source file fails the suite immediately.
+  const fixtureFiles = () => [fx.av, fx.av2, fx.v, fx.png, fx.png2, fx.wav, fx.srt];
+  const hashFixtures = () =>
+    Object.fromEntries(fixtureFiles().map((p) => [p, createHash("sha256").update(readFileSync(p)).digest("hex")]));
+  let beforeHashes: Record<string, string> = {};
+  beforeEach(() => {
+    beforeHashes = hashFixtures();
+  });
+  afterEach(() => {
+    expect(hashFixtures(), "an input fixture was modified during the test").toEqual(beforeHashes);
+  });
+
   // A case whose engine this machine lacks (Windows OCR or speech, a whisper
   // model) is reported as skipped, not passed.
   for (const c of CASES) it.skipIf(c.when === false)(c.name, async (ctx) => {
@@ -638,6 +652,54 @@ describe.skipIf(!AVAILABLE)("every non-capture tool through the MCP client (#261
     }
     // Every cased writing tool, including translate_subtitles, which checks by hand.
     expect(checked).toEqual(expect.arrayContaining(["trim", "translate_subtitles", "sample_frames", "pipeline"]));
+  });
+
+  it("every writing tool refuses output == input, even with overwrite: true", async () => {
+    const firstInputOf = (args: Record<string, unknown>): string | undefined => {
+      if (typeof args.input === "string") return args.input;
+      if (typeof args.video === "string") return args.video;
+      if (typeof args.inputA === "string") return args.inputA;
+      if (Array.isArray(args.inputs)) {
+        const first = args.inputs[0];
+        if (typeof first === "string") return first;
+        if (first && typeof first === "object" && typeof (first as { path?: unknown }).path === "string") {
+          return (first as { path: string }).path;
+        }
+      }
+      if (Array.isArray(args.clips)) {
+        const first = args.clips[0];
+        if (typeof first === "string") return first;
+        if (first && typeof first === "object" && typeof (first as { file?: unknown }).file === "string") {
+          return (first as { file: string }).file;
+        }
+      }
+      return undefined;
+    };
+    const EXTRA: Record<string, Record<string, unknown>> = {
+      translate_subtitles: { language: "spa", translations: ["Hola", "Segunda"] },
+      clip: { segments: [{ start: 0, end: 1 }] },
+      convert: { format: "mp4" },
+      extract_audio: { format: "wav", input: fx.wav },
+    };
+    const NO_INPUT_FILE = new Set(["save_replay", "title_card", "cut_idle"]);
+    const wrong: string[] = [];
+    for (const t of (await client.listTools()).tools) {
+      const props = Object.keys((t.inputSchema as JsonSchema).properties ?? {});
+      if (!props.includes("output")) continue;
+      const c = CASES.find((x) => x.name === t.name);
+      if (!c || c.when === false || NO_INPUT_FILE.has(t.name)) continue;
+      const baseArgs = { ...c.args(fx), ...EXTRA[t.name] };
+      const target = firstInputOf(baseArgs);
+      if (!target) continue;
+      const res = await client.callTool(
+        { name: t.name, arguments: { ...baseArgs, output: target, overwrite: true } },
+        undefined,
+        CALL_OPTS,
+      );
+      const text = (res.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("\n");
+      if (!res.isError || !/resolves to an input file/i.test(text)) wrong.push(`${t.name}: ${text.slice(0, 160)}`);
+    }
+    expect(wrong, "tools that did not refuse output == input").toEqual([]);
   });
 
   it("screen_diff leaves ignoreRegions out of the diff (#400)", async () => {

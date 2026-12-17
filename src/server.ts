@@ -19,6 +19,7 @@ import { registerPrompts } from "./prompts.js";
 import { attachLogging, logMessage } from "./utils/logging.js";
 import { trackClientRoots } from "./utils/roots.js";
 import { assertArgPaths } from "./utils/argPaths.js";
+import { withCallInputs } from "./utils/paths.js";
 import { errorResponse, ScreencastError } from "./utils/errors.js";
 import { derivedOf, noteDerived } from "./utils/derived.js";
 import { getStore } from "./context.js";
@@ -82,25 +83,26 @@ export function captureRegisteredTools(server: McpServer): Map<string, Registere
   server.registerTool = ((...args: unknown[]) => {
     const last = args.length - 1;
     const handler = args[last] as (input: unknown, extra: unknown) => unknown;
-    args[last] = async (input: unknown, extra: unknown) => {
-      try {
-        assertArgPaths(input);
-        const result = await handler(input, extra);
-        noteMadeFrom(String(args[0]), input, result);
-        return result;
-      } catch (err) {
-        // A ScreencastError is an expected refusal; anything else is a bug
-        // or an unexpected failure: keep its stack where it can be found
-        // (stderr is the MCP client's server log) and name the tool (#569).
-        if (!(err instanceof ScreencastError) && !(err instanceof Error && err.name === "AbortError")) {
-          const name = String(args[0]);
-          const stack = err instanceof Error ? (err.stack ?? err.message) : String(err);
-          process.stderr.write(`screencast-mcp: unexpected error in ${name}: ${stack}\n`);
-          logMessage("error", `Unexpected error in ${name}`, { tool: name, stack });
+    args[last] = (input: unknown, extra: unknown) =>
+      withCallInputs(async () => {
+        try {
+          assertArgPaths(input);
+          const result = await handler(input, extra);
+          noteMadeFrom(String(args[0]), input, result);
+          return result;
+        } catch (err) {
+          // A ScreencastError is an expected refusal; anything else is a bug
+          // or an unexpected failure: keep its stack where it can be found
+          // (stderr is the MCP client's server log) and name the tool (#569).
+          if (!(err instanceof ScreencastError) && !(err instanceof Error && err.name === "AbortError")) {
+            const name = String(args[0]);
+            const stack = err instanceof Error ? (err.stack ?? err.message) : String(err);
+            process.stderr.write(`screencast-mcp: unexpected error in ${name}: ${stack}\n`);
+            logMessage("error", `Unexpected error in ${name}`, { tool: name, stack });
+          }
+          return errorResponse(err);
         }
-        return errorResponse(err);
-      }
-    };
+      });
     const tool = register(...args);
     tools.set(args[0] as string, tool);
     return tool;
