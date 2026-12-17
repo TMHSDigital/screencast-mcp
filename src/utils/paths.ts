@@ -10,6 +10,7 @@
  * it is refused (#221). The repo .gitignore is a second line of defence for the
  * case where output is pointed back into the project.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { mkdirSync, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
@@ -134,6 +135,10 @@ export function allowedOutputDirs(env: NodeJS.ProcessEnv = process.env): string[
   return [resolve(homeRoot()), ...fromEnv, ...roots];
 }
 
+function stripExtendedPrefix(p: string): string {
+  return process.platform === "win32" ? p.replace(/^\\\\\?\\(?=[A-Za-z]:[\\/])/, "") : p;
+}
+
 /** The path with its deepest existing ancestor replaced by its real path, so a
  * junction or symlink inside an allowed dir cannot point a write outside it.
  * A link whose target does not exist yet is followed to that target: a write
@@ -148,7 +153,7 @@ function realish(path: string, depth = 0): string {
       const target = depth < MAX_LINK_HOPS ? linkTarget(cur) : null;
       if (target !== null) return realish(join(target, ...[...tail].reverse()), depth + 1);
       const parent = dirname(cur);
-      if (parent === cur) return resolve(path);
+      if (parent === cur) return stripExtendedPrefix(resolve(path));
       tail.push(basename(cur));
       cur = parent;
     }
@@ -248,6 +253,25 @@ export function assertNotListInput(path: string, label = "Input"): void {
   );
 }
 
+const callInputsStorage = new AsyncLocalStorage<string[]>();
+
+/** Run `fn` with a per-call input list so resolveOutput and assertReplaceAllowed
+ * refuse any output that resolves to one of the call's inputs. */
+export function withCallInputs<T>(fn: () => T): T {
+  return callInputsStorage.run([], fn);
+}
+
+/** Record an input path for the active tool call. */
+export function noteCallInput(path: string): void {
+  const inputs = callInputsStorage.getStore();
+  if (inputs) inputs.push(path);
+}
+
+/** Inputs recorded for the active tool call (empty outside one). */
+export function getCallInputs(): readonly string[] {
+  return callInputsStorage.getStore() ?? [];
+}
+
 /** Refuse a read from outside the allowed dirs, when they are known. With no
  * client roots and no SCREENCAST_ALLOWED_DIRS, inputs are unconfined (as
  * outputs are); once either is set, a prompt-injected call cannot pull an
@@ -263,7 +287,10 @@ export function assertInputAllowed(path: string, label = "Input"): void {
     );
   }
   const allowed = allowedOutputDirs();
-  if (allowed === null || allowed.some((dir) => isWithin(full, dir))) return;
+  if (allowed === null || allowed.some((dir) => isWithin(full, dir))) {
+    noteCallInput(path);
+    return;
+  }
   throw new ScreencastError(
     `${label} ${full} is outside the allowed directories: ${allowed.join(", ")}. ` +
       `Move it under one of them, or add its folder to ${ALLOWED_DIRS_ENV} or the client's workspace roots.`,
@@ -317,10 +344,33 @@ export function assertOverwriteAllowed(path: string): void {
   );
 }
 
+function suggestOutputPath(path: string): string {
+  const ext = extname(path);
+  const stem = ext ? path.slice(0, -ext.length) : path;
+  return `${stem}-edited${ext}`;
+}
+
+/** Refuse an output path that resolves to one of the call's inputs, even
+ * when `overwrite: true` is passed, so an agent cannot clobber a source file
+ * or orphan its sidecars. */
+export function assertOutputNotInput(path: string, inputs: readonly string[] = getCallInputs()): void {
+  const match = inputs.find((inp) => samePath(path, inp));
+  if (match === undefined) return;
+  throw new ScreencastError(
+    `Output ${path} resolves to an input file (${match}); refusing to overwrite an input even with overwrite: true.`,
+    `Write to a new path such as ${suggestOutputPath(path)}, or omit output to write a new file.`,
+  );
+}
+
 /** The output guard for a file or folder written beside an output (a
  * sidecar, a report's files, a recording's parts): one that exists is
  * replaced only with overwrite, and never outside the allowed folders. */
-export function assertReplaceAllowed(path: string, overwrite = false): void {
+export function assertReplaceAllowed(
+  path: string,
+  overwrite = false,
+  inputs: readonly string[] = getCallInputs(),
+): void {
+  assertOutputNotInput(path, inputs);
   if (!existsSync(path)) return;
   if (!overwrite) {
     throw new ScreencastError(`Output already exists: ${path}. Pass overwrite: true to replace it, or choose a different path.`);
@@ -343,11 +393,13 @@ export function resolveOutput(
   defaultDir: string,
   defaultName: string,
   overwrite = false,
+  inputs: readonly string[] = getCallInputs(),
 ): string {
   if (provided && provided.trim().length > 0) {
     assertLocalPath(provided, "Output");
     const path = resolve(defaultDir, provided);
     assertOutputAllowed(path);
+    assertOutputNotInput(path, inputs);
     if (existsSync(path)) {
       if (!overwrite) {
         throw new ScreencastError(
@@ -404,8 +456,12 @@ export function resolveOutputDir(provided: string | undefined, defaultParent: st
   return dir;
 }
 
-/** Same file path, the way Windows compares them (case-insensitive there). */
+function canonicalPath(p: string): string {
+  const r = realish(p);
+  return process.platform === "win32" ? r.toLowerCase() : r;
+}
+
+/** Same file path, following links and comparing case-insensitively on Windows. */
 export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
-  return norm(a) === norm(b);
+  return canonicalPath(a) === canonicalPath(b);
 }
