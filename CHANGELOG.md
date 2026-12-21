@@ -14,6 +14,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - On-screen secret redaction runs one scan everywhere: `pipeline { redact { secrets } }`, `bug_report` and `record --redact-secrets` read 60 frames by default (was 30, 30 and 120), cover each matching line (the pipeline covered only the matched words), and the CLI now redacts through the pipeline step, so it also reads scene changes. The pipeline result reports `secretsFound` (#576).
+- Generated file names mark their UTC time with a `Z` (`20261212-013000Z-042`, was `20261212-013000-042`), so they no longer read as local time. Scripts that parse the old pattern need the `Z` (#607, #643).
 
 ## [0.72.0] - 2026-12-13
 
